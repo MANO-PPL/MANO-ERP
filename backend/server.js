@@ -16,11 +16,10 @@ export const allowedOrigins = [
 ];
 
 import app from './src/app.js';
-import { initializeCrmSchema } from './src/modules/parties/partyService.js';
+import { initializeCrmSchema, initializeProjectPartiesSchema } from './src/modules/parties/partyService.js';
 import { initializeQualitySchema } from './src/modules/projects/quality/qualityService.js';
 import { initializeProjectSchema } from './src/modules/projects/core/projectService.js';
 import { initializeResourceSchema } from './src/modules/inventory/resourceService.js';
-import { initializeProjectPartiesSchema } from './src/modules/projects/parties/partyService.js';
 import { agentInternalSecret, initializeAgentRuntime } from './src/modules/agent/agentRuntime.js';
 import { knowledgeGraphService } from './src/modules/knowledge/knowledgeGraphService.js';
 import { setSocketIo, attachDatabaseListener } from './src/modules/knowledge/kgDatabaseListener.js';

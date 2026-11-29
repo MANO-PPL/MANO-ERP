@@ -159,12 +159,6 @@ export const createMasterContact = catchAsync(async (req, res) => {
     res.status(201).json({ success: true, contact });
 });
 
-export const createProjectContact = catchAsync(async (req, res) => {
-    const projectId = parsePositiveId(req.params.id, 'project_id');
-    const result = await partyService.createProjectContact(req.user.org_id, projectId, req.body, { userId: req.user?.id });
-    res.status(201).json({ success: true, ...result });
-});
-
 export const listAvailableContacts = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
     const result = await partyService.getAvailableContacts(req.user.org_id, projectId, req.query);
@@ -213,6 +207,105 @@ export const deletePartyContactPerson = catchAsync(async (req, res) => {
     res.json({ success: true, message: 'Contact person deleted successfully' });
 });
 
+export const getOrgChart = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const data = await partyService.getProjectOrgChart(projectId);
+    res.json({ success: true, ...data });
+});
+
+export const listProjectParties = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const result = await partyService.getProjectParties(projectId, req.query.fields, req.user.org_id);
+    res.json({ success: true, ...result });
+});
+
+export const listAvailableProjectParties = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const result = await partyService.getAvailableContactCandidates(req.user.org_id, projectId, req.query);
+    res.json({ success: true, ...result });
+});
+
+export const addProjectParties = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const body = req.body || {};
+    const parties = Array.isArray(body.parties)
+        ? body.parties
+        : (body.contact_id !== undefined ? [body.contact_id] : []);
+    if (parties.length === 0) {
+        throw new AppError('contact_id or parties array is required and must not be empty', 400);
+    }
+
+    const linked = await partyService.linkContactsToProject(req.user.org_id, projectId, parties);
+    const ppIds = linked.map(item => item.project_party_id);
+    res.status(201).json({
+        success: true,
+        message: 'Parties added to project',
+        pp_ids: ppIds,
+        count: ppIds.length,
+    });
+});
+
+export const removeProjectParties = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const { pp_ids } = req.body || {};
+    if (!pp_ids || !Array.isArray(pp_ids) || pp_ids.length === 0) {
+        throw new AppError('pp_ids array is required and must not be empty', 400);
+    }
+
+    const result = await partyService.removePartiesFromProject(projectId, pp_ids);
+    res.json({
+        success: true,
+        message: 'Parties removed from project',
+        deleted_count: result.deletedCount,
+        deleted_pp_ids: result.deletedPvIds,
+        ...(result.notFoundPvIds.length > 0 && { not_found_pp_ids: result.notFoundPvIds }),
+    });
+});
+
+export const syncProjectParties = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const body = req.body || {};
+    const rawDeleted = body.deleted_ids || body.deleted_pp_ids || body.deleted || [];
+    const deletedList = Array.isArray(rawDeleted) ? rawDeleted : [];
+
+    const result = await partyService.syncProjectParties(
+        projectId,
+        {
+            parties: Array.isArray(body.parties) ? body.parties : [],
+            items: Array.isArray(body.items) ? body.items : (Array.isArray(body.rows) ? body.rows : null),
+            deleted_ids: deletedList
+        },
+        req.user.org_id
+    );
+    res.json(result);
+});
+
+export const addProjectPartyPerson = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const result = await partyService.addProjectPartyPerson(projectId, req.body);
+    res.status(201).json({ success: true, message: 'Contact person added', id: result.id });
+});
+
+export const updateProjectPartyPerson = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const personId = parsePositiveId(req.params.personId, 'personId');
+    const result = await partyService.updateProjectPartyPerson(projectId, personId, req.body);
+    res.json({ success: true, message: 'Contact person updated', affectedRows: result.affected });
+});
+
+export const deleteProjectPartyPerson = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const personId = parsePositiveId(req.params.personId, 'personId');
+    const result = await partyService.deleteProjectPartyPerson(projectId, personId);
+    res.json({ success: true, message: 'Contact person deleted', affectedRows: result.affectedRows });
+});
+
+export const bulkAddProjectPartyPersons = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const result = await partyService.bulkAddProjectPartyPersons(projectId, req.body, req.user?.org_id);
+    res.status(201).json(result);
+});
+
 export default {
     listParties,
     getParty,
@@ -228,11 +321,20 @@ export default {
     bulkJson,
     batchSave,
     createMasterContact,
-    createProjectContact,
     listAvailableContacts,
     listPartyContactPersons,
     addPartyContactPerson,
     updatePartyContactPerson,
     setPrimaryPartyContactPerson,
-    deletePartyContactPerson
+    deletePartyContactPerson,
+    getOrgChart,
+    listProjectParties,
+    listAvailableProjectParties,
+    addProjectParties,
+    removeProjectParties,
+    syncProjectParties,
+    addProjectPartyPerson,
+    updateProjectPartyPerson,
+    deleteProjectPartyPerson,
+    bulkAddProjectPartyPersons
 };

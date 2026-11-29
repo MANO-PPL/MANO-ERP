@@ -30,10 +30,11 @@ export async function getAgentService() {
     return initPromise;
 }
 export async function initializeAgentRuntime() {
-    const [{ db }, projects, partyMod, interactionMod, resources, parties] = await Promise.all([
+    const [{ db }, projects, partyMod, interactionMod, resources] = await Promise.all([
         import('../../config/database.js'), import('../projects/core/projectService.js'), import('../parties/partyService.js'),
-        import('../interactions/interactionService.js'), import('../inventory/resourceService.js'), import('../projects/parties/partyService.js')
+        import('../interactions/interactionService.js'), import('../inventory/resourceService.js')
     ]);
+    const parties = partyMod.default;
     const clients = partyMod.default.createClientServiceFacade(interactionMod.default);
     const vendors = partyMod.default.createVendorServiceFacade(interactionMod.default);
     await initializeAgentSchema(db);

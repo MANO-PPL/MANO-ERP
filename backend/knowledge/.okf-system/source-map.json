@@ -19,7 +19,6 @@
       "backend/src/modules/parties/partyBulkService.js",
       "backend/src/modules/interactions/interactionService.js",
       "backend/src/modules/projects/core/projectService.js",
-      "backend/src/modules/projects/parties/partyService.js",
       "backend/src/modules/inventory/resourceService.js",
       "backend/src/services/compositionResolver.js",
       "backend/src/modules/shared/jobNatureService.js",
@@ -65,9 +64,6 @@
       "proj_projects"
     ],
     "primarySources": [
-      "backend/src/modules/projects/parties/partyService.js",
-      "backend/src/modules/projects/parties/partyController.js",
-      "backend/src/modules/projects/parties/partyRoutes.js",
       "backend/src/modules/parties/partyService.js",
       "backend/src/modules/parties/partyController.js",
       "backend/src/modules/projects/projectRoutes.js"
@@ -209,7 +205,6 @@
       "backend/src/modules/projects/core/projectService.js",
       "backend/src/modules/projects/core/projectController.js",
       "backend/src/modules/projects/projectRoutes.js",
-      "backend/src/modules/projects/parties/partyService.js",
       "backend/src/modules/projects/resources/projectResourceService.js",
       "backend/src/modules/parties/partyService.js",
       "backend/src/modules/parties/partyController.js",

@@ -15,7 +15,6 @@ const SOURCE_FILES = Object.freeze([
     'modules/inventory/resourceController.js', 'modules/inventory/resourceRoutes.js', 'modules/inventory/resourceService.js',
     'modules/parties/partyBulkService.js', 'modules/parties/partyController.js', 'modules/parties/partyRoutes.js', 'modules/parties/partyService.js',
     'modules/projects/core/projectController.js', 'modules/projects/core/projectService.js',
-    'modules/projects/parties/partyController.js', 'modules/projects/parties/partyRoutes.js', 'modules/projects/parties/partyService.js',
     'modules/projects/projectRoutes.js', 'modules/projects/resources/projectResourceController.js', 'modules/projects/resources/projectResourceRoutes.js',
     'modules/projects/resources/projectResourceService.js', 'modules/shared/jobNatureService.js', 'modules/shared/sectorService.js',
     'services/compositionResolver.js', 'services/unitRegistry.js'

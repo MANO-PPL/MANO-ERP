@@ -63,7 +63,6 @@ async function createTestParty({ orgId, projectId, name, category, supplierOverr
         org_id: orgId,
         name,
         category,
-        scope: 'master',
     });
 
     const insertObj = {
@@ -296,7 +295,6 @@ export async function runPartyRegistryTestSuite({ targetCase = null, closeDb = f
                 org_id: TEST_ORG_1,
                 name: 'Shared Subcontractor Corp',
                 category: 'Contractor',
-                scope: 'master',
             });
 
             const [pvIdA] = await db('proj_parties').insert({

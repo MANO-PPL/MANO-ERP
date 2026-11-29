@@ -344,7 +344,7 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                 const query = connection('crm_contacts').where({ org_id: scope.orgId }).whereRaw('LOWER(??) = ?', ['name', args.name.trim().toLowerCase()]);
                 if (lock) query.forUpdate();
                 if (await query.first('id')) fail('validation_error', 'duplicate_contact_name');
-                return { category: 'Client', scope: 'master', orgId: scope.orgId, name: args.name };
+                return { category: 'Client', orgId: scope.orgId, name: args.name };
             }
             if (['clients.update', 'vendors.update', 'clients.addInteraction'].includes(tool.name)) {
                 const query = connection('crm_contacts').where({ id: args.contactId, org_id: scope.orgId });
@@ -372,7 +372,7 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
             }
 
             if (tool.name === 'vendors.create') {
-                return { category: 'Supplier', scope: 'master', orgId: scope.orgId };
+                return { category: 'Supplier', orgId: scope.orgId };
             }
 
             if (tool.name === 'vendors.bulkImport') {
@@ -783,7 +783,6 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                         sector_id,
                         job_nature_id,
                         remarks: item.remarks || 'Imported via Agent Bulk Upload',
-                        scope: 'master',
                         created_at: trx.fn.now(),
                         updated_at: trx.fn.now()
                     });

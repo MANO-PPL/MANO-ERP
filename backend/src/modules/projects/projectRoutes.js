@@ -1,13 +1,10 @@
 import express from 'express';
 import multer from 'multer';
 import projectController from './core/projectController.js';
-import directoryRoutes from './directory/directoryRoutes.js';
-import partyRoutes from './parties/partyRoutes.js';
 import summaryRoutes from './summary/summaryRoutes.js';
 import agendaRoutes from './agenda/agendaRoutes.js';
 import momRoutes from './mom/momRoutes.js';
 import meetingRoutes from './meetings/meetingRoutes.js';
-import orgRoutes from './org/orgRoutes.js';
 import projectInstanceRoutes from './instances/projectInstanceRoutes.js';
 import tasksRoutes from './tasks/tasksRoutes.js';
 import drawingsRoutes from './drawings/drawingsRoutes.js';
@@ -37,14 +34,19 @@ router.get('/:id/members', requireProjectAssignment, projectController.getProjec
 router.post('/:id/members', restrictTo('admin'), projectController.assignProjectMember);
 router.delete('/:id/members/:user_id', restrictTo('admin'), projectController.removeProjectMember);
 
-// Project Directory (sub-resource under each project)
-router.use('/:id/directory', requireProjectPermission('directory'), directoryRoutes);
+// Project Parties (backed by parties module)
+router.get('/:id/parties', requireProjectPermission('parties'), partyMasterController.listProjectParties);
+router.get('/:id/parties/available', requireProjectPermission('parties'), partyMasterController.listAvailableProjectParties);
+router.post('/:id/parties', requireProjectPermission('parties'), partyMasterController.addProjectParties);
+router.delete('/:id/parties', requireProjectPermission('parties'), partyMasterController.removeProjectParties);
+router.put('/:id/parties/sync', requireProjectPermission('parties'), partyMasterController.syncProjectParties);
+router.post('/:id/parties/sync', requireProjectPermission('parties'), partyMasterController.syncProjectParties);
+router.post('/:id/parties/persons', requireProjectPermission('parties'), partyMasterController.addProjectPartyPerson);
+router.post('/:id/parties/persons/bulk', requireProjectPermission('parties'), partyMasterController.bulkAddProjectPartyPersons);
+router.put('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.updateProjectPartyPerson);
+router.delete('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.deleteProjectPartyPerson);
 
-// Project Parties (backed by proj_parties)
-router.use('/:id/parties', requireProjectPermission('parties'), partyRoutes);
-
-// Scope-aware contacts: project-exclusive creation and project dropdown data.
-router.post('/:id/contacts', requireProjectPermission('parties'), partyMasterController.createProjectContact);
+// Scope-aware contacts: project dropdown data from Master CRM.
 router.get('/:id/available-contacts', requireProjectPermission('parties'), partyMasterController.listAvailableContacts);
 
 // Project Summary (sub-resource under each project)
@@ -59,8 +61,8 @@ router.use('/:id/moms', requireProjectPermission('mom'), momRoutes);
 // Project Meetings (Unified Agenda & MoM sub-resource)
 router.use('/:id/meetings', meetingRoutes);
 
-// Project Organization Chart
-router.use('/:id/org', requireProjectPermission('org'), orgRoutes);
+// Project Organization Chart (backed by parties module)
+router.get('/:id/org', requireProjectPermission('org'), partyMasterController.getOrgChart);
 
 // Project Document Instances
 router.use('/:id/instances', requireProjectPermission('instances'), projectInstanceRoutes);

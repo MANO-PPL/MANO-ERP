@@ -20,31 +20,44 @@ export const generalDocsApi = {
         return response.data;
     },
 
-    // ---- PROJECT DIRECTORY ----
+    // ---- PROJECT DIRECTORY (backed by /projects/:id/parties) ----
     getDirectory: async (projectId) => {
-        const response = await api.get(`/projects/${projectId}/directory`);
-        return response.data;
+        const response = await api.get(`/projects/${projectId}/parties`);
+        const parties = response.data?.parties || [];
+        const directory = parties.flatMap((party) =>
+            (party.persons || []).map((person) => ({
+                ...person,
+                project_id: Number(projectId),
+                party_id: party.id,
+                pv_id: party.pv_id,
+                contact_id: party.contact_id,
+                company_name: party.name,
+                category: party.category,
+                job_nature: party.job_nature
+            }))
+        );
+        return { ...response.data, directory, count: directory.length };
     },
     getStaff: async () => ({ staff: [] }),
-    
+
     addDirectoryItem: async (projectId, itemData) => {
-        const response = await api.post(`/projects/${projectId}/directory`, itemData);
+        const response = await api.post(`/projects/${projectId}/parties/persons`, itemData);
         return response.data;
     },
     updateDirectoryItem: async (projectId, pdId, itemData) => {
-        const response = await api.put(`/projects/${projectId}/directory/${pdId}`, itemData);
+        const response = await api.put(`/projects/${projectId}/parties/persons/${pdId}`, itemData);
         return response.data;
     },
     deleteDirectoryItem: async (projectId, pdId) => {
-        const response = await api.delete(`/projects/${projectId}/directory/${pdId}`);
+        const response = await api.delete(`/projects/${projectId}/parties/persons/${pdId}`);
         return response.data;
     },
     syncDirectory: async (projectId, payload) => {
-        const response = await api.put(`/projects/${projectId}/directory/sync`, payload);
+        const response = await api.put(`/projects/${projectId}/parties/sync`, payload);
         return response.data;
     },
     addBulkPersonnel: async (projectId, payload) => {
-        const response = await api.post(`/projects/${projectId}/directory/bulk-personnel`, payload);
+        const response = await api.post(`/projects/${projectId}/parties/persons/bulk`, payload);
         return response.data;
     },
 
