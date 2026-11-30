@@ -154,38 +154,56 @@ export const batchSave = catchAsync(async (req, res) => {
     });
 });
 
-export const createMasterContact = catchAsync(async (req, res) => {
-    const contact = await partyService.createMasterContact(req.user.org_id, req.body, { userId: req.user?.id });
-    res.status(201).json({ success: true, contact });
-});
-
-export const listAvailableContacts = catchAsync(async (req, res) => {
-    const projectId = parsePositiveId(req.params.id, 'project_id');
-    const result = await partyService.getAvailableContacts(req.user.org_id, projectId, req.query);
-    res.json({ success: true, ...result });
-});
-
 export const listPartyContactPersons = catchAsync(async (req, res) => {
     const partyId = parsePositiveId(req.params.id, 'Party ID');
     const contacts = await partyContactService.listContactPersons(req.user.org_id, partyId);
     res.json({ success: true, contacts });
 });
 
+function normalizePersonPayload(body = {}, { skipDepartment = false } = {}) {
+    const payload = { ...body };
+    if (body.contact_person !== undefined && body.name === undefined) payload.name = body.contact_person;
+    if (!skipDepartment && body.responsibilities !== undefined && body.department === undefined) payload.department = body.responsibilities;
+    if (body.mobile_no !== undefined && body.mobile === undefined) payload.mobile = body.mobile_no;
+    return payload;
+}
+
 export const addPartyContactPerson = catchAsync(async (req, res) => {
-    const partyId = parsePositiveId(req.params.id, 'Party ID');
-    const contact = await partyContactService.addContactPerson(req.user.org_id, partyId, req.body, {
-        userId: req.user?.id
-    });
-    res.status(201).json({ success: true, contact });
+    const isProjectRoute = req.baseUrl?.endsWith('/projects');
+    const partyId = isProjectRoute
+        ? await partyService.resolveContactIdForProjectPerson(parsePositiveId(req.params.id, 'project_id'), req.body)
+        : parsePositiveId(req.params.id, 'Party ID');
+
+    const contact = await partyContactService.addContactPerson(
+        req.user.org_id,
+        partyId,
+        normalizePersonPayload(req.body, { skipDepartment: isProjectRoute }),
+        { userId: req.user?.id }
+    );
+    if (isProjectRoute && req.body?.responsibilities !== undefined) {
+        await partyService.savePersonResponsibilities(contact.id, req.body.responsibilities);
+    }
+    res.status(201).json({ success: true, id: contact.id, contact });
 });
 
 export const updatePartyContactPerson = catchAsync(async (req, res) => {
-    const partyId = parsePositiveId(req.params.id, 'Party ID');
+    const isProjectRoute = req.baseUrl?.endsWith('/projects');
     const personId = parsePositiveId(req.params.personId, 'Contact person ID');
-    const contact = await partyContactService.updateContactPerson(req.user.org_id, partyId, personId, req.body, {
-        userId: req.user?.id
-    });
-    res.json({ success: true, contact });
+    const partyId = isProjectRoute
+        ? await partyService.resolveContactIdForProjectPerson(parsePositiveId(req.params.id, 'project_id'), { personId })
+        : parsePositiveId(req.params.id, 'Party ID');
+
+    const contact = await partyContactService.updateContactPerson(
+        req.user.org_id,
+        partyId,
+        personId,
+        normalizePersonPayload(req.body, { skipDepartment: isProjectRoute }),
+        { userId: req.user?.id }
+    );
+    if (isProjectRoute && req.body?.responsibilities !== undefined) {
+        await partyService.savePersonResponsibilities(personId, req.body.responsibilities);
+    }
+    res.json({ success: true, contact, affectedRows: 1 });
 });
 
 export const setPrimaryPartyContactPerson = catchAsync(async (req, res) => {
@@ -198,13 +216,18 @@ export const setPrimaryPartyContactPerson = catchAsync(async (req, res) => {
 });
 
 export const deletePartyContactPerson = catchAsync(async (req, res) => {
-    const partyId = parsePositiveId(req.params.id, 'Party ID');
+    const isProjectRoute = req.baseUrl?.endsWith('/projects');
     const personId = parsePositiveId(req.params.personId, 'Contact person ID');
+    const partyId = isProjectRoute
+        ? await partyService.resolveContactIdForProjectPerson(parsePositiveId(req.params.id, 'project_id'), { personId })
+        : parsePositiveId(req.params.id, 'Party ID');
+
+    await partyService.savePersonResponsibilities(personId, null);
     await partyContactService.deleteContactPerson(req.user.org_id, partyId, personId, {
         userId: req.user?.id,
         reason: req.body?.reason || req.query?.reason || null
     });
-    res.json({ success: true, message: 'Contact person deleted successfully' });
+    res.json({ success: true, message: 'Contact person deleted successfully', affectedRows: 1 });
 });
 
 export const getOrgChart = catchAsync(async (req, res) => {
@@ -280,32 +303,6 @@ export const syncProjectParties = catchAsync(async (req, res) => {
     res.json(result);
 });
 
-export const addProjectPartyPerson = catchAsync(async (req, res) => {
-    const projectId = parsePositiveId(req.params.id, 'project_id');
-    const result = await partyService.addProjectPartyPerson(projectId, req.body);
-    res.status(201).json({ success: true, message: 'Contact person added', id: result.id });
-});
-
-export const updateProjectPartyPerson = catchAsync(async (req, res) => {
-    const projectId = parsePositiveId(req.params.id, 'project_id');
-    const personId = parsePositiveId(req.params.personId, 'personId');
-    const result = await partyService.updateProjectPartyPerson(projectId, personId, req.body);
-    res.json({ success: true, message: 'Contact person updated', affectedRows: result.affected });
-});
-
-export const deleteProjectPartyPerson = catchAsync(async (req, res) => {
-    const projectId = parsePositiveId(req.params.id, 'project_id');
-    const personId = parsePositiveId(req.params.personId, 'personId');
-    const result = await partyService.deleteProjectPartyPerson(projectId, personId);
-    res.json({ success: true, message: 'Contact person deleted', affectedRows: result.affectedRows });
-});
-
-export const bulkAddProjectPartyPersons = catchAsync(async (req, res) => {
-    const projectId = parsePositiveId(req.params.id, 'project_id');
-    const result = await partyService.bulkAddProjectPartyPersons(projectId, req.body, req.user?.org_id);
-    res.status(201).json(result);
-});
-
 export default {
     listParties,
     getParty,
@@ -320,8 +317,6 @@ export default {
     bulkValidate,
     bulkJson,
     batchSave,
-    createMasterContact,
-    listAvailableContacts,
     listPartyContactPersons,
     addPartyContactPerson,
     updatePartyContactPerson,
@@ -332,9 +327,5 @@ export default {
     listAvailableProjectParties,
     addProjectParties,
     removeProjectParties,
-    syncProjectParties,
-    addProjectPartyPerson,
-    updateProjectPartyPerson,
-    deleteProjectPartyPerson,
-    bulkAddProjectPartyPersons
+    syncProjectParties
 };

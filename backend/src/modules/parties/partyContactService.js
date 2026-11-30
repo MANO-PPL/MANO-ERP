@@ -109,11 +109,6 @@ export function overlayPrimaryContact(party, primary) {
     };
 }
 
-export async function getContactCountsByPartyIds(orgId, partyIds, connection = db) {
-    const summaries = await getContactSummariesByPartyIds(orgId, partyIds, connection);
-    return Object.fromEntries(Object.entries(summaries).map(([id, s]) => [id, s.count]));
-}
-
 export async function addContactPerson(orgId, partyId, data, options = {}) {
     const name = String(data.name || '').trim();
     if (!name) throw new AppError('Contact person name is required', 400);
@@ -441,7 +436,6 @@ export default {
     syncPrimaryToParent,
     listContactPersons,
     getContactSummariesByPartyIds,
-    getContactCountsByPartyIds,
     overlayPrimaryContact,
     addContactPerson,
     upsertContactPerson,

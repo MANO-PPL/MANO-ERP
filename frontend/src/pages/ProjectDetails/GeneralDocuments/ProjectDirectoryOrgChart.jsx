@@ -150,23 +150,16 @@ export const ProjectDirectoryOrgChart = ({
         if (!projectId) return;
         setIsLoading(true);
         try {
-            const [dirRes, partiesRes, orgRes] = await Promise.all([
-                generalDocsApi.getDirectory(projectId),
-                generalDocsApi.getParties(projectId),
-                generalDocsApi.getOrgChart(projectId)
-            ]);
+            const orgRes = await generalDocsApi.getOrgChart(projectId);
+            const orgData = orgRes?.data || orgRes || {};
+            const dirList = orgData.directory || [];
+            const partyList = orgData.parties || [];
 
-            const dirList = dirRes.directory || [];
-            const partyList = partiesRes.parties || [];
-
-            if (orgRes) {
-                const orgData = orgRes.data || orgRes;
-                setProjectDetails({
-                    name: orgData.project_name || 'Project',
-                    location: orgData.project_location || '',
-                    client_name: orgData.client_name || ''
-                });
-            }
+            setProjectDetails({
+                name: orgData.project_name || 'Project',
+                location: orgData.project_location || '',
+                client_name: orgData.client_name || ''
+            });
 
             // Group directory items by company/party
             const partyMap = new Map();

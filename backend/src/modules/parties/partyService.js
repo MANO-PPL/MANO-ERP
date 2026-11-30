@@ -4,7 +4,6 @@ import { findOrCreateSector } from '../shared/sectorService.js';
 import { findOrCreateJobNature } from '../shared/jobNatureService.js';
 import interactionService from '../interactions/interactionService.js';
 import partyContactService from './partyContactService.js';
-import { applyPartyOverrides, saveProjectOverrides } from './partyRegistryService.js';
 
 const PROJECT_PARTY_FIELD_MAP = {
     name: 'c.name',
@@ -20,7 +19,6 @@ const PROJECT_PARTY_FIELD_MAP = {
 };
 
 const VALID_CATEGORIES = ['Contractor', 'Supplier', 'Consultant', 'Manufacturer', 'Service Provider', 'Client', 'PMC'];
-const CONTACT_CATEGORIES = ['Contractor', 'Consultants', 'Supplier', 'Client', 'PMC'];
 const CONTACT_FIELDS = [
     'id', 'org_id', 'name', 'sector_id', 'job_nature_id', 'category',
     'contact_person', 'designation', 'telephone_no', 'mobile', 'email', 'address',
@@ -525,11 +523,28 @@ export async function createParty(orgId, data, options = {}) {
         const resolvedCategory = scopeMode === 'client'
             ? 'Client'
             : resolveCategory(data.category, 'Contractor');
-        const insertData = buildScopedContact(
-            orgId,
-            { ...resolved, category: resolvedCategory, status: data.status === 'archived' ? 'archived' : 'active' },
-            options
-        );
+        const insertData = {
+            org_id: orgId,
+            name: String(resolved.name).trim(),
+            sector_id: resolved.sector_id || null,
+            job_nature_id: resolved.job_nature_id || resolved.job_id || null,
+            category: resolvedCategory,
+            contact_person: resolved.contact_person || null,
+            designation: resolved.designation || null,
+            telephone_no: resolved.telephone_no || resolved.contact_no || null,
+            mobile: resolved.mobile || null,
+            email: resolved.email || null,
+            address: resolved.address || null,
+            location: resolved.location || null,
+            website: resolved.website || resolved.web_site || null,
+            gst_no: resolved.gst_no || resolved.qst_no || null,
+            constitution: resolved.constitution || null,
+            reference: resolved.reference || null,
+            remarks: (resolved.remarks !== undefined ? resolved.remarks : (resolved.remark !== undefined ? resolved.remark : resolved.self_remark)) || null,
+            status: data.status === 'archived' ? 'archived' : 'active',
+            created_by: options.userId || null,
+            updated_by: options.userId || null
+        };
 
         const [newId] = await connection('crm_contacts').insert(insertData);
 
@@ -750,51 +765,6 @@ export async function deleteParties(orgId, ids, options = {}) {
     return true;
 }
 
-// ─── Scope-aware Master & Project Contact Operations ──────────────────────────
-
-function normalizeContactCategory(category) {
-    if (!category) return 'Contractor';
-    const raw = String(category).trim();
-    const matched = CONTACT_CATEGORIES.find(item => item.toLowerCase() === raw.toLowerCase());
-    if (matched) return matched;
-    if (raw.toLowerCase() === 'consultant') return 'Consultants';
-    return resolveCategory(raw, 'Contractor');
-}
-
-function buildScopedContact(orgId, data, options = {}) {
-    if (!data?.name || !String(data.name).trim()) {
-        throw new AppError('Contact name is required', 400);
-    }
-    return {
-        org_id: orgId,
-        name: String(data.name).trim(),
-        sector_id: data.sector_id || null,
-        job_nature_id: data.job_nature_id || data.job_id || null,
-        category: normalizeContactCategory(data.category),
-        contact_person: data.contact_person || null,
-        designation: data.designation || null,
-        telephone_no: data.telephone_no || data.contact_no || null,
-        mobile: data.mobile || null,
-        email: data.email || null,
-        address: data.address || null,
-        location: data.location || null,
-        website: data.website || data.web_site || null,
-        gst_no: data.gst_no || data.qst_no || null,
-        constitution: data.constitution || null,
-        reference: data.reference || null,
-        remarks: (data.remarks !== undefined ? data.remarks : (data.remark !== undefined ? data.remark : data.self_remark)) || null,
-        status: data.status === 'archived' ? 'archived' : 'active',
-        created_by: options.userId || null,
-        updated_by: options.userId || null
-    };
-}
-
-export async function createMasterContact(orgId, data, options = {}) {
-    const resolved = await resolveContactReferences(orgId, data);
-    const [contactId] = await db('crm_contacts').insert(buildScopedContact(orgId, resolved, options));
-    return getScopedContact(db, contactId, orgId);
-}
-
 async function linkContactInTransaction(trx, orgId, projectId, contactId) {
     await getScopedProject(trx, projectId, orgId);
     await getScopedContact(trx, contactId, orgId);
@@ -810,12 +780,6 @@ async function linkContactInTransaction(trx, orgId, projectId, contactId) {
         if (isDuplicateEntry(error)) throw duplicateLinkError(contactId, projectId);
         throw error;
     }
-}
-
-export async function linkContactToProject(orgId, projectId, contactId) {
-    const projectIdValue = positiveId(projectId, 'project_id');
-    const contactIdValue = positiveId(contactId, 'contact_id');
-    return db.transaction(trx => linkContactInTransaction(trx, orgId, projectIdValue, contactIdValue));
 }
 
 export async function linkContactsToProject(orgId, projectId, contactIds) {
@@ -877,11 +841,6 @@ async function eligibleContacts(orgId, projectId, query = {}, connection = db) {
         .limit(Math.min(parseInt(query.limit, 10) || 5000, 5000));
 }
 
-export async function getAvailableContacts(orgId, projectId, query = {}) {
-    const rows = await eligibleContacts(orgId, positiveId(projectId, 'project_id'), query);
-    return { contacts: rows, count: rows.length };
-}
-
 export async function getAvailableContactCandidates(orgId, projectId, query = {}) {
     const rows = await eligibleContacts(orgId, positiveId(projectId, 'project_id'), query);
     const candidates = rows.filter(contact => !contact.project_party_id);
@@ -910,8 +869,8 @@ export async function initializeProjectPartiesSchema() {
         }
 
         const hasOverrides = await db.schema.hasColumn('proj_parties', 'overrides');
-        if (!hasOverrides) {
-            await db.raw('ALTER TABLE proj_parties ADD COLUMN overrides JSON NULL');
+        if (hasOverrides) {
+            await db.raw('ALTER TABLE proj_parties DROP COLUMN overrides');
         }
 
         const hasSupplierOverride = await db.schema.hasColumn('proj_parties', 'supplier_override');
@@ -935,7 +894,6 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
         'pp.contact_id as party_id',
         'pp.contact_id as contact_id',
         'pp.joined_at as joined_at',
-        'pp.overrides as overrides',
         'c.category as category',
     ];
 
@@ -951,6 +909,7 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
         selectedFields.push(
             'c.name as name',
             'jn.job_name as job_nature',
+            'jn.job_name as job_name',
             'c.mobile',
             'c.email',
             'c.contact_person',
@@ -968,7 +927,7 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
             if (options.agentRead === true) {
                 query.where('c.org_id', orgId).limit(Math.min(options.limit || 20, 50)).offset(options.offset || 0);
                 if (options.category) {
-                    query.whereRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pp.overrides, '$.category')), c.category) = ?", [options.category]);
+                    query.where('c.category', options.category);
                 }
             }
         })
@@ -980,6 +939,7 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
     if (contactIds.length > 0) {
         const personEntries = await db('crm_contact_persons as cp')
             .join('crm_contacts as c', 'cp.contact_id', 'c.id')
+            .leftJoin('rel_parties_responsibilities as rpr', 'rpr.proj_party_id', 'cp.id')
             .where('cp.status', 'active')
             .whereIn('cp.contact_id', contactIds)
             .select([
@@ -988,7 +948,7 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
                 'cp.contact_id',
                 'cp.name as contact_person',
                 'cp.designation',
-                'cp.department as responsibilities',
+                'rpr.responsibilities as responsibilities',
                 db.raw('COALESCE(cp.mobile, cp.telephone_no) as mobile_no'),
                 'cp.email',
                 'c.address as address_line',
@@ -1006,7 +966,6 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
     }
 
     for (let i = 0; i < parties.length; i++) {
-        parties[i] = applyPartyOverrides(parties[i]);
         const list = (dirMap[parties[i].contact_id] || []).map(d => ({ ...d, party_id: parties[i].id }));
         parties[i].persons = list;
         parties[i].person_count = list.length;
@@ -1051,20 +1010,13 @@ export async function syncProjectParties(projectId, { parties = [], items = null
         if (Array.isArray(deleted_ids) && deleted_ids.length > 0) {
             const numericIds = deleted_ids.map(Number).filter(n => !isNaN(n));
             if (numericIds.length > 0) {
-                const partiesToDelete = await trx('proj_parties')
+                await trx('proj_parties')
                     .where('project_id', projectId)
                     .where(function () {
                         this.whereIn('id', numericIds)
                             .orWhereIn('contact_id', numericIds);
                     })
-                    .select('id');
-                const partyPks = partiesToDelete.map(p => p.id);
-                if (partyPks.length > 0) {
-                    await trx('proj_parties')
-                        .where('project_id', projectId)
-                        .whereIn('id', partyPks)
-                        .del();
-                }
+                    .del();
             }
         }
 
@@ -1083,44 +1035,10 @@ export async function syncProjectParties(projectId, { parties = [], items = null
             if (!p.name || !String(p.name).trim()) continue;
 
             const name = String(p.name).trim();
-            const category = p.category || 'Contractor';
-            const jobNatureName = p.job_nature || p.job_name ? String(p.job_nature || p.job_name).trim() : null;
-
-            let contactId = p.contact_id || p.party_id || (p.id && !String(p.id).startsWith('temp_') ? p.id : null);
-            let linkedRow = null;
-
-            if (contactId) {
-                const byPpId = await trx('proj_parties').where({ id: contactId, project_id: projectId }).first();
-                if (byPpId) {
-                    linkedRow = byPpId;
-                    contactId = byPpId.contact_id;
-                }
-            }
-
-            if (!contactId) {
-                const existingContact = await trx('crm_contacts')
-                    .whereRaw('LOWER(name) = ?', [name.toLowerCase()])
-                    .where(function () {
-                        if (orgId) this.where('org_id', orgId).orWhereNull('org_id');
-                    })
-                    .first();
-                if (!existingContact) {
-                    throw new AppError(`Party "${name}" must exist in Master CRM before adding to project`, 400);
-                }
-                contactId = existingContact.id;
-            }
-
-            if (!linkedRow) {
-                linkedRow = await trx('proj_parties').where({ project_id: projectId, contact_id: contactId }).first();
-                if (!linkedRow) {
-                    const [newPpId] = await trx('proj_parties').insert({ project_id: projectId, contact_id: contactId });
-                    linkedRow = { id: newPpId, overrides: null };
-                }
-            }
-
-            await syncPartyMetadata(trx, projectId, linkedRow.id, contactId, {
-                category,
-                jobNature: jobNatureName,
+            const requestedId = p.contact_id || p.party_id || (p.id && !String(p.id).startsWith('temp_') ? p.id : null);
+            await resolveProjectPartyLink(trx, projectId, {
+                party_id: requestedId,
+                company_name: name,
                 orgId
             });
         }
@@ -1171,111 +1089,75 @@ async function resolveProjectPartyLink(trx, projectId, { party_id, pv_id, contac
     return { partyId: newPartyId, contactId: crmContact.id };
 }
 
-async function getProjectContactPerson(trx, projectId, personId) {
-    const existing = await trx('crm_contact_persons as cp')
-        .join('proj_parties as pp', 'cp.contact_id', 'pp.contact_id')
-        .join('crm_contacts as c', 'cp.contact_id', 'c.id')
-        .where({ 'cp.id': personId, 'pp.project_id': projectId })
-        .select('cp.id', 'cp.contact_id', 'c.org_id')
-        .first();
-    if (!existing) throw new AppError('Contact person not found in project', 404);
-    return existing;
+export async function resolveContactIdForProjectPerson(projectId, { party_id, pv_id, contact_id, personId } = {}) {
+    if (personId) {
+        const row = await db('crm_contact_persons as cp')
+            .join('proj_parties as pp', 'cp.contact_id', 'pp.contact_id')
+            .where({ 'cp.id': personId, 'pp.project_id': projectId })
+            .select('cp.contact_id')
+            .first();
+        if (!row) throw new AppError('Contact person not found in project', 404);
+        return row.contact_id;
+    }
+    const { contactId } = await resolveProjectPartyLink(db, projectId, { party_id, pv_id, contact_id });
+    if (!contactId) throw new AppError('Valid project party is required', 400);
+    return contactId;
 }
 
-export async function addProjectPartyPerson(projectId, data = {}) {
-    return db.transaction(async (trx) => {
-        const { contactId } = await resolveProjectPartyLink(trx, projectId, data);
-        if (!contactId) {
-            throw new AppError('Valid project party is required to add a contact person', 400);
-        }
-        const party = await trx('crm_contacts').where({ id: contactId }).first();
-        const created = await partyContactService.addContactPerson(
-            party.org_id,
-            contactId,
-            {
-                name: data.contact_person || data.name,
-                designation: data.designation || null,
-                department: data.responsibilities || data.department || null,
-                mobile: data.mobile_no || data.mobile || null,
-                telephone_no: data.telephone_no || null,
-                email: data.email || null
-            },
-            { transaction: trx }
-        );
-        return { id: created.id, pd_id: created.id };
-    });
-}
-
-export async function updateProjectPartyPerson(projectId, personId, data = {}) {
-    return db.transaction(async (trx) => {
-        const existing = await getProjectContactPerson(trx, projectId, personId);
-
-        const payload = {};
-        if (data.contact_person !== undefined) payload.name = data.contact_person;
-        if (data.designation !== undefined) payload.designation = data.designation;
-        if (data.responsibilities !== undefined) payload.department = data.responsibilities;
-        if (data.mobile_no !== undefined) payload.mobile = data.mobile_no;
-        if (data.email !== undefined) payload.email = data.email;
-
-        if (Object.keys(payload).length > 0) {
-            await partyContactService.updateContactPerson(existing.org_id, existing.contact_id, existing.id, payload, { transaction: trx });
-        }
-        if (data.address_line !== undefined) {
-            await trx('crm_contacts').where({ id: existing.contact_id }).update({ address: data.address_line || null, updated_at: trx.fn.now() });
-        }
-        return { affected: 1 };
-    });
-}
-
-export async function deleteProjectPartyPerson(projectId, personId) {
-    return db.transaction(async (trx) => {
-        const existing = await getProjectContactPerson(trx, projectId, personId);
-        await partyContactService.deleteContactPerson(existing.org_id, existing.contact_id, existing.id, { transaction: trx });
-        return { affectedRows: 1 };
-    });
+export async function savePersonResponsibilities(personId, responsibilities, connection = db) {
+    if (responsibilities === undefined || !personId) return;
+    const clean = responsibilities !== null ? String(responsibilities).trim() : '';
+    if (clean) {
+        await connection('rel_parties_responsibilities')
+            .insert({ proj_party_id: personId, responsibilities: clean })
+            .onConflict('proj_party_id')
+            .merge();
+    } else {
+        await connection('rel_parties_responsibilities').where({ proj_party_id: personId }).del();
+    }
 }
 
 async function deleteProjectContactPersons(trx, projectId, deletedIds) {
     if (!Array.isArray(deletedIds) || deletedIds.length === 0) return;
-    const numericIds = deletedIds.map(Number).filter(n => !isNaN(n));
-    if (numericIds.length === 0) return;
 
-    const toDelete = await trx('crm_contact_persons as cp')
-        .join('proj_parties as pp', 'cp.contact_id', 'pp.contact_id')
-        .join('crm_contacts as c', 'cp.contact_id', 'c.id')
-        .where('pp.project_id', projectId)
-        .whereIn('cp.id', numericIds)
-        .select('cp.id', 'cp.contact_id', 'c.org_id');
+    const partyPpIds = [];
+    const personIds = [];
 
-    for (const row of toDelete) {
-        await partyContactService.deleteContactPerson(row.org_id, row.contact_id, row.id, { transaction: trx });
-    }
-}
-
-async function syncPartyMetadata(trx, projectId, partyId, contactId, { category, jobNature, orgId }) {
-    const partyRec = await trx('crm_contacts as c')
-        .leftJoin('crm_job_nature as jn', 'c.job_nature_id', 'jn.id')
-        .where({ 'c.id': contactId })
-        .select('c.org_id', 'c.category', 'jn.job_name as master_job_nature')
-        .first();
-    const effectiveOrgId = partyRec?.org_id || orgId;
-
-    if (partyRec && (category || jobNature)) {
-        const ppRow = await trx('proj_parties').where({ id: partyId, project_id: projectId }).first();
-        if (ppRow) {
-            await saveProjectOverrides(
-                trx,
-                ppRow,
-                {
-                    ...(category ? { category } : {}),
-                    ...(jobNature ? { job_nature: jobNature } : {})
-                },
-                { category: partyRec.category, job_nature: partyRec.master_job_nature }
-            );
+    for (const rawId of deletedIds) {
+        const str = String(rawId);
+        if (str.startsWith('party_row_')) {
+            const ppId = Number(str.replace('party_row_', ''));
+            if (!isNaN(ppId) && ppId > 0) partyPpIds.push(ppId);
+        } else if (str.startsWith('dir_row_')) {
+            const pdId = Number(str.replace('dir_row_', ''));
+            if (!isNaN(pdId) && pdId > 0) personIds.push(pdId);
+        } else {
+            const n = Number(rawId);
+            if (!isNaN(n) && n > 0) personIds.push(n);
         }
     }
 
-    return effectiveOrgId;
+    if (partyPpIds.length > 0) {
+        await trx('proj_parties')
+            .where('project_id', projectId)
+            .whereIn('id', partyPpIds)
+            .del();
+    }
+
+    if (personIds.length > 0) {
+        await trx('rel_parties_responsibilities').whereIn('proj_party_id', personIds).del();
+
+        const toDelete = await trx('crm_contact_persons as cp')
+            .join('proj_parties as pp', 'cp.contact_id', 'pp.contact_id')
+            .join('crm_contacts as c', 'cp.contact_id', 'c.id')
+            .where('pp.project_id', projectId)
+            .whereIn('cp.id', personIds)
+            .select('cp.id', 'cp.contact_id', 'c.org_id');
+
+        for (const row of toDelete) {
+            await partyContactService.deleteContactPerson(row.org_id, row.contact_id, row.id, { transaction: trx });
+        }
+    }
 }
 
 export async function syncProjectPartyPersons(projectId, { items = [], deleted_ids = [] }, orgId) {
@@ -1287,7 +1169,6 @@ export async function syncProjectPartyPersons(projectId, { items = [], deleted_i
         let lastPartyId = null;
         let lastContactId = null;
         let lastCompanyName = null;
-        let lastCategory = null;
 
         for (const item of items) {
             let companyName = (item.company_name || item.name || '').trim();
@@ -1296,8 +1177,6 @@ export async function syncProjectPartyPersons(projectId, { items = [], deleted_i
             const responsibilities = item.responsibilities || null;
             const mobileNo = item.mobile_no || item.telephone_no || item.mobile || null;
             const email = item.email || null;
-            let category = item.category || null;
-            const jobNature = (item.job_nature || item.job_name || '').trim();
 
             if (!companyName && !contactPerson) continue;
 
@@ -1308,7 +1187,6 @@ export async function syncProjectPartyPersons(projectId, { items = [], deleted_i
                 partyId = lastPartyId;
                 contactId = lastContactId;
                 companyName = lastCompanyName;
-                if (!category) category = lastCategory;
             } else {
                 const resolved = await resolveProjectPartyLink(trx, projectId, {
                     party_id: partyId,
@@ -1325,86 +1203,33 @@ export async function syncProjectPartyPersons(projectId, { items = [], deleted_i
             lastPartyId = partyId;
             lastContactId = contactId;
             if (companyName) lastCompanyName = companyName;
-            if (category) lastCategory = category;
 
-            const effectiveOrgId = await syncPartyMetadata(trx, projectId, partyId, contactId, {
-                category,
-                jobNature,
-                orgId
-            });
+            const contactRow = await trx('crm_contacts').where({ id: contactId }).select('org_id').first();
+            const effectiveOrgId = contactRow?.org_id || orgId;
 
-            if (contactPerson || designation || responsibilities || (item.id && !String(item.id).startsWith('temp_'))) {
-                await partyContactService.upsertContactPerson(
+            const numericPersonId = item.id && !String(item.id).startsWith('temp_') ? Number(item.id) : null;
+            const targetName = (contactPerson || companyName || 'Primary Contact').trim();
+            if (contactPerson || designation || responsibilities || numericPersonId) {
+                const upserted = await partyContactService.upsertContactPerson(
                     effectiveOrgId,
                     contactId,
                     item.id,
                     {
-                        name: (contactPerson || companyName || 'Primary Contact').trim(),
+                        name: targetName,
                         designation,
-                        department: responsibilities,
                         mobile: mobileNo,
                         email
                     },
                     { transaction: trx }
                 );
+                const savedPersonId = upserted?.id || numericPersonId || null;
+                if (savedPersonId && responsibilities !== undefined) {
+                    await savePersonResponsibilities(savedPersonId, responsibilities, trx);
+                }
             }
         }
 
         return { success: true, message: 'Project party persons synced successfully' };
-    });
-}
-
-export async function bulkAddProjectPartyPersons(projectId, payload = {}, orgId) {
-    if (!projectId) throw new AppError('projectId is required', 400);
-    const {
-        party_id = null,
-        company_name = '',
-        personnel = []
-    } = payload;
-
-    if (!Array.isArray(personnel) || personnel.length === 0) {
-        throw new AppError('personnel array is required and must not be empty', 400);
-    }
-
-    return await db.transaction(async (trx) => {
-        const { partyId, contactId } = await resolveProjectPartyLink(trx, projectId, {
-            party_id,
-            company_name,
-            orgId
-        });
-        if (!contactId) {
-            throw new AppError('Could not resolve project party for personnel', 400);
-        }
-        const partyRec = await trx('crm_contacts').where({ id: contactId }).first();
-        const effectiveOrgId = partyRec?.org_id || orgId;
-
-        const insertedIds = [];
-        for (const person of personnel) {
-            const contactPerson = person.contact_person || person.name || person.person || null;
-            if (!contactPerson && !person.designation) continue;
-
-            const created = await partyContactService.addContactPerson(
-                effectiveOrgId,
-                contactId,
-                {
-                    name: contactPerson || company_name || 'Contact Person',
-                    designation: person.designation || person.role || null,
-                    department: person.responsibilities || null,
-                    mobile: person.mobile_no || person.telephone_no || person.phone || null,
-                    email: person.email || null
-                },
-                { transaction: trx }
-            );
-            insertedIds.push(created.id);
-        }
-
-        return {
-            success: true,
-            message: `Successfully added ${insertedIds.length} personnel to ${company_name || 'party'}`,
-            party_id: partyId,
-            inserted_count: insertedIds.length,
-            ids: insertedIds
-        };
     });
 }
 
@@ -1480,10 +1305,7 @@ export function createClientServiceFacade(interactionSvc) {
         deleteClients: (orgId, ids) => deleteParties(orgId, ids, { scopeMode: 'client', requireMatch: false }),
         createInteraction: interactionSvc?.createInteraction,
         deleteInteraction: interactionSvc?.deleteInteraction,
-        createMasterContact,
-        linkContactToProject,
         linkContactsToProject,
-        getAvailableContacts,
         getAvailableContactCandidates
     };
 }
@@ -1519,20 +1341,15 @@ export default {
     setPartyStatus,
     listPartyChangeLog,
     deleteParties,
-    createMasterContact,
-    linkContactToProject,
     linkContactsToProject,
-    getAvailableContacts,
     getAvailableContactCandidates,
     initializeProjectPartiesSchema,
     getProjectParties,
     removePartiesFromProject,
     syncProjectParties,
-    addProjectPartyPerson,
-    updateProjectPartyPerson,
-    deleteProjectPartyPerson,
+    resolveContactIdForProjectPerson,
+    savePersonResponsibilities,
     syncProjectPartyPersons,
-    bulkAddProjectPartyPersons,
     getProjectOrgChart,
     createClientServiceFacade,
     createVendorServiceFacade

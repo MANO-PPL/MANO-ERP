@@ -41,13 +41,9 @@ router.post('/:id/parties', requireProjectPermission('parties'), partyMasterCont
 router.delete('/:id/parties', requireProjectPermission('parties'), partyMasterController.removeProjectParties);
 router.put('/:id/parties/sync', requireProjectPermission('parties'), partyMasterController.syncProjectParties);
 router.post('/:id/parties/sync', requireProjectPermission('parties'), partyMasterController.syncProjectParties);
-router.post('/:id/parties/persons', requireProjectPermission('parties'), partyMasterController.addProjectPartyPerson);
-router.post('/:id/parties/persons/bulk', requireProjectPermission('parties'), partyMasterController.bulkAddProjectPartyPersons);
-router.put('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.updateProjectPartyPerson);
-router.delete('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.deleteProjectPartyPerson);
-
-// Scope-aware contacts: project dropdown data from Master CRM.
-router.get('/:id/available-contacts', requireProjectPermission('parties'), partyMasterController.listAvailableContacts);
+router.post('/:id/parties/persons', requireProjectPermission('parties'), partyMasterController.addPartyContactPerson);
+router.put('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.updatePartyContactPerson);
+router.delete('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.deletePartyContactPerson);
 
 // Project Summary (sub-resource under each project)
 router.use('/:id/summary', requireProjectPermission('summary'), summaryRoutes);

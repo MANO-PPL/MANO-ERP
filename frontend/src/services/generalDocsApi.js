@@ -56,10 +56,6 @@ export const generalDocsApi = {
         const response = await api.put(`/projects/${projectId}/parties/sync`, payload);
         return response.data;
     },
-    addBulkPersonnel: async (projectId, payload) => {
-        const response = await api.post(`/projects/${projectId}/parties/persons/bulk`, payload);
-        return response.data;
-    },
 
     // ---- PROJECT PARTIES ----
     getParties: async (projectId) => {

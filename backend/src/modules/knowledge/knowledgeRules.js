@@ -1059,7 +1059,7 @@ export const SCHEMA_DEFINITIONS = [
     module: 'projects',
     label: 'proj_parties',
     description: 'Project-party bridge linking vendors, contractors, and clients to active project sites.',
-    keyColumns: ['id', 'project_id', 'contact_id', 'overrides'],
+    keyColumns: ['id', 'project_id', 'contact_id'],
     relationships: [
       { target: 'schema:proj_projects', type: 'ASSOCIATED_PROJECT', foreignKey: 'project_id' },
       { target: 'schema:crm_contacts', type: 'ASSOCIATED_CONTACT', foreignKey: 'contact_id' }
