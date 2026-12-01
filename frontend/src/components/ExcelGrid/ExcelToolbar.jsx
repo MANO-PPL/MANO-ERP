@@ -14,12 +14,12 @@ import {
     FileSpreadsheet,
     FileText,
     UploadCloud,
-    ClipboardPaste,
     Download,
     Keyboard,
     X,
     Sparkles,
-    GitMerge
+    GitMerge,
+    ArrowUpDown
 } from 'lucide-react';
 
 /**
@@ -62,14 +62,19 @@ export const ExcelToolbar = ({
 }) => {
 
     const [isAddDropdownOpen, setIsAddDropdownOpen] = useState(false);
+    const [isImportExportOpen, setIsImportExportOpen] = useState(false);
     const [isExcelDropdownOpen, setIsExcelDropdownOpen] = useState(false);
     const addDropdownRef = useRef(null);
+    const importExportDropdownRef = useRef(null);
     const excelDropdownRef = useRef(null);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
             if (addDropdownRef.current && !addDropdownRef.current.contains(e.target)) {
                 setIsAddDropdownOpen(false);
+            }
+            if (importExportDropdownRef.current && !importExportDropdownRef.current.contains(e.target)) {
+                setIsImportExportOpen(false);
             }
             if (excelDropdownRef.current && !excelDropdownRef.current.contains(e.target)) {
                 setIsExcelDropdownOpen(false);
@@ -94,7 +99,7 @@ export const ExcelToolbar = ({
                             ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-500/25 active:scale-[0.98] cursor-pointer'
                             : 'bg-gray-100 dark:bg-white/5 text-gray-400 dark:text-gray-500 cursor-not-allowed border border-gray-200 dark:border-white/10'
                     }`}
-                    title={hasUnsavedChanges ? 'Click to save all pending changes to cloud' : 'All changes saved'}
+                    title={hasUnsavedChanges ? 'Click to save all pending changes to cloud' : 'Saved Changes'}
                 >
                     {isSaving ? (
                         <>
@@ -110,7 +115,7 @@ export const ExcelToolbar = ({
                     ) : (
                         <>
                             <Check size={13} className="stroke-[2.5] text-emerald-500" />
-                            <span>All Changes Saved</span>
+                            <span>Saved Changes</span>
                             {lastSavedTime && (
                                 <span className="text-[10px] text-gray-400 font-normal">({lastSavedTime})</span>
                             )}
@@ -118,25 +123,16 @@ export const ExcelToolbar = ({
                     )}
                 </button>
 
-                {hasUnsavedChanges && onDiscardDraft && (
+                {onDiscardDraft && (
                     <button
                         type="button"
                         onClick={onDiscardDraft}
-                        className="p-1.5 text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 border border-transparent hover:border-rose-200 dark:hover:border-rose-800/40 transition-colors cursor-pointer"
-                        title="Discard unsaved draft & reload from cloud"
+                        disabled={!hasUnsavedChanges || isSaving}
+                        className="p-1.5 text-gray-500 hover:text-rose-600 dark:text-gray-400 dark:hover:text-rose-400 disabled:opacity-30 disabled:hover:text-gray-400 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-not-allowed rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 border border-transparent hover:border-rose-200 dark:hover:border-rose-800/40 transition-colors cursor-pointer"
+                        title={hasUnsavedChanges ? 'Discard unsaved draft & reload from cloud' : 'No unsaved draft to discard'}
                     >
                         <RotateCcw size={13} />
                     </button>
-                )}
-
-                {hasUnsavedChanges && (
-                    <span
-                        className="hidden md:inline-flex items-center gap-1.5 text-[10px] text-amber-700 dark:text-amber-300 font-semibold bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 px-2 py-0.5 rounded-full select-none"
-                        title="Your uncommitted edits and new rows are preserved locally in the browser across refreshes until you click Save Changes."
-                    >
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        Draft saved in browser
-                    </span>
                 )}
 
                 {/* Undo / Redo */}
@@ -290,24 +286,73 @@ export const ExcelToolbar = ({
                     </div>
                 )}
 
-                {/* Duplicate Merge Quick Action Badge */}
-                {duplicateCount > 0 && onOpenDuplicateModal && (
-                    <button
-                        type="button"
-                        onClick={onOpenDuplicateModal}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/40 dark:border-amber-500/30 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer animate-pulse"
-                        title="Duplicate records detected. Click to open Merge Sidebar."
-                    >
-                        <GitMerge size={13} className="text-amber-600 dark:text-amber-400" />
-                        <span>Merge Duplicates ({duplicateCount})</span>
-                    </button>
+                {/* Import & Export Dropdown */}
+                {((canWrite && onOpenImportModal) || onExportExcel || onExportCSV) && (
+                    <div className="relative inline-flex" ref={importExportDropdownRef}>
+                        <button
+                            type="button"
+                            onClick={() => setIsImportExportOpen((prev) => !prev)}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-xs"
+                        >
+                            <ArrowUpDown size={13} className="text-blue-500" />
+                            <span>Import & Export</span>
+                            <ChevronDown
+                                size={11}
+                                className={`transition-transform duration-200 ${isImportExportOpen ? 'rotate-180' : ''}`}
+                            />
+                        </button>
+
+                        {isImportExportOpen && (
+                            <div className="absolute right-0 top-full mt-1 w-56 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/10 rounded-lg shadow-xl z-50 py-1 text-xs text-gray-700 dark:text-gray-200 font-sans animate-in fade-in zoom-in-95">
+                                {canWrite && onOpenImportModal && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onOpenImportModal('upload');
+                                            setIsImportExportOpen(false);
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold text-gray-800 dark:text-gray-200 cursor-pointer"
+                                    >
+                                        <UploadCloud size={13} className="text-blue-500" />
+                                        <span>Import Spreadsheet (.xlsx, .csv)</span>
+                                    </button>
+                                )}
+                                {onExportExcel && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onExportExcel();
+                                            setIsImportExportOpen(false);
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                                    >
+                                        <FileSpreadsheet size={13} />
+                                        <span>Export Excel (.xlsx)</span>
+                                    </button>
+                                )}
+                                {onExportCSV && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onExportCSV();
+                                            setIsImportExportOpen(false);
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-gray-700 dark:text-gray-300 cursor-pointer"
+                                    >
+                                        <FileText size={13} className="text-blue-500" />
+                                        <span>Export CSV (.csv)</span>
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 )}
 
-                {/* Excel Tools Dropdown (Import, Export, Template, Shortcuts) */}
+                {/* Excel Tools Dropdown (Duplicates, Custom Column, Paste, Template, Formula, Shortcuts) */}
                 <div className="relative inline-flex" ref={excelDropdownRef}>
                     <button
                         type="button"
-                        onClick={() => setIsExcelDropdownOpen(!isExcelDropdownOpen)}
+                        onClick={() => setIsExcelDropdownOpen((prev) => !prev)}
                         className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-xs"
                     >
                         <FileSpreadsheet size={13} className="text-emerald-600 dark:text-emerald-400" />
@@ -346,66 +391,16 @@ export const ExcelToolbar = ({
                                 </button>
                             )}
 
-
-                            {canWrite && onOpenImportModal && (
-                                <>
-                                    <button
-                                        onClick={() => {
-                                            onOpenImportModal('upload');
-                                            setIsExcelDropdownOpen(false);
-                                        }}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold text-gray-800 dark:text-gray-200 cursor-pointer"
-                                    >
-                                        <UploadCloud size={13} className="text-blue-500" />
-                                        <span>Import Spreadsheet (.xlsx, .csv)</span>
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            onOpenImportModal('paste');
-                                            setIsExcelDropdownOpen(false);
-                                        }}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold text-gray-800 dark:text-gray-200 cursor-pointer"
-                                    >
-                                        <ClipboardPaste size={13} className="text-purple-500" />
-                                        <span>Paste from Excel Textarea</span>
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            if (onDownloadTemplate) onDownloadTemplate();
-                                            setIsExcelDropdownOpen(false);
-                                        }}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-gray-600 dark:text-gray-400 cursor-pointer"
-                                    >
-                                        <Download size={13} className="text-emerald-500" />
-                                        <span>Download Template (.xlsx)</span>
-                                    </button>
-                                    <div className="h-px bg-gray-100 dark:bg-white/5 my-1" />
-                                </>
-                            )}
-
-                            {onExportExcel && (
+                            {canWrite && onDownloadTemplate && (
                                 <button
                                     onClick={() => {
-                                        onExportExcel();
+                                        onDownloadTemplate();
                                         setIsExcelDropdownOpen(false);
                                     }}
-                                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-gray-600 dark:text-gray-400 cursor-pointer"
                                 >
-                                    <FileSpreadsheet size={13} />
-                                    <span>Export Excel (.xlsx)</span>
-                                </button>
-                            )}
-
-                            {onExportCSV && (
-                                <button
-                                    onClick={() => {
-                                        onExportCSV();
-                                        setIsExcelDropdownOpen(false);
-                                    }}
-                                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-gray-700 dark:text-gray-300 cursor-pointer"
-                                >
-                                    <FileText size={13} className="text-blue-500" />
-                                    <span>Export CSV (.csv)</span>
+                                    <Download size={13} className="text-emerald-500" />
+                                    <span>Download Template (.xlsx)</span>
                                 </button>
                             )}
 

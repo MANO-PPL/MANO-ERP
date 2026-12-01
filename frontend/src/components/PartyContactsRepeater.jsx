@@ -1,5 +1,6 @@
 import React from 'react';
 import { Plus, Star, Trash2 } from 'lucide-react';
+import PartySection from './PartySection';
 
 export const buildInitialContactPersons = (initialData) => {
     if (Array.isArray(initialData?.contact_persons) && initialData.contact_persons.length > 0) {
@@ -26,7 +27,24 @@ export const buildInitialContactPersons = (initialData) => {
     return [{ name: '', designation: '', telephone_no: '', mobile: '', email: '', is_primary: true }];
 };
 
-export default function PartyContactsRepeater({ contacts = [], onChange, inputClasses }) {
+const CONTACT_FIELDS = [
+    { key: 'name', label: 'Contact Name', placeholder: 'Enter contact name', type: 'text' },
+    { key: 'designation', label: 'Designation', placeholder: 'Enter designation', type: 'text' },
+    { key: 'telephone_no', label: 'Phone Number', placeholder: 'Enter phone number', type: 'text' },
+    { key: 'email', label: 'Email Address', placeholder: 'Enter email address', type: 'email' }
+];
+
+export default function PartyContactsRepeater({
+    contacts = [],
+    onChange,
+    inputClasses,
+    labelClasses = 'block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5',
+    primaryLabel = 'Primary POC',
+    sectionNumber = '02.',
+    subtitle = '',
+    singleRow = false,
+    showPrimaryToggle = true
+}) {
     const updateAt = (idx, field, value) => {
         onChange(contacts.map((c, i) => (i === idx ? { ...c, [field]: value } : c)));
     };
@@ -51,79 +69,113 @@ export default function PartyContactsRepeater({ contacts = [], onChange, inputCl
     };
 
     return (
-        <div className="md:col-span-2 pt-2 border-t border-gray-100 dark:border-white/5 space-y-2">
-            <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Contact Persons ({contacts.length})
-                </span>
+        <PartySection
+            number={sectionNumber}
+            title="Contact Persons"
+            subtitle={subtitle}
+            gridClass={null}
+            action={
                 <button
                     type="button"
                     onClick={addRow}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50/70 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 transition-colors cursor-pointer shrink-0"
                 >
                     <Plus size={13} /> Add Contact Person
                 </button>
-            </div>
-            <div className="space-y-2">
-                {contacts.map((cp, idx) => (
-                    <div key={idx} className="p-2.5 rounded-lg border border-gray-200 dark:border-white/10 bg-gray-50/50 dark:bg-white/[0.02] space-y-2">
-                        <div className="flex items-center justify-between">
-                            <button
-                                type="button"
-                                onClick={() => setPrimaryAt(idx)}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                                    cp.is_primary
-                                        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'
-                                        : 'text-gray-500 border-gray-200 dark:border-white/10 hover:text-amber-600'
-                                }`}
-                            >
-                                <Star size={11} className={cp.is_primary ? 'fill-current' : ''} />
-                                {cp.is_primary ? 'Primary POC' : 'Set Primary'}
-                            </button>
-                            {contacts.length > 1 && (
-                                <button
-                                    type="button"
-                                    onClick={() => removeAt(idx)}
-                                    className="p-1 rounded text-gray-400 hover:text-rose-500"
-                                    title="Remove contact person"
-                                >
-                                    <Trash2 size={13} />
-                                </button>
+            }
+        >
+            <div className="space-y-2.5">
+                {contacts.map((cp, idx) => {
+                    const primaryBtn = showPrimaryToggle ? (
+                        <button
+                            type="button"
+                            onClick={() => setPrimaryAt(idx)}
+                            title={cp.is_primary ? primaryLabel : 'Set Primary'}
+                            aria-label={cp.is_primary ? primaryLabel : 'Set Primary'}
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold border cursor-pointer transition-colors ${
+                                singleRow ? 'h-[38px] px-2.5 rounded-lg' : 'px-2.5 py-0.5 rounded-full gap-1.5'
+                            } ${
+                                cp.is_primary
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20'
+                                    : `text-gray-500 border-gray-200 dark:border-white/10 hover:text-amber-600${
+                                          singleRow ? ' bg-white dark:bg-white/5' : ''
+                                      }`
+                            }`}
+                        >
+                            <Star size={singleRow ? 12 : 11} className={cp.is_primary ? 'fill-current' : ''} />
+                            {(!singleRow || cp.is_primary) && (
+                                <span>{singleRow ? 'Primary' : cp.is_primary ? primaryLabel : 'Set Primary'}</span>
+                            )}
+                        </button>
+                    ) : null;
+
+                    const removeBtn = contacts.length > 1 && (
+                        <button
+                            type="button"
+                            onClick={() => removeAt(idx)}
+                            className={
+                                singleRow
+                                    ? 'h-[38px] px-2 rounded-lg border border-gray-200 dark:border-white/10 text-gray-400 hover:text-rose-500 hover:border-rose-200 dark:hover:border-rose-500/30 cursor-pointer transition-colors'
+                                    : 'p-1 rounded text-gray-400 hover:text-rose-500 cursor-pointer'
+                            }
+                            title="Remove contact person"
+                        >
+                            <Trash2 size={13} />
+                        </button>
+                    );
+
+                    const fieldsGrid = (
+                        <div
+                            className={`grid grid-cols-1 sm:grid-cols-2 ${
+                                singleRow ? 'lg:grid-cols-4 gap-3 flex-1 min-w-0' : 'gap-3.5'
+                            }`}
+                        >
+                            {CONTACT_FIELDS.map(({ key, label, placeholder, type }) => (
+                                <div key={key}>
+                                    <label className={labelClasses}>{label}</label>
+                                    <input
+                                        type={type}
+                                        placeholder={placeholder}
+                                        value={cp[key] || ''}
+                                        onChange={(e) => updateAt(idx, key, e.target.value)}
+                                        className={inputClasses}
+                                    />
+                                </div>
+                            ))}
+                        </div>
+                    );
+
+                    return singleRow ? (
+                        <div
+                            key={idx}
+                            className={`flex flex-col lg:flex-row lg:items-end gap-3 ${
+                                idx > 0 ? 'pt-3 border-t border-gray-100 dark:border-white/5' : ''
+                            }`}
+                        >
+                            {fieldsGrid}
+                            {(primaryBtn || removeBtn) && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    {primaryBtn}
+                                    {removeBtn}
+                                </div>
                             )}
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-                            <input
-                                type="text"
-                                placeholder="Contact Name"
-                                value={cp.name}
-                                onChange={(e) => updateAt(idx, 'name', e.target.value)}
-                                className={inputClasses}
-                            />
-                            <input
-                                type="text"
-                                placeholder="Designation"
-                                value={cp.designation}
-                                onChange={(e) => updateAt(idx, 'designation', e.target.value)}
-                                className={inputClasses}
-                            />
-                            <input
-                                type="text"
-                                placeholder="Phone / Telephone"
-                                value={cp.telephone_no}
-                                onChange={(e) => updateAt(idx, 'telephone_no', e.target.value)}
-                                className={inputClasses}
-                            />
-                            <input
-                                type="email"
-                                placeholder="Email"
-                                value={cp.email}
-                                onChange={(e) => updateAt(idx, 'email', e.target.value)}
-                                className={inputClasses}
-                            />
+                    ) : (
+                        <div
+                            key={idx}
+                            className="p-3.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/60 dark:bg-white/[0.02] space-y-3"
+                        >
+                            {(primaryBtn || removeBtn) && (
+                                <div className="flex items-center justify-between">
+                                    {primaryBtn || <span />}
+                                    {removeBtn}
+                                </div>
+                            )}
+                            {fieldsGrid}
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
-        </div>
+        </PartySection>
     );
 }

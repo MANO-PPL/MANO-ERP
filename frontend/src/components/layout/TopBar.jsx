@@ -113,9 +113,12 @@ const TopBar = () => {
       case '/projects': return 'Projects';
       case '/vendors': return 'Vendors';
       case '/clients': return 'Clients';
+      case '/vendor-client-list': return 'Parties';
+      case '/interactions': return 'Interactions';
       case '/resources': return 'Resources';
       case '/resource-rate': return 'Resource Rate Lab';
       case '/units': return 'Units';
+      case '/settings': return 'Settings';
       default: {
         const seg = location.pathname.replace('/', '');
         return seg ? seg.charAt(0).toUpperCase() + seg.slice(1) : 'Dashboard';
@@ -124,7 +127,7 @@ const TopBar = () => {
   };
 
   return (
-    <div className="h-11 min-h-[44px] bg-white dark:bg-gh-bg border-b border-gray-200 dark:border-gh-border flex items-center justify-between px-5 sticky top-0 z-[30] w-full transition-colors">
+    <div className="h-11 min-h-[44px] bg-white dark:bg-gh-bg border-b border-gray-200 dark:border-gh-border flex items-center justify-between px-5 sticky top-0 z-[100] w-full transition-colors">
       {/* Left: Active Page Title */}
       <div className="flex items-center min-w-[130px]">
         <div className="text-base font-extrabold text-gray-900 dark:text-white tracking-tight">

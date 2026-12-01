@@ -2,8 +2,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     Building2,
     Plus,
-    SlidersHorizontal,
-    CopyCheck,
     ChevronDown,
     Check
 } from 'lucide-react';
@@ -11,10 +9,8 @@ import api from '../../services/api';
 import { createPartyApi } from '../../services/partyApi';
 import { toast } from 'react-toastify';
 import VendorDetails from './VendorDetails';
-import VendorFilterDropdown from './VendorFilterDropdown';
+import FilterPopover, { buildPartyFilterProps } from '../../components/FilterPopover';
 import AddEditVendor from './AddEditVendor';
-import ManageMetadataModal from '../../components/ManageMetadataModal';
-import PartyStatusFilter from '../../components/PartyStatusFilter';
 import PartyReasonModal from '../../components/PartyReasonModal';
 import { ExcelGrid } from '../../components/ExcelGrid';
 import { evaluateFormula } from '../../utils/excelFormulaEngine';
@@ -62,9 +58,7 @@ export const VendorsList = () => {
     const [allJobNatures, setAllJobNatures] = useState([]);
 
     // Filters
-    const [activeFilters, setActiveFilters] = useState({ categories: [], jobs: [] });
-    const [filterCategorySearch, setFilterCategorySearch] = useState('');
-    const [filterJobSearch, setFilterJobSearch] = useState('');
+    const [activeFilters, setActiveFilters] = useState({ categories: [], jobs: [], locations: [] });
 
     // Modals
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -72,7 +66,6 @@ export const VendorsList = () => {
     const [viewingVendor, setViewingVendor] = useState(null);
     const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
     const [reasonAction, setReasonAction] = useState(null); // { row, type: 'archive' | 'restore' | 'delete' }
-    const [isJobNatureModalOpen, setIsJobNatureModalOpen] = useState(false);
 
     // Fetch Metadata
     const fetchMetadata = async () => {
@@ -108,16 +101,19 @@ export const VendorsList = () => {
         fetchVendors(statusFilter);
     }, [statusFilter]);
 
-    // Filtered data by category / job filters
+    // Filtered data by category / job / location filters
     const filteredVendors = useMemo(() => {
         const categories = activeFilters?.categories || [];
         const jobs = activeFilters?.jobs || [];
+        const locations = activeFilters?.locations || [];
         const hasCategories = categories.length > 0;
         const hasJobs = jobs.length > 0;
-        if (!hasCategories && !hasJobs) return vendors;
+        const hasLocations = locations.length > 0;
+        if (!hasCategories && !hasJobs && !hasLocations) return vendors;
 
         const catSet = new Set(categories.map((c) => String(c).trim().toLowerCase()));
         const jobSet = new Set(jobs.map((j) => String(j).trim().toLowerCase()));
+        const locSet = new Set(locations.map((l) => String(l).trim().toLowerCase()));
 
         return vendors.filter((v) => {
             if (hasCategories) {
@@ -128,20 +124,13 @@ export const VendorsList = () => {
                 const job = v.job_name ? String(v.job_name).trim().toLowerCase() : '';
                 if (!jobSet.has(job)) return false;
             }
+            if (hasLocations) {
+                const loc = v.location ? String(v.location).trim().toLowerCase() : '';
+                if (!locSet.has(loc)) return false;
+            }
             return true;
         });
     }, [vendors, activeFilters]);
-
-    // Stats calculations
-    const stats = useMemo(
-        () => ({
-            total: vendors.length,
-            categoriesCount: new Set(vendors.map((v) => v.category).filter(Boolean)).size,
-            jobNaturesCount: allJobNatures.length,
-            hasPhone: vendors.filter((v) => v.telephone_no || v.mobile).length
-        }),
-        [vendors, allJobNatures]
-    );
 
     // Aggregate comprehensive list of Nature of Job options
     const jobOptions = useMemo(() => {
@@ -351,52 +340,6 @@ export const VendorsList = () => {
 
     return (
         <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden bg-white dark:bg-[#0d1117]">
-            {/* Top Stats Banner */}
-            <div className="px-3 pt-1.5 pb-1.5 border-b border-gray-200 dark:border-white/5 shrink-0">
-                <div className="grid grid-cols-4 gap-2">
-                    {[
-                        {
-                            id: 'total',
-                            label: 'Total Vendors',
-                            value: stats.total,
-                            color: 'text-gray-900 dark:text-white',
-                            bg: 'bg-gray-50 dark:bg-white/[0.03]'
-                        },
-                        {
-                            id: 'categories',
-                            label: 'Categories',
-                            value: stats.categoriesCount,
-                            color: 'text-emerald-600 dark:text-emerald-400',
-                            bg: 'bg-emerald-50 dark:bg-emerald-900/10'
-                        },
-                        {
-                            id: 'jobs',
-                            label: 'Job Natures',
-                            value: stats.jobNaturesCount,
-                            color: 'text-purple-600 dark:text-purple-400',
-                            bg: 'bg-purple-50 dark:bg-purple-900/10'
-                        },
-                        {
-                            id: 'phone',
-                            label: 'Contact Numbers',
-                            value: stats.hasPhone,
-                            color: 'text-blue-600 dark:text-blue-400',
-                            bg: 'bg-blue-50 dark:bg-blue-900/10'
-                        }
-                    ].map((s) => (
-                        <div
-                            key={s.id}
-                            className={`${s.bg} rounded-lg p-2 px-3 border border-gray-100 dark:border-white/5`}
-                        >
-                            <p className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                                {s.label}
-                            </p>
-                            <p className={`text-xl font-black mt-0.5 ${s.color}`}>{s.value}</p>
-                        </div>
-                    ))}
-                </div>
-            </div>
-
             {/* Centralized ExcelGrid Component */}
             <ExcelGrid
                 data={filteredVendors}
@@ -416,22 +359,18 @@ export const VendorsList = () => {
                 allowAddColumn={false}
                 emptyMessage="No vendors found in database"
                 extraFilters={
-                    <div className="flex items-center gap-2">
-                        <PartyStatusFilter value={statusFilter} onChange={setStatusFilter} />
-                        <VendorFilterDropdown
-                            activeFilters={activeFilters}
-                            setActiveFilters={setActiveFilters}
-                            onApply={setActiveFilters}
-                            categoryOptions={CATEGORY_OPTIONS}
-                            allJobNatures={allJobNatures}
-                            availableJobNatures={allJobNatures}
-                            vendors={vendors}
-                            filterCategorySearch={filterCategorySearch}
-                            setFilterCategorySearch={setFilterCategorySearch}
-                            filterJobSearch={filterJobSearch}
-                            setFilterJobSearch={setFilterJobSearch}
-                        />
-                    </div>
+                    <FilterPopover
+                        {...buildPartyFilterProps({
+                            partyType: 'vendor',
+                            records: vendors,
+                            filters: activeFilters,
+                            setFilters: setActiveFilters,
+                            categoryOptions: CATEGORY_OPTIONS,
+                            jobOptions: allJobNatures,
+                            statusFilter,
+                            onStatusChange: setStatusFilter
+                        })}
+                    />
                 }
                 customActions={
                     <div className="flex items-center gap-1.5">
@@ -447,23 +386,6 @@ export const VendorsList = () => {
                                 >
                                     <Plus size={13} className="stroke-[3]" />
                                     <span>Add Vendor</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsDuplicateModalOpen(true)}
-                                    className="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-white/10 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
-                                    title="Check & Resolve Duplicate Vendors"
-                                >
-                                    <CopyCheck size={13} className="text-amber-500 stroke-[2.5]" />
-                                    <span>Resolve Duplicates</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsJobNatureModalOpen(true)}
-                                    className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-600 dark:text-gray-400 rounded-lg border border-gray-200 dark:border-white/10 transition cursor-pointer"
-                                    title="Manage Job Natures"
-                                >
-                                    <SlidersHorizontal size={13} />
                                 </button>
                             </>
                         )}
@@ -521,20 +443,6 @@ export const VendorsList = () => {
                     jobOptions={jobOptions}
                     categoryOptions={CATEGORY_OPTIONS}
                     onRefreshMetadata={fetchMetadata}
-                />
-            )}
-
-            {/* ─── Manage Metadata Modal ─── */}
-            {isJobNatureModalOpen && (
-                <ManageMetadataModal
-                    isOpen={isJobNatureModalOpen}
-                    onClose={() => {
-                        setIsJobNatureModalOpen(false);
-                        fetchMetadata();
-                    }}
-                    type="job_natures"
-                    title="Manage Nature of Jobs"
-                    onUpdate={fetchMetadata}
                 />
             )}
 

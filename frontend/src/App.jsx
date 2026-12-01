@@ -39,8 +39,11 @@ const VendorBulkUpload = lazyWithRetry(() => import('./pages/Vendors/VendorBulkU
 const ResourceBulkUpload = lazyWithRetry(() => import('./pages/Resources/ResourceBulkUpload'), 'resource_upload');
 const ClientsList = lazyWithRetry(() => import('./pages/Clients/ClientsList'), 'clients');
 const ClientBulkUpload = lazyWithRetry(() => import('./pages/Clients/ClientBulkUpload'), 'client_upload');
+const VendorClientListPage = lazyWithRetry(() => import('./pages/Parties/VendorClientListPage'), 'vendor_client_list');
+const InteractionsPage = lazyWithRetry(() => import('./pages/Interactions/InteractionsPage'), 'interactions');
 const CollaborationPage = lazyWithRetry(() => import('./pages/Collaboration/CollaborationPage'), 'collaboration');
 const AdminPage = lazyWithRetry(() => import('./pages/Admin/AdminPage'), 'admin');
+const SettingsPage = lazyWithRetry(() => import('./pages/Settings/SettingsPage'), 'settings');
 const EmployeeBulkUpload = lazyWithRetry(() => import('./pages/Admin/EmployeeBulkUpload'), 'employee_upload');
 const Login = lazyWithRetry(() => import('./pages/Auth/Login'), 'login');
 const DrawingTest = lazyWithRetry(() => import('./pages/DrawingTest/DrawingTest'), 'drawing_test');
@@ -244,6 +247,13 @@ function App() {
                   </Suspense>
                 </ProtectedRoute>
               } />
+              <Route path="settings" element={
+                <ProtectedRoute pageId="admin">
+                  <Suspense fallback={<PageSkeleton />}>
+                    <SettingsPage />
+                  </Suspense>
+                </ProtectedRoute>
+              } />
               <Route path="employees/bulk" element={
                 <ProtectedRoute pageId="admin" requiredLevel={2}>
                   <Suspense fallback={<PageSkeleton variant="table" />}>
@@ -269,6 +279,20 @@ function App() {
                 <ProtectedRoute pageId="clients" requiredLevel={2}>
                   <Suspense fallback={<PageSkeleton variant="table" />}>
                     <ResponsiveRoute mobile={<MobileClientBulkUpload />} desktop={<ClientBulkUpload />} />
+                  </Suspense>
+                </ProtectedRoute>
+              } />
+              <Route path="vendor-client-list" element={
+                <ProtectedRoute>
+                  <Suspense fallback={<PageSkeleton variant="table" />}>
+                    <VendorClientListPage />
+                  </Suspense>
+                </ProtectedRoute>
+              } />
+              <Route path="interactions" element={
+                <ProtectedRoute>
+                  <Suspense fallback={<PageSkeleton variant="table" />}>
+                    <InteractionsPage />
                   </Suspense>
                 </ProtectedRoute>
               } />

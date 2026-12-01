@@ -41,20 +41,41 @@ export const addInteraction = catchAsync(async (req, res) => {
     res.status(201).json({ success: true, message: 'Interaction added successfully', id: newId });
 });
 
-export const deleteInteraction = catchAsync(async (req, res) => {
+const extractInteractionTarget = (req) => {
     const contactId = req.params.id
         ? parsePositiveId(req.params.id, 'Party ID')
         : (req.query.contact_id ? parsePositiveId(req.query.contact_id, 'Party ID') : null);
     const rawCpId = req.query.cp_id || req.query.contact_person_id;
     const cpId = rawCpId ? parsePositiveId(rawCpId, 'Contact person ID') : null;
     const interactionId = parsePositiveId(req.params.interactionId, 'Interaction ID');
+    return { contactId, cpId, interactionId };
+};
 
+export const deleteInteraction = catchAsync(async (req, res) => {
+    const { contactId, cpId, interactionId } = extractInteractionTarget(req);
     await interactionService.deleteInteraction(req.user.org_id, { contactId, cpId }, interactionId);
     res.json({ success: true, message: 'Interaction deleted successfully' });
 });
 
+const handleStatusChange = (nextStatus, message) =>
+    catchAsync(async (req, res) => {
+        const { contactId, cpId, interactionId } = extractInteractionTarget(req);
+        await interactionService.updateInteractionStatus(
+            req.user.org_id,
+            { contactId, cpId },
+            interactionId,
+            nextStatus
+        );
+        res.json({ success: true, message });
+    });
+
+export const archiveInteraction = handleStatusChange('archived', 'Interaction archived successfully');
+export const restoreInteraction = handleStatusChange('active', 'Interaction restored successfully');
+
 export default {
     listInteractions,
     addInteraction,
-    deleteInteraction
+    deleteInteraction,
+    archiveInteraction,
+    restoreInteraction
 };

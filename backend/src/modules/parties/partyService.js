@@ -254,6 +254,19 @@ export async function initializeCrmSchema() {
     }
 }
 
+const serializeAuditPayload = (payload) => {
+    if (payload === null || payload === undefined) return null;
+    const seen = new WeakSet();
+    return JSON.stringify(payload, (_key, value) => {
+        if (typeof value === 'object' && value !== null) {
+            if (value.constructor?.name === 'Raw' || value.isRawInstance) return undefined;
+            if (seen.has(value)) return undefined;
+            seen.add(value);
+        }
+        return value;
+    });
+};
+
 /**
  * Append an audit entry to crm_change_log for a party create/update/archive/delete action.
  */
@@ -263,8 +276,8 @@ export async function writePartyChangeLog(connection, { orgId, entityId, action,
         org_id: orgId,
         entity_id: entityId,
         action,
-        before_data: beforeData !== null && beforeData !== undefined ? JSON.stringify(beforeData) : null,
-        after_data: afterData !== null && afterData !== undefined ? JSON.stringify(afterData) : null,
+        before_data: serializeAuditPayload(beforeData),
+        after_data: serializeAuditPayload(afterData),
         reason: reason ? String(reason).trim().slice(0, 255) : null,
         user_id: userId || null
     });
@@ -353,33 +366,35 @@ export async function listParties(orgId, query = {}, options = {}) {
 
     const includeProjectInfo = Boolean(query.project_id);
 
-    const baseQuery = db('crm_contacts as c')
-        .leftJoin('crm_job_nature as jn', 'c.job_nature_id', 'jn.id')
-        .leftJoin('crm_sectors as s', 'c.sector_id', 's.id')
-        .leftJoin('iam_users as cu', 'c.created_by', 'cu.id')
-        .andWhere('c.org_id', orgId);
+    const buildFilteredQuery = (includeCreator = false, withProjectInfo = includeProjectInfo) => {
+        const qb = db('crm_contacts as c')
+            .leftJoin('crm_job_nature as jn', 'c.job_nature_id', 'jn.id')
+            .leftJoin('crm_sectors as s', 'c.sector_id', 's.id')
+            .andWhere('c.org_id', orgId);
 
-    if (includeProjectInfo) {
-        baseQuery
-            .leftJoin('proj_parties as pp', 'c.id', 'pp.contact_id')
-            .leftJoin('proj_projects as p', 'pp.project_id', 'p.id');
-        if (query.project_id) {
-            baseQuery.andWhere('pp.project_id', Number(query.project_id));
+        if (includeCreator) {
+            qb.leftJoin('iam_users as cu', 'c.created_by', 'cu.id');
         }
-    }
 
-    applyPartyScopeFilter(baseQuery, scopeMode, 'c');
+        if (withProjectInfo) {
+            qb.leftJoin('proj_parties as pp', 'c.id', 'pp.contact_id')
+                .leftJoin('proj_projects as p', 'pp.project_id', 'p.id');
+            if (query.project_id) {
+                qb.andWhere('pp.project_id', Number(query.project_id));
+            }
+        }
 
-    const applyFilters = (qb) => {
+        applyPartyScopeFilter(qb, scopeMode, 'c');
+
         if (query.status === 'archived') {
-            qb = qb.where('c.status', 'archived');
+            qb.where('c.status', 'archived');
         } else if (query.status !== 'all') {
-            qb = qb.where('c.status', 'active');
+            qb.where('c.status', 'active');
         }
 
         if (query.search) {
             const term = `%${String(query.search).trim()}%`;
-            qb = qb.where(function () {
+            qb.where(function () {
                 this.where('c.name', 'like', term)
                     .orWhere('c.contact_person', 'like', term)
                     .orWhere('c.mobile', 'like', term)
@@ -400,13 +415,13 @@ export async function listParties(orgId, query = {}, options = {}) {
                     });
             });
         }
-        if (query.company || query.name) qb = qb.where('c.name', 'like', `%${query.company || query.name}%`);
-        if (query.person || query.contact_person) qb = qb.where('c.contact_person', 'like', `%${query.person || query.contact_person}%`);
-        if (query.location) qb = qb.where('c.location', 'like', `%${query.location}%`);
-        if (query.jobNature || query.job_nature) qb = qb.where('jn.job_name', 'like', `%${query.jobNature || query.job_nature}%`);
+        if (query.company || query.name) qb.where('c.name', 'like', `%${query.company || query.name}%`);
+        if (query.person || query.contact_person) qb.where('c.contact_person', 'like', `%${query.person || query.contact_person}%`);
+        if (query.location) qb.where('c.location', 'like', `%${query.location}%`);
+        if (query.jobNature || query.job_nature) qb.where('jn.job_name', 'like', `%${query.jobNature || query.job_nature}%`);
 
         if (query.category) {
-            qb = qb.where('c.category', resolveCategory(query.category));
+            qb.where('c.category', resolveCategory(query.category));
         }
         if (query.categories && query.categories.length > 0) {
             let cats = Array.isArray(query.categories) ? query.categories : String(query.categories).split(',').filter(Boolean);
@@ -414,28 +429,37 @@ export async function listParties(orgId, query = {}, options = {}) {
                 cats = cats.map(c => c.toLowerCase());
                 if (cats.includes('consultant') && !cats.includes('consultants')) cats.push('consultants');
                 if (cats.includes('consultants') && !cats.includes('consultant')) cats.push('consultant');
-                qb = qb.whereIn(db.raw('LOWER(c.category)'), cats);
+                qb.whereIn(db.raw('LOWER(c.category)'), cats);
             }
         }
         if (query.jobs && query.jobs.length > 0) {
             const jobs = Array.isArray(query.jobs) ? query.jobs : String(query.jobs).split(',').filter(Boolean);
             if (jobs.length > 0) {
                 const hasNames = jobs.some(j => isNaN(parseInt(j)));
-                qb = hasNames ? qb.whereIn('jn.job_name', jobs) : qb.whereIn('c.job_nature_id', jobs);
+                if (hasNames) qb.whereIn('jn.job_name', jobs);
+                else qb.whereIn('c.job_nature_id', jobs);
             }
         }
         if (query.sectors && query.sectors.length > 0) {
             const sectors = Array.isArray(query.sectors) ? query.sectors : String(query.sectors).split(',').filter(Boolean);
             if (sectors.length > 0) {
                 const hasNames = sectors.some(s => isNaN(parseInt(s)));
-                qb = hasNames ? qb.whereIn('s.sector_name', sectors) : qb.whereIn('c.sector_id', sectors);
+                if (hasNames) qb.whereIn('s.sector_name', sectors);
+                else qb.whereIn('c.sector_id', sectors);
             }
         }
         return qb;
     };
 
-    const countRes = await applyFilters(baseQuery.clone()).countDistinct('c.id as total').first();
+    const countQuery = buildFilteredQuery(false);
+    const countRes = includeProjectInfo
+        ? await countQuery.countDistinct('c.id as total').first()
+        : await countQuery.count('c.id as total').first();
     const total = parseInt(countRes?.total || 0);
+
+    if (total === 0) {
+        return { parties: [], total: 0, page, limit };
+    }
 
     const selectFields = [
         'c.*',
@@ -448,11 +472,44 @@ export async function listParties(orgId, query = {}, options = {}) {
         selectFields.push('pp.project_id', 'p.name as project_name');
     }
 
-    const rows = await applyFilters(baseQuery)
-        .select(...selectFields)
-        .orderBy('c.created_at', 'asc')
-        .limit(limit)
-        .offset(offset);
+    let rows;
+    if (includeProjectInfo) {
+        rows = await buildFilteredQuery(true, true)
+            .select(...selectFields)
+            .orderByRaw('LOWER(TRIM(c.name)) ASC')
+            .orderBy('c.id', 'asc')
+            .limit(limit)
+            .offset(offset);
+    } else {
+        // Deferred join: sort and paginate on lightweight IDs first so MySQL never
+        // spills wide c.* sort buffers to /tmp temp files on disk.
+        const idRows = await buildFilteredQuery(false, false)
+            .select('c.id')
+            .orderByRaw('LOWER(TRIM(c.name)) ASC')
+            .orderBy('c.id', 'asc')
+            .limit(limit)
+            .offset(offset);
+
+        const pageIds = idRows.map(r => r.id);
+        if (pageIds.length === 0) {
+            return { parties: [], total, page, limit };
+        }
+
+        const hydrated = [];
+        for (let i = 0; i < pageIds.length; i += 1000) {
+            const chunk = pageIds.slice(i, i + 1000);
+            const chunkRows = await db('crm_contacts as c')
+                .leftJoin('crm_job_nature as jn', 'c.job_nature_id', 'jn.id')
+                .leftJoin('crm_sectors as s', 'c.sector_id', 's.id')
+                .leftJoin('iam_users as cu', 'c.created_by', 'cu.id')
+                .select(...selectFields)
+                .whereIn('c.id', chunk);
+            hydrated.push(...chunkRows);
+        }
+
+        const orderIndex = new Map(pageIds.map((id, idx) => [id, idx]));
+        rows = hydrated.sort((a, b) => (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0));
+    }
 
     if (query.agentRead === true || rows.length === 0) {
         return { parties: rows, total, page, limit };
@@ -632,7 +689,7 @@ export async function createParty(orgId, data, options = {}) {
             entityId: newId,
             action: 'create',
             beforeData: null,
-            afterData: { name: insertData.name, category: insertData.category, scope: insertData.scope },
+            afterData: insertData,
             reason: data.reason || null,
             userId: options.userId || null
         });
@@ -718,12 +775,13 @@ export async function updateParty(orgId, id, data, options = {}) {
             partyName: updateData.name ?? existing.name
         });
 
+        const { updated_at: _omitUpdatedAt, ...loggedUpdate } = updateData;
         await writePartyChangeLog(connection, {
             orgId,
             entityId: Number(id),
             action: 'update',
-            beforeData: { name: existing.name, category: existing.category, status: existing.status },
-            afterData: { name: updateData.name ?? existing.name, category: updateData.category ?? existing.category, status: updateData.status ?? existing.status },
+            beforeData: existing,
+            afterData: { ...existing, ...loggedUpdate },
             reason: data.reason || null,
             userId: options.userId || null
         });
@@ -802,7 +860,7 @@ export async function deleteParties(orgId, ids, options = {}) {
         throw new AppError(`No ${label} IDs provided`, 400);
     }
 
-    const scopedRowsQuery = db('crm_contacts').whereIn('id', validIds).where({ org_id: orgId }).select('id', 'name', 'category', 'status');
+    const scopedRowsQuery = db('crm_contacts').whereIn('id', validIds).where({ org_id: orgId }).select('*');
     applyPartyScopeFilter(scopedRowsQuery, scopeMode, null);
     const toDelete = await scopedRowsQuery;
 
@@ -823,7 +881,7 @@ export async function deleteParties(orgId, ids, options = {}) {
                     orgId,
                     entityId: row.id,
                     action: 'delete',
-                    beforeData: { name: row.name, category: row.category, status: row.status },
+                    beforeData: row,
                     afterData: null,
                     reason: options.reason || null,
                     userId: options.userId || null

@@ -1,6 +1,58 @@
 import { db } from '../../config/database.js';
 import AppError from '../../utils/AppError.js';
 
+let statusColumnPromise = null;
+async function ensureInteractionStatusColumn() {
+    if (!statusColumnPromise) {
+        statusColumnPromise = (async () => {
+            const hasCol = await db.schema.hasColumn('crm_interactions', 'status');
+            if (!hasCol) {
+                await db.raw(
+                    "ALTER TABLE crm_interactions ADD COLUMN status ENUM('active', 'archived') NOT NULL DEFAULT 'active' AFTER remarks"
+                );
+            }
+        })().catch((err) => {
+            statusColumnPromise = null;
+            throw err;
+        });
+    }
+    return statusColumnPromise;
+}
+
+const applyInteractionStatusFilter = (qb, rawStatus = 'active', alias = 'i') => {
+    const col = alias ? `${alias}.status` : 'status';
+    const status = String(rawStatus || 'active').toLowerCase();
+    if (status === 'archived') {
+        qb.where(col, 'archived');
+    } else if (status === 'active') {
+        qb.where(function () {
+            this.where(col, 'active').orWhereNull(col);
+        });
+    }
+    return qb;
+};
+
+async function assertScopedInteraction(connection, orgId, scope, interactionId) {
+    const { contactId = null, cpId = null, contactPersonId = null } =
+        typeof scope === 'object' && scope !== null ? scope : { contactId: scope };
+    const targetCpId = cpId || contactPersonId;
+
+    const existing = await connection('crm_interactions as i')
+        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+        .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+        .where({ 'i.id': interactionId, 'c.org_id': orgId })
+        .modify((qb) => {
+            if (targetCpId) qb.andWhere('i.cp_id', targetCpId);
+            if (contactId) qb.andWhere('cp.cp_id', contactId);
+        })
+        .first('i.id');
+
+    if (!existing) {
+        throw new AppError('Interaction not found or unauthorized', 404);
+    }
+    return existing;
+}
+
 async function assertScopedContactPerson(connection, cpId, orgId) {
     const person = await connection('crm_contact_persons as cp')
         .join('crm_contacts as c', 'cp.cp_id', 'c.id')
@@ -43,6 +95,7 @@ async function resolveCpId(connection, orgId, { cp_id, contact_person_id, contac
  * List interactions for an organization, optionally filtered by cp_id, contact_id (party), or type.
  */
 export async function listInteractions(orgId, query = {}) {
+    await ensureInteractionStatusColumn();
     const page = parseInt(query.page, 10) || 1;
     const limit = Math.min(parseInt(query.limit, 10) || 50, 200);
     const offset = (page - 1) * limit;
@@ -52,6 +105,8 @@ export async function listInteractions(orgId, query = {}) {
         .join('crm_contacts as c', 'cp.cp_id', 'c.id')
         .leftJoin('iam_users as u', 'i.interacted_by', 'u.id')
         .where('c.org_id', orgId);
+
+    applyInteractionStatusFilter(baseQuery, query.status || 'active', 'i');
 
     const filterCpId = query.cp_id || query.contact_person_id;
     if (filterCpId) baseQuery.where('i.cp_id', Number(filterCpId));
@@ -83,7 +138,8 @@ export async function listInteractions(orgId, query = {}) {
  * Fetch all interactions for a single party (across its contact persons), ordered newest first.
  */
 export async function getInteractionsForContact(contactId, connection = db) {
-    return connection('crm_interactions as i')
+    await ensureInteractionStatusColumn();
+    const q = connection('crm_interactions as i')
         .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
         .leftJoin('iam_users as u', 'i.interacted_by', 'u.id')
         .where({ 'cp.cp_id': contactId })
@@ -96,6 +152,7 @@ export async function getInteractionsForContact(contactId, connection = db) {
         )
         .orderBy('i.interaction_date', 'desc')
         .orderBy('i.id', 'desc');
+    return applyInteractionStatusFilter(q, 'active', 'i');
 }
 
 /**
@@ -103,10 +160,12 @@ export async function getInteractionsForContact(contactId, connection = db) {
  */
 export async function getInteractionsByContactIds(contactIds, options = {}, connection = db) {
     if (!Array.isArray(contactIds) || contactIds.length === 0) return {};
+    await ensureInteractionStatusColumn();
     const q = connection('crm_interactions as i')
         .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
         .whereIn('cp.cp_id', contactIds)
         .select('i.*', 'cp.cp_id as contact_id', 'cp.name as contact_person_name');
+    applyInteractionStatusFilter(q, options.status || 'active', 'i');
     if (options.unassignedOnly) q.whereNull('i.interacted_by');
     const rows = await q;
 
@@ -122,11 +181,13 @@ export async function getInteractionsByContactIds(contactIds, options = {}, conn
  */
 export async function getLatestSummaryByContactIds(contactIds, connection = db) {
     if (!Array.isArray(contactIds) || contactIds.length === 0) return {};
+    await ensureInteractionStatusColumn();
 
     const aggregated = await connection('crm_interactions as i')
         .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
         .whereIn('cp.cp_id', contactIds)
         .whereIn('i.type', ['Call', 'Site Visit'])
+        .modify((qb) => applyInteractionStatusFilter(qb, 'active', 'i'))
         .groupBy('cp.cp_id', 'i.type')
         .select('cp.cp_id as contact_id', 'i.type')
         .max('i.interaction_date as latest_date')
@@ -154,11 +215,13 @@ export async function getLatestSummaryByContactIds(contactIds, connection = db) 
     const latestOverall = await connection('crm_interactions as i')
         .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
         .whereIn('cp.cp_id', contactIds)
+        .modify((qb) => applyInteractionStatusFilter(qb, 'active', 'i'))
         .whereRaw(`i.id = (
             SELECT MAX(i2.id)
             FROM crm_interactions i2
             JOIN crm_contact_persons cp2 ON i2.cp_id = cp2.id
             WHERE cp2.cp_id = cp.cp_id
+              AND (i2.status = 'active' OR i2.status IS NULL)
         )`)
         .select('cp.cp_id as contact_id', 'i.remarks', 'i.follow_up_date');
 
@@ -230,28 +293,25 @@ export async function createInteractionsBatch(orgId, contactId, rawInteractions,
 }
 
 /**
+ * Archive or restore a single interaction belonging to a contact person or party in the org.
+ */
+export async function updateInteractionStatus(orgId, scope, interactionId, nextStatus, options = {}) {
+    await ensureInteractionStatusColumn();
+    const connection = options.transaction || db;
+    const resolvedStatus = nextStatus === 'archived' ? 'archived' : 'active';
+    await assertScopedInteraction(connection, orgId, scope, interactionId);
+    await connection('crm_interactions')
+        .where({ id: interactionId })
+        .update({ status: resolvedStatus, updated_at: connection.fn.now() });
+    return true;
+}
+
+/**
  * Delete a single interaction belonging to a contact person or party in the org.
  */
 export async function deleteInteraction(orgId, scope, interactionId, options = {}) {
     const connection = options.transaction || db;
-    const { contactId = null, cpId = null, contactPersonId = null } =
-        typeof scope === 'object' && scope !== null ? scope : { contactId: scope };
-    const targetCpId = cpId || contactPersonId;
-
-    const existing = await connection('crm_interactions as i')
-        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
-        .join('crm_contacts as c', 'cp.cp_id', 'c.id')
-        .where({ 'i.id': interactionId, 'c.org_id': orgId })
-        .modify((qb) => {
-            if (targetCpId) qb.andWhere('i.cp_id', targetCpId);
-            if (contactId) qb.andWhere('cp.cp_id', contactId);
-        })
-        .first('i.id');
-
-    if (!existing) {
-        throw new AppError('Interaction not found or unauthorized', 404);
-    }
-
+    await assertScopedInteraction(connection, orgId, scope, interactionId);
     await connection('crm_interactions').where({ id: interactionId }).delete();
     return true;
 }
@@ -273,6 +333,7 @@ export default {
     getLatestSummaryByContactIds,
     createInteraction,
     createInteractionsBatch,
+    updateInteractionStatus,
     deleteInteraction,
     deleteInteractionsByContactIds
 };

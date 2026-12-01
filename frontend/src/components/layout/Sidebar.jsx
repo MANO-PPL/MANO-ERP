@@ -12,7 +12,9 @@ import {
     Package,
     FileSpreadsheet,
     ArrowLeftRight,
-    FlaskConical
+    FlaskConical,
+    Settings,
+    Building2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { projectApi } from '../../services/projectApi';
@@ -41,15 +43,20 @@ const Sidebar = () => {
         { icon: Briefcase,       label: 'Projects',      path: '/projects',      pageId: 'projects' },
         { icon: Map,             label: 'Vendors',       path: '/vendors',       pageId: 'vendors' },
         { icon: Users,           label: 'Clients',       path: '/clients',       pageId: 'clients' },
+        { icon: Building2,       label: 'Parties',              path: '/vendor-client-list', pageIds: ['clients', 'vendors'] },
         { icon: Package,         label: 'Resources',     path: '/resources',     pageId: 'resources' },
         { icon: ArrowLeftRight, label: 'Units', path: '/units', pageId: 'units' },
         { icon: Box,             label: 'Catalog',       path: '/catalog',       pageId: 'dashboard' },
         { icon: FileSpreadsheet, label: 'Spreadsheets',  path: '/spreadsheets',  pageId: 'spreadsheets' },
         { icon: MessageCircle,   label: 'Collaboration', path: '/collaboration', pageId: 'collaboration' },
         { icon: Shield,          label: 'Employee',      path: '/admin',         pageId: 'admin' },
+        { icon: Settings,        label: 'Settings',      path: '/settings',      pageId: 'admin' },
     ];
 
     const filteredNavItems = navItems.filter(item => {
+        if (Array.isArray(item.pageIds)) {
+            return item.pageIds.some(id => hasPermission(id, 1));
+        }
         return hasPermission(item.pageId, 1);
     });
 
