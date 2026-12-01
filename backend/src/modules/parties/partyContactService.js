@@ -29,20 +29,21 @@ async function writeAudit(connection, { orgId, entityId, action, beforeData = nu
 /**
  * Sync the active primary POC (or next active POC) back to parent crm_contacts cache fields.
  */
+/** Sync the primary contact person's fields back onto the parent crm_contacts row. */
 export async function syncPrimaryToParent(connection, orgId, partyId) {
     let primary = await connection('crm_contact_persons')
-        .where({ contact_id: partyId, status: 'active', is_primary: 1 })
+        .where({ cp_id: partyId, status: 'active', is_primary: 1 })
         .orderBy('id', 'asc')
         .first();
 
     if (!primary) {
         const nextActive = await connection('crm_contact_persons')
-            .where({ contact_id: partyId, status: 'active' })
+            .where({ cp_id: partyId, status: 'active' })
             .orderBy('id', 'asc')
             .first();
         if (nextActive) {
             await connection('crm_contact_persons')
-                .where({ id: nextActive.id, contact_id: partyId })
+                .where({ id: nextActive.id, cp_id: partyId })
                 .update({ is_primary: 1, updated_at: connection.fn.now() });
             primary = { ...nextActive, is_primary: 1 };
         }
@@ -62,33 +63,36 @@ export async function syncPrimaryToParent(connection, orgId, partyId) {
     return primary || null;
 }
 
+/** List active contact persons for a party, primary first. */
 export async function listContactPersons(orgId, partyId, connection = db) {
     await assertScopedParty(connection, orgId, partyId);
     return connection('crm_contact_persons')
-        .where({ contact_id: partyId, status: 'active' })
+        .where({ cp_id: partyId, status: 'active' })
         .orderBy('is_primary', 'desc')
         .orderBy('id', 'asc');
 }
 
+/** Fetch primary contact person and active person count keyed by party ID (cp_id) for a list of party IDs. */
 export async function getContactSummariesByPartyIds(orgId, partyIds, connection = db) {
     if (!Array.isArray(partyIds) || partyIds.length === 0) return {};
     const rows = await connection('crm_contact_persons as cp')
-        .join('crm_contacts as c', 'cp.contact_id', 'c.id')
+        .join('crm_contacts as c', 'cp.cp_id', 'c.id')
         .where({ 'c.org_id': orgId, 'cp.status': 'active' })
-        .whereIn('cp.contact_id', partyIds)
+        .whereIn('cp.cp_id', partyIds)
         .orderBy('cp.is_primary', 'desc')
         .orderBy('cp.id', 'asc')
         .select('cp.*');
 
     return rows.reduce((acc, row) => {
-        if (!acc[row.contact_id]) {
-            acc[row.contact_id] = { count: 0, primary: row };
+        if (!acc[row.cp_id]) {
+            acc[row.cp_id] = { count: 0, primary: row };
         }
-        acc[row.contact_id].count += 1;
+        acc[row.cp_id].count += 1;
         return acc;
     }, {});
 }
 
+/** Overlay primary contact person fields onto a party row for list/detail display. */
 export function overlayPrimaryContact(party, primary) {
     const contactPerson = primary ? primary.name : party.contact_person;
     const designation = primary ? primary.designation : party.designation;
@@ -109,6 +113,7 @@ export function overlayPrimaryContact(party, primary) {
     };
 }
 
+/** Add a new active contact person to a party and sync primary if applicable. */
 export async function addContactPerson(orgId, partyId, data, options = {}) {
     const name = String(data.name || '').trim();
     if (!name) throw new AppError('Contact person name is required', 400);
@@ -117,7 +122,7 @@ export async function addContactPerson(orgId, partyId, data, options = {}) {
         await assertScopedParty(trx, orgId, partyId);
 
         const existingCountRow = await trx('crm_contact_persons')
-            .where({ contact_id: partyId, status: 'active' })
+            .where({ cp_id: partyId, status: 'active' })
             .count('* as total')
             .first();
         const isFirst = Number(existingCountRow?.total || 0) === 0;
@@ -125,12 +130,12 @@ export async function addContactPerson(orgId, partyId, data, options = {}) {
 
         if (makePrimary) {
             await trx('crm_contact_persons')
-                .where({ contact_id: partyId })
+                .where({ cp_id: partyId })
                 .update({ is_primary: 0 });
         }
 
         const [newId] = await trx('crm_contact_persons').insert({
-            contact_id: partyId,
+            cp_id: partyId,
             name,
             designation: data.designation || null,
             department: data.department || null,
@@ -143,7 +148,7 @@ export async function addContactPerson(orgId, partyId, data, options = {}) {
             updated_by: options.userId || null
         });
 
-        const created = await trx('crm_contact_persons').where({ id: newId, contact_id: partyId }).first();
+        const created = await trx('crm_contact_persons').where({ id: newId, cp_id: partyId }).first();
         if (makePrimary) {
             await syncPrimaryToParent(trx, orgId, partyId);
         }
@@ -171,7 +176,7 @@ export async function upsertContactPerson(orgId, partyId, personId, data, option
     const run = async (trx) => {
         const numericId = personId && !String(personId).startsWith('temp_') ? Number(personId) : null;
         if (numericId && !isNaN(numericId)) {
-            const exists = await trx('crm_contact_persons').where({ id: numericId, contact_id: partyId }).first();
+            const exists = await trx('crm_contact_persons').where({ id: numericId, cp_id: partyId }).first();
             if (exists) {
                 return updateContactPerson(
                     orgId,
@@ -186,7 +191,7 @@ export async function upsertContactPerson(orgId, partyId, personId, data, option
         const targetName = String(data.name || '').trim();
         if (targetName) {
             const existingByName = await trx('crm_contact_persons')
-                .where({ contact_id: partyId, status: 'active' })
+                .where({ cp_id: partyId, status: 'active' })
                 .whereRaw('LOWER(TRIM(name)) = ?', [targetName.toLowerCase()])
                 .first();
 
@@ -213,18 +218,19 @@ export async function upsertContactPerson(orgId, partyId, personId, data, option
     return options.transaction ? run(options.transaction) : db.transaction(run);
 }
 
+/** Update an existing contact person's fields and sync primary if applicable. */
 export async function updateContactPerson(orgId, partyId, personId, data, options = {}) {
     const run = async (trx) => {
         await assertScopedParty(trx, orgId, partyId);
         const existing = await trx('crm_contact_persons')
-            .where({ id: personId, contact_id: partyId })
+            .where({ id: personId, cp_id: partyId })
             .first();
         if (!existing) throw new AppError('Contact person not found', 404);
 
         const makePrimary = data.is_primary === true || data.is_primary === 1;
         if (makePrimary) {
             await trx('crm_contact_persons')
-                .where({ contact_id: partyId })
+                .where({ cp_id: partyId })
                 .whereNot({ id: personId })
                 .update({ is_primary: 0 });
         }
@@ -245,10 +251,10 @@ export async function updateContactPerson(orgId, partyId, personId, data, option
         if (options.userId) updateData.updated_by = options.userId;
 
         await trx('crm_contact_persons')
-            .where({ id: personId, contact_id: partyId })
+            .where({ id: personId, cp_id: partyId })
             .update(updateData);
 
-        const updated = await trx('crm_contact_persons').where({ id: personId, contact_id: partyId }).first();
+        const updated = await trx('crm_contact_persons').where({ id: personId, cp_id: partyId }).first();
         if (updated.is_primary || existing.is_primary) {
             await syncPrimaryToParent(trx, orgId, partyId);
         }
@@ -270,23 +276,24 @@ export async function updateContactPerson(orgId, partyId, personId, data, option
     return options.transaction ? run(options.transaction) : db.transaction(run);
 }
 
+/** Mark a specific contact person as primary and demote others for the party. */
 export async function setPrimaryContactPerson(orgId, partyId, personId, options = {}) {
     const run = async (trx) => {
         await assertScopedParty(trx, orgId, partyId);
         const existing = await trx('crm_contact_persons')
-            .where({ id: personId, contact_id: partyId, status: 'active' })
+            .where({ id: personId, cp_id: partyId, status: 'active' })
             .first();
         if (!existing) throw new AppError('Contact person not found', 404);
 
         await trx('crm_contact_persons')
-            .where({ contact_id: partyId })
+            .where({ cp_id: partyId })
             .update({ is_primary: 0 });
         await trx('crm_contact_persons')
-            .where({ id: personId, contact_id: partyId })
+            .where({ id: personId, cp_id: partyId })
             .update({ is_primary: 1, updated_by: options.userId || null, updated_at: trx.fn.now() });
 
         await syncPrimaryToParent(trx, orgId, partyId);
-        const updated = await trx('crm_contact_persons').where({ id: personId, contact_id: partyId }).first();
+        const updated = await trx('crm_contact_persons').where({ id: personId, cp_id: partyId }).first();
 
         if (!options.skipAuditLog) {
             await writeAudit(trx, {
@@ -304,16 +311,17 @@ export async function setPrimaryContactPerson(orgId, partyId, personId, options 
     return options.transaction ? run(options.transaction) : db.transaction(run);
 }
 
+/** Delete a contact person and promote the next active person to primary if needed. */
 export async function deleteContactPerson(orgId, partyId, personId, options = {}) {
     const run = async (trx) => {
         await assertScopedParty(trx, orgId, partyId);
         const existing = await trx('crm_contact_persons')
-            .where({ id: personId, contact_id: partyId })
+            .where({ id: personId, cp_id: partyId })
             .first();
         if (!existing) throw new AppError('Contact person not found', 404);
 
         await trx('crm_contact_persons')
-            .where({ id: personId, contact_id: partyId })
+            .where({ id: personId, cp_id: partyId })
             .del();
 
         if (existing.is_primary) {
@@ -340,6 +348,7 @@ export async function deleteContactPerson(orgId, partyId, personId, options = {}
 /**
  * Sync contact persons from createParty / updateParty payloads (either array or flat fields).
  */
+/** Sync contact persons from a party create/update/bulk payload (supports contact_persons array or single primary fields). */
 export async function syncFromPartyPayload(connection, orgId, partyId, data, options = {}) {
     if (Array.isArray(data.contact_persons)) {
         const cleaned = data.contact_persons
@@ -356,17 +365,17 @@ export async function syncFromPartyPayload(connection, orgId, partyId, data, opt
             .filter((cp) => cp.name);
 
         if (cleaned.length === 0) {
-            await connection('crm_contact_persons').where({ contact_id: partyId }).del();
+            await connection('crm_contact_persons').where({ cp_id: partyId }).del();
             await syncPrimaryToParent(connection, orgId, partyId);
             return;
         }
 
         const primaryIdx = Math.max(0, cleaned.findIndex((cp) => cp.is_primary));
-        await connection('crm_contact_persons').where({ contact_id: partyId }).del();
+        await connection('crm_contact_persons').where({ cp_id: partyId }).del();
 
         await connection('crm_contact_persons').insert(
             cleaned.map((cp, idx) => ({
-                contact_id: partyId,
+                cp_id: partyId,
                 name: cp.name,
                 designation: cp.designation,
                 department: cp.department,
@@ -388,7 +397,7 @@ export async function syncFromPartyPayload(connection, orgId, partyId, data, opt
     if (!flatKeys.some((k) => data[k] !== undefined)) return;
 
     const primary = await connection('crm_contact_persons')
-        .where({ contact_id: partyId, status: 'active' })
+        .where({ cp_id: partyId, status: 'active' })
         .orderBy('is_primary', 'desc')
         .orderBy('id', 'asc')
         .first();
@@ -405,7 +414,7 @@ export async function syncFromPartyPayload(connection, orgId, partyId, data, opt
         if (options.userId) updateData.updated_by = options.userId;
 
         await connection('crm_contact_persons')
-            .where({ id: primary.id, contact_id: partyId })
+            .where({ id: primary.id, cp_id: partyId })
             .update(updateData);
         return;
     }
@@ -419,7 +428,7 @@ export async function syncFromPartyPayload(connection, orgId, partyId, data, opt
     if (!hasAnyValue) return;
 
     await connection('crm_contact_persons').insert({
-        contact_id: partyId,
+        cp_id: partyId,
         name: String(data.contact_person || '').trim() || String(options.partyName || data.name || 'Primary Contact').trim(),
         designation: data.designation || null,
         telephone_no: resolvedPhone || null,

@@ -1,14 +1,46 @@
 import { db } from '../../config/database.js';
 import AppError from '../../utils/AppError.js';
 
-async function assertScopedContact(connection, contactId, orgId) {
-    const contact = await connection('crm_contacts').where({ id: contactId, org_id: orgId }).first('id');
-    if (!contact) throw new AppError('Contact not found', 404);
-    return contact;
+async function assertScopedContactPerson(connection, cpId, orgId) {
+    const person = await connection('crm_contact_persons as cp')
+        .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+        .where({ 'cp.id': cpId, 'c.org_id': orgId })
+        .first('cp.id', 'cp.cp_id as contact_id', 'cp.name');
+    if (!person) throw new AppError('Contact person not found', 404);
+    return person;
+}
+
+async function resolveCpId(connection, orgId, { cp_id, contact_person_id, contact_id }) {
+    const requestedCpId = cp_id || contact_person_id;
+    if (requestedCpId) {
+        const person = await assertScopedContactPerson(connection, requestedCpId, orgId);
+        if (contact_id && Number(person.contact_id) !== Number(contact_id)) {
+            throw new AppError('Contact person does not belong to the specified party', 400);
+        }
+        return person.id;
+    }
+
+    if (contact_id) {
+        const party = await connection('crm_contacts').where({ id: contact_id, org_id: orgId }).first('id');
+        if (!party) throw new AppError('Contact not found', 404);
+
+        const primary = await connection('crm_contact_persons')
+            .where({ cp_id: contact_id })
+            .orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC")
+            .orderBy('is_primary', 'desc')
+            .orderBy('id', 'asc')
+            .first('id');
+        if (!primary) {
+            throw new AppError('No contact person found for this party; add a contact person first', 400);
+        }
+        return primary.id;
+    }
+
+    throw new AppError('cp_id is required', 400);
 }
 
 /**
- * List interactions for an organization, optionally filtered by contact_id or type.
+ * List interactions for an organization, optionally filtered by cp_id, contact_id (party), or type.
  */
 export async function listInteractions(orgId, query = {}) {
     const page = parseInt(query.page, 10) || 1;
@@ -16,18 +48,29 @@ export async function listInteractions(orgId, query = {}) {
     const offset = (page - 1) * limit;
 
     const baseQuery = db('crm_interactions as i')
-        .join('crm_contacts as c', 'i.contact_id', 'c.id')
+        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+        .join('crm_contacts as c', 'cp.cp_id', 'c.id')
         .leftJoin('iam_users as u', 'i.interacted_by', 'u.id')
         .where('c.org_id', orgId);
 
-    if (query.contact_id) baseQuery.where('i.contact_id', Number(query.contact_id));
+    const filterCpId = query.cp_id || query.contact_person_id;
+    if (filterCpId) baseQuery.where('i.cp_id', Number(filterCpId));
+    if (query.contact_id) baseQuery.where('cp.cp_id', Number(query.contact_id));
     if (query.type) baseQuery.where('i.type', query.type);
 
     const countRow = await baseQuery.clone().count('i.id as total').first();
     const total = parseInt(countRow?.total || 0, 10);
 
     const interactions = await baseQuery
-        .select('i.*', 'c.name as contact_name', 'c.category as contact_category', 'u.user_name as interacted_by_name')
+        .select(
+            'i.*',
+            'cp.cp_id as contact_id',
+            'cp.name as contact_person_name',
+            'cp.designation as contact_person_designation',
+            'c.name as contact_name',
+            'c.category as contact_category',
+            'u.user_name as interacted_by_name'
+        )
         .orderBy('i.interaction_date', 'desc')
         .orderBy('i.id', 'desc')
         .limit(limit)
@@ -37,24 +80,35 @@ export async function listInteractions(orgId, query = {}) {
 }
 
 /**
- * Fetch all interactions for a single contact ordered newest first.
+ * Fetch all interactions for a single party (across its contact persons), ordered newest first.
  */
 export async function getInteractionsForContact(contactId, connection = db) {
     return connection('crm_interactions as i')
+        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
         .leftJoin('iam_users as u', 'i.interacted_by', 'u.id')
-        .where({ 'i.contact_id': contactId })
-        .select('i.*', 'u.user_name as interacted_by_name')
-        .orderBy('i.interaction_date', 'desc');
+        .where({ 'cp.cp_id': contactId })
+        .select(
+            'i.*',
+            'cp.cp_id as contact_id',
+            'cp.name as contact_person_name',
+            'cp.designation as contact_person_designation',
+            'u.user_name as interacted_by_name'
+        )
+        .orderBy('i.interaction_date', 'desc')
+        .orderBy('i.id', 'desc');
 }
 
 /**
- * Fetch interactions grouped by contact_id for bulk list enrichment.
+ * Fetch interactions grouped by parent party contact_id for bulk list enrichment.
  */
 export async function getInteractionsByContactIds(contactIds, options = {}, connection = db) {
     if (!Array.isArray(contactIds) || contactIds.length === 0) return {};
-    const q = connection('crm_interactions').whereIn('contact_id', contactIds);
-    if (options.unassignedOnly) q.whereNull('interacted_by');
-    const rows = await q.select('*');
+    const q = connection('crm_interactions as i')
+        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+        .whereIn('cp.cp_id', contactIds)
+        .select('i.*', 'cp.cp_id as contact_id', 'cp.name as contact_person_name');
+    if (options.unassignedOnly) q.whereNull('i.interacted_by');
+    const rows = await q;
 
     return rows.reduce((acc, row) => {
         if (!acc[row.contact_id]) acc[row.contact_id] = [];
@@ -64,18 +118,19 @@ export async function getInteractionsByContactIds(contactIds, options = {}, conn
 }
 
 /**
- * Aggregate latest Call, Site Visit, follow-up date, and remark per contact_id.
+ * Aggregate latest Call, Site Visit, follow-up date, and remark per parent party contact_id.
  */
 export async function getLatestSummaryByContactIds(contactIds, connection = db) {
     if (!Array.isArray(contactIds) || contactIds.length === 0) return {};
 
-    const aggregated = await connection('crm_interactions')
-        .whereIn('contact_id', contactIds)
-        .whereIn('type', ['Call', 'Site Visit'])
-        .groupBy('contact_id', 'type')
-        .select('contact_id', 'type')
-        .max('interaction_date as latest_date')
-        .max('follow_up_date as latest_follow_up');
+    const aggregated = await connection('crm_interactions as i')
+        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+        .whereIn('cp.cp_id', contactIds)
+        .whereIn('i.type', ['Call', 'Site Visit'])
+        .groupBy('cp.cp_id', 'i.type')
+        .select('cp.cp_id as contact_id', 'i.type')
+        .max('i.interaction_date as latest_date')
+        .max('i.follow_up_date as latest_follow_up');
 
     const latestByContact = {};
     aggregated.forEach(agg => {
@@ -97,9 +152,15 @@ export async function getLatestSummaryByContactIds(contactIds, connection = db) 
     });
 
     const latestOverall = await connection('crm_interactions as i')
-        .whereIn('i.contact_id', contactIds)
-        .whereRaw('i.id IN (SELECT MAX(id) FROM crm_interactions WHERE contact_id = i.contact_id)')
-        .select('i.contact_id', 'i.remarks', 'i.follow_up_date');
+        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+        .whereIn('cp.cp_id', contactIds)
+        .whereRaw(`i.id = (
+            SELECT MAX(i2.id)
+            FROM crm_interactions i2
+            JOIN crm_contact_persons cp2 ON i2.cp_id = cp2.id
+            WHERE cp2.cp_id = cp.cp_id
+        )`)
+        .select('cp.cp_id as contact_id', 'i.remarks', 'i.follow_up_date');
 
     latestOverall.forEach(latest => {
         if (!latestByContact[latest.contact_id]) {
@@ -120,20 +181,20 @@ export async function getLatestSummaryByContactIds(contactIds, connection = db) 
 }
 
 /**
- * Create a single interaction for an org-scoped contact.
+ * Create a single interaction for an org-scoped contact person.
  */
 export async function createInteraction(orgId, data, options = {}) {
     const connection = options.transaction || db;
-    const { contact_id, type, interaction_date, follow_up_date, remarks, interacted_by } = data;
+    const { cp_id, contact_person_id, contact_id, type, interaction_date, follow_up_date, remarks, interacted_by } = data;
 
-    if (!contact_id || !type || !interaction_date) {
+    if ((!cp_id && !contact_person_id && !contact_id) || !type || !interaction_date) {
         throw new AppError('Missing required interaction fields', 400);
     }
 
-    await assertScopedContact(connection, contact_id, orgId);
+    const resolvedCpId = await resolveCpId(connection, orgId, { cp_id, contact_person_id, contact_id });
 
     const [newId] = await connection('crm_interactions').insert({
-        contact_id,
+        cp_id: resolvedCpId,
         type,
         interaction_date,
         follow_up_date: follow_up_date || null,
@@ -157,6 +218,7 @@ export async function createInteractionsBatch(orgId, contactId, rawInteractions,
     for (const item of items) {
         if (!item || !item.type || (options.skipExisting && item.id)) continue;
         await createInteraction(orgId, {
+            cp_id: item.cp_id || item.contact_person_id || null,
             contact_id: contactId,
             type: item.type,
             interaction_date: item.interaction_date || new Date().toISOString().split('T')[0],
@@ -168,27 +230,40 @@ export async function createInteractionsBatch(orgId, contactId, rawInteractions,
 }
 
 /**
- * Delete a single interaction belonging to a contact in the org.
+ * Delete a single interaction belonging to a contact person or party in the org.
  */
-export async function deleteInteraction(orgId, contactId, interactionId, options = {}) {
+export async function deleteInteraction(orgId, scope, interactionId, options = {}) {
     const connection = options.transaction || db;
-    await assertScopedContact(connection, contactId, orgId);
-    const deletedCount = await connection('crm_interactions')
-        .where({ id: interactionId, contact_id: contactId })
-        .delete();
+    const { contactId = null, cpId = null, contactPersonId = null } =
+        typeof scope === 'object' && scope !== null ? scope : { contactId: scope };
+    const targetCpId = cpId || contactPersonId;
 
-    if (!deletedCount) {
+    const existing = await connection('crm_interactions as i')
+        .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+        .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+        .where({ 'i.id': interactionId, 'c.org_id': orgId })
+        .modify((qb) => {
+            if (targetCpId) qb.andWhere('i.cp_id', targetCpId);
+            if (contactId) qb.andWhere('cp.cp_id', contactId);
+        })
+        .first('i.id');
+
+    if (!existing) {
         throw new AppError('Interaction not found or unauthorized', 404);
     }
+
+    await connection('crm_interactions').where({ id: interactionId }).delete();
     return true;
 }
 
 /**
- * Delete all interactions for a set/subquery of contact IDs.
+ * Delete all interactions for a set/subquery of parent party contact IDs.
  */
 export async function deleteInteractionsByContactIds(contactIdsOrSubquery, options = {}) {
     const connection = options.transaction || db;
-    return connection('crm_interactions').whereIn('contact_id', contactIdsOrSubquery).delete();
+    return connection('crm_interactions')
+        .whereIn('cp_id', connection('crm_contact_persons').whereIn('cp_id', contactIdsOrSubquery).select('id'))
+        .delete();
 }
 
 export default {

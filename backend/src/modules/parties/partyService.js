@@ -126,7 +126,7 @@ export async function initializeCrmSchema() {
     if (!(await db.schema.hasTable('crm_contact_persons'))) {
         await db.schema.createTable('crm_contact_persons', (table) => {
             table.increments('id');
-            table.integer('contact_id').unsigned().notNullable()
+            table.integer('cp_id').unsigned().notNullable()
                 .references('id').inTable('crm_contacts').onDelete('CASCADE');
             table.string('name', 100).notNullable();
             table.string('designation', 100).nullable();
@@ -139,7 +139,7 @@ export async function initializeCrmSchema() {
             table.integer('created_by').unsigned().nullable();
             table.integer('updated_by').unsigned().nullable();
             table.timestamps(true, true);
-            table.index(['contact_id', 'status'], 'idx_cp_contact');
+            table.index(['cp_id', 'status'], 'idx_cp_contact');
             table.index(['mobile'], 'idx_cp_mobile');
             table.index(['email'], 'idx_cp_email');
         });
@@ -147,7 +147,7 @@ export async function initializeCrmSchema() {
 
         await db.raw(`
             INSERT INTO crm_contact_persons (
-                contact_id, name, designation, telephone_no, mobile, email, is_primary, status, created_by, updated_by
+                cp_id, name, designation, telephone_no, mobile, email, is_primary, status, created_by, updated_by
             )
             SELECT
                 c.id,
@@ -162,7 +162,7 @@ export async function initializeCrmSchema() {
                 c.updated_by
             FROM crm_contacts c
             WHERE NOT EXISTS (
-                SELECT 1 FROM crm_contact_persons cp WHERE cp.contact_id = c.id
+                SELECT 1 FROM crm_contact_persons cp WHERE cp.cp_id = c.id
             )
               AND (
                 (c.contact_person IS NOT NULL AND TRIM(c.contact_person) != '')
@@ -182,13 +182,81 @@ export async function initializeCrmSchema() {
         await db.schema.alterTable('crm_contact_persons', (table) => {
             table.dropColumn('org_id');
         });
-        await db.raw('ALTER TABLE crm_contact_persons ADD INDEX idx_cp_contact (contact_id, status)');
+        await db.raw('ALTER TABLE crm_contact_persons ADD INDEX idx_cp_contact (cp_id, status)');
         await db.raw('ALTER TABLE crm_contact_persons ADD INDEX idx_cp_mobile (mobile)');
         await db.raw('ALTER TABLE crm_contact_persons ADD INDEX idx_cp_email (email)');
         console.log('Dropped org_id from crm_contact_persons');
     }
+
+    if (await db.schema.hasTable('rel_parties_responsibilities')) {
+        const hasOldCol = await db.schema.hasColumn('rel_parties_responsibilities', 'proj_party_id');
+        const hasNewCol = await db.schema.hasColumn('rel_parties_responsibilities', 'proj_cp_id');
+        if (hasOldCol && !hasNewCol) {
+            await db.raw('ALTER TABLE rel_parties_responsibilities DROP FOREIGN KEY Proj_contact_fk');
+            await db.raw('ALTER TABLE rel_parties_responsibilities CHANGE COLUMN proj_party_id proj_cp_id INT UNSIGNED NOT NULL');
+            await db.raw('ALTER TABLE rel_parties_responsibilities ADD CONSTRAINT Proj_contact_fk FOREIGN KEY (proj_cp_id) REFERENCES crm_contact_persons (id)');
+            console.log('Renamed rel_parties_responsibilities.proj_party_id -> proj_cp_id');
+        }
+    }
+
+    if (await db.schema.hasTable('crm_interactions')) {
+        const hasInterOld = await db.schema.hasColumn('crm_interactions', 'contact_id');
+        const hasLegacyCp = await db.schema.hasColumn('crm_interactions', 'contact_person_id');
+        const hasInterNew = await db.schema.hasColumn('crm_interactions', 'cp_id');
+        if (hasInterOld && !hasInterNew) {
+            await db.transaction(async (trx) => {
+                await trx.raw(`
+                    INSERT INTO crm_contact_persons (
+                        contact_id, name, designation, telephone_no, mobile, email, is_primary, status, created_by, updated_by
+                    )
+                    SELECT DISTINCT
+                        c.id,
+                        COALESCE(NULLIF(TRIM(c.contact_person), ''), c.name),
+                        c.designation,
+                        c.telephone_no,
+                        c.mobile,
+                        c.email,
+                        1,
+                        'active',
+                        c.created_by,
+                        c.updated_by
+                    FROM crm_contacts c
+                    INNER JOIN crm_interactions i ON i.contact_id = c.id
+                    WHERE NOT EXISTS (SELECT 1 FROM crm_contact_persons cp WHERE cp.contact_id = c.id)
+                `);
+                await trx.raw('ALTER TABLE crm_interactions ADD COLUMN cp_id INT UNSIGNED NULL AFTER id');
+                await trx.raw(`
+                    UPDATE crm_interactions i
+                    SET i.cp_id = (
+                        SELECT cp.id
+                        FROM crm_contact_persons cp
+                        WHERE cp.contact_id = i.contact_id
+                        ORDER BY (cp.status = 'active') DESC, cp.is_primary DESC, cp.id ASC
+                        LIMIT 1
+                    )
+                `);
+                await trx.raw('ALTER TABLE crm_interactions MODIFY COLUMN cp_id INT UNSIGNED NOT NULL');
+                await trx.raw('ALTER TABLE crm_interactions DROP FOREIGN KEY fk_contact_id');
+                await trx.raw('ALTER TABLE crm_interactions DROP INDEX contact_id');
+                await trx.raw('ALTER TABLE crm_interactions DROP COLUMN contact_id');
+                await trx.raw('ALTER TABLE crm_interactions ADD INDEX idx_inter_cp (cp_id)');
+                await trx.raw('ALTER TABLE crm_interactions ADD CONSTRAINT fk_inter_cp FOREIGN KEY (cp_id) REFERENCES crm_contact_persons (id) ON DELETE CASCADE');
+            });
+            console.log('Replaced crm_interactions.contact_id -> cp_id');
+        } else if (hasLegacyCp && !hasInterNew) {
+            await db.raw('ALTER TABLE crm_interactions DROP FOREIGN KEY fk_inter_contact_person');
+            await db.raw('ALTER TABLE crm_interactions DROP INDEX idx_inter_contact_person');
+            await db.raw('ALTER TABLE crm_interactions CHANGE COLUMN contact_person_id cp_id INT UNSIGNED NOT NULL');
+            await db.raw('ALTER TABLE crm_interactions ADD INDEX idx_inter_cp (cp_id)');
+            await db.raw('ALTER TABLE crm_interactions ADD CONSTRAINT fk_inter_cp FOREIGN KEY (cp_id) REFERENCES crm_contact_persons (id) ON DELETE CASCADE');
+            console.log('Renamed crm_interactions.contact_person_id -> cp_id');
+        }
+    }
 }
 
+/**
+ * Append an audit entry to crm_change_log for a party create/update/archive/delete action.
+ */
 export async function writePartyChangeLog(connection, { orgId, entityId, action, beforeData = null, afterData = null, reason = null, userId = null }) {
     if (!(await connection.schema.hasTable('crm_change_log'))) return;
     await connection('crm_change_log').insert({
@@ -202,6 +270,9 @@ export async function writePartyChangeLog(connection, { orgId, entityId, action,
     });
 }
 
+/**
+ * Normalize and validate a party category against VALID_CATEGORIES.
+ */
 export function resolveCategory(cat, fallback = 'Contractor') {
     if (!cat) return fallback;
     const clean = String(cat).trim();
@@ -212,6 +283,9 @@ export function resolveCategory(cat, fallback = 'Contractor') {
     throw new AppError(`Invalid category "${cat}". Allowed categories are: ${VALID_CATEGORIES.join(', ')}`, 400);
 }
 
+/**
+ * Scope a crm_contacts query to clients ('client'), vendors/contractors ('vendor'), or all ('all').
+ */
 export function applyPartyScopeFilter(qb, scopeMode = 'all', alias = 'c') {
     const col = alias ? `${alias}.category` : 'category';
     if (scopeMode === 'client') {
@@ -315,7 +389,7 @@ export async function listParties(orgId, query = {}, options = {}) {
                     .orWhereExists(function () {
                         this.select(db.raw('1'))
                             .from('crm_contact_persons as cp')
-                            .whereRaw('cp.contact_id = c.id')
+                            .whereRaw('cp.cp_id = c.id')
                             .andWhere('cp.status', 'active')
                             .andWhere(function () {
                                 this.where('cp.name', 'like', term)
@@ -782,6 +856,9 @@ async function linkContactInTransaction(trx, orgId, projectId, contactId) {
     }
 }
 
+/**
+ * Link one or more existing Master CRM contacts to a project via proj_parties.
+ */
 export async function linkContactsToProject(orgId, projectId, contactIds) {
     if (!Array.isArray(contactIds) || contactIds.length === 0) {
         throw new AppError('contact_ids must be a non-empty array', 400);
@@ -841,6 +918,9 @@ async function eligibleContacts(orgId, projectId, query = {}, connection = db) {
         .limit(Math.min(parseInt(query.limit, 10) || 5000, 5000));
 }
 
+/**
+ * Return active Master CRM contacts that are not yet linked to the given project.
+ */
 export async function getAvailableContactCandidates(orgId, projectId, query = {}) {
     const rows = await eligibleContacts(orgId, positiveId(projectId, 'project_id'), query);
     const candidates = rows.filter(contact => !contact.project_party_id);
@@ -848,7 +928,7 @@ export async function getAvailableContactCandidates(orgId, projectId, query = {}
 }
 
 /**
- * Ensure proj_parties schema is configured with joined_at, overrides, and correct indices.
+ * Ensure proj_parties schema is configured with joined_at and correct indices.
  */
 export async function initializeProjectPartiesSchema() {
     if (await db.schema.hasTable('proj_parties')) {
@@ -867,19 +947,12 @@ export async function initializeProjectPartiesSchema() {
         if (!projIdx || projIdx.length === 0) {
             await db.raw('ALTER TABLE proj_parties ADD INDEX idx_proj_parties_project_id (project_id)');
         }
-
-        const hasOverrides = await db.schema.hasColumn('proj_parties', 'overrides');
-        if (hasOverrides) {
-            await db.raw('ALTER TABLE proj_parties DROP COLUMN overrides');
-        }
-
-        const hasSupplierOverride = await db.schema.hasColumn('proj_parties', 'supplier_override');
-        if (hasSupplierOverride) {
-            await db.raw('ALTER TABLE proj_parties DROP COLUMN supplier_override');
-        }
     }
 }
 
+/**
+ * List parties linked to a project along with their active contact persons and project responsibilities.
+ */
 export async function getProjectParties(projectId, fields, orgId, options = {}) {
     if (!projectId) throw new AppError('projectId is required', 400);
 
@@ -938,14 +1011,14 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
     const contactIds = parties.map(p => p.contact_id).filter(Boolean);
     if (contactIds.length > 0) {
         const personEntries = await db('crm_contact_persons as cp')
-            .join('crm_contacts as c', 'cp.contact_id', 'c.id')
-            .leftJoin('rel_parties_responsibilities as rpr', 'rpr.proj_party_id', 'cp.id')
+            .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+            .leftJoin('rel_parties_responsibilities as rpr', 'rpr.proj_cp_id', 'cp.id')
             .where('cp.status', 'active')
-            .whereIn('cp.contact_id', contactIds)
+            .whereIn('cp.cp_id', contactIds)
             .select([
                 'cp.id',
                 'cp.id as pd_id',
-                'cp.contact_id',
+                'cp.cp_id as contact_id',
                 'cp.name as contact_person',
                 'cp.designation',
                 'rpr.responsibilities as responsibilities',
@@ -974,6 +1047,9 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
     return { parties, count: parties.length };
 }
 
+/**
+ * Unlink the specified proj_parties (or contact) IDs from a project without deleting Master contacts.
+ */
 export async function removePartiesFromProject(projectId, ppIds) {
     const existing = await db('proj_parties')
         .where('project_id', projectId)
@@ -998,241 +1074,43 @@ export async function removePartiesFromProject(projectId, ppIds) {
     });
 }
 
-export async function syncProjectParties(projectId, { parties = [], items = null, deleted_ids = [] }, orgId) {
-    if (!projectId) throw new AppError('projectId is required', 400);
-    if (Array.isArray(items)) {
-        return syncProjectPartyPersons(projectId, { items, deleted_ids }, orgId);
-    }
-
-    return await db.transaction(async (trx) => {
-        const deleteIdSet = new Set((deleted_ids || []).map(String));
-
-        if (Array.isArray(deleted_ids) && deleted_ids.length > 0) {
-            const numericIds = deleted_ids.map(Number).filter(n => !isNaN(n));
-            if (numericIds.length > 0) {
-                await trx('proj_parties')
-                    .where('project_id', projectId)
-                    .where(function () {
-                        this.whereIn('id', numericIds)
-                            .orWhereIn('contact_id', numericIds);
-                    })
-                    .del();
-            }
-        }
-
-        const partiesToProcess = parties.filter((p) => {
-            const id1 = p.id != null ? String(p.id) : null;
-            const id2 = p.pv_id != null ? String(p.pv_id) : null;
-            const id3 = p.party_id != null ? String(p.party_id) : null;
-            const id4 = p.contact_id != null ? String(p.contact_id) : null;
-            return (!id1 || !deleteIdSet.has(id1)) &&
-                (!id2 || !deleteIdSet.has(id2)) &&
-                (!id3 || !deleteIdSet.has(id3)) &&
-                (!id4 || !deleteIdSet.has(id4));
-        });
-
-        for (const p of partiesToProcess) {
-            if (!p.name || !String(p.name).trim()) continue;
-
-            const name = String(p.name).trim();
-            const requestedId = p.contact_id || p.party_id || (p.id && !String(p.id).startsWith('temp_') ? p.id : null);
-            await resolveProjectPartyLink(trx, projectId, {
-                party_id: requestedId,
-                company_name: name,
-                orgId
-            });
-        }
-
-        return { success: true, message: 'Project parties synced successfully' };
-    });
-}
-
-async function resolveProjectPartyLink(trx, projectId, { party_id, pv_id, contact_id, company_name, orgId }) {
-    const requestedId = party_id || pv_id || contact_id || null;
-    if (requestedId) {
-        const pp = await trx('proj_parties')
-            .where({ project_id: projectId, id: requestedId })
-            .orWhere({ project_id: projectId, contact_id: requestedId })
-            .first();
-        if (pp) return { partyId: pp.id, contactId: pp.contact_id };
-    }
-
-    const trimmedName = String(company_name || '').trim();
-    if (!trimmedName) return { partyId: null, contactId: null };
-
-    const existingParty = await trx('proj_parties as pp')
-        .join('crm_contacts as c', 'pp.contact_id', 'c.id')
-        .where('pp.project_id', projectId)
-        .whereRaw('LOWER(c.name) = ?', [trimmedName.toLowerCase()])
-        .select('pp.id', 'pp.contact_id')
-        .first();
-
-    if (existingParty) {
-        return { partyId: existingParty.id, contactId: existingParty.contact_id };
-    }
-
-    const crmContact = await trx('crm_contacts')
-        .whereRaw('LOWER(name) = ?', [trimmedName.toLowerCase()])
-        .where(function () {
-            if (orgId) this.where('org_id', orgId).orWhereNull('org_id');
+/**
+ * Verify that a contact person belongs to a party linked to the given project (and org if provided).
+ */
+export async function resolveContactIdForProjectPerson(projectId, { personId } = {}, orgId = null) {
+    const personIdValue = positiveId(personId, 'person_id');
+    const row = await db('crm_contact_persons as cp')
+        .join('proj_parties as pp', 'cp.cp_id', 'pp.contact_id')
+        .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+        .where({ 'cp.id': personIdValue, 'pp.project_id': projectId })
+        .modify((qb) => {
+            if (orgId) qb.andWhere('c.org_id', orgId);
         })
+        .select('cp.cp_id as contact_id')
         .first();
-
-    if (!crmContact) {
-        throw new AppError(`Party "${trimmedName}" must exist in Master CRM before adding to project`, 400);
-    }
-
-    const [newPartyId] = await trx('proj_parties').insert({
-        project_id: projectId,
-        contact_id: crmContact.id
-    });
-    return { partyId: newPartyId, contactId: crmContact.id };
+    if (!row) throw new AppError('Contact person not found in project', 404);
+    return row.contact_id;
 }
 
-export async function resolveContactIdForProjectPerson(projectId, { party_id, pv_id, contact_id, personId } = {}) {
-    if (personId) {
-        const row = await db('crm_contact_persons as cp')
-            .join('proj_parties as pp', 'cp.contact_id', 'pp.contact_id')
-            .where({ 'cp.id': personId, 'pp.project_id': projectId })
-            .select('cp.contact_id')
-            .first();
-        if (!row) throw new AppError('Contact person not found in project', 404);
-        return row.contact_id;
-    }
-    const { contactId } = await resolveProjectPartyLink(db, projectId, { party_id, pv_id, contact_id });
-    if (!contactId) throw new AppError('Valid project party is required', 400);
-    return contactId;
-}
-
+/**
+ * Upsert or delete project-specific responsibilities for a contact person in rel_parties_responsibilities.
+ */
 export async function savePersonResponsibilities(personId, responsibilities, connection = db) {
     if (responsibilities === undefined || !personId) return;
     const clean = responsibilities !== null ? String(responsibilities).trim() : '';
     if (clean) {
         await connection('rel_parties_responsibilities')
-            .insert({ proj_party_id: personId, responsibilities: clean })
-            .onConflict('proj_party_id')
+            .insert({ proj_cp_id: personId, responsibilities: clean })
+            .onConflict('proj_cp_id')
             .merge();
     } else {
-        await connection('rel_parties_responsibilities').where({ proj_party_id: personId }).del();
+        await connection('rel_parties_responsibilities').where({ proj_cp_id: personId }).del();
     }
 }
 
-async function deleteProjectContactPersons(trx, projectId, deletedIds) {
-    if (!Array.isArray(deletedIds) || deletedIds.length === 0) return;
-
-    const partyPpIds = [];
-    const personIds = [];
-
-    for (const rawId of deletedIds) {
-        const str = String(rawId);
-        if (str.startsWith('party_row_')) {
-            const ppId = Number(str.replace('party_row_', ''));
-            if (!isNaN(ppId) && ppId > 0) partyPpIds.push(ppId);
-        } else if (str.startsWith('dir_row_')) {
-            const pdId = Number(str.replace('dir_row_', ''));
-            if (!isNaN(pdId) && pdId > 0) personIds.push(pdId);
-        } else {
-            const n = Number(rawId);
-            if (!isNaN(n) && n > 0) personIds.push(n);
-        }
-    }
-
-    if (partyPpIds.length > 0) {
-        await trx('proj_parties')
-            .where('project_id', projectId)
-            .whereIn('id', partyPpIds)
-            .del();
-    }
-
-    if (personIds.length > 0) {
-        await trx('rel_parties_responsibilities').whereIn('proj_party_id', personIds).del();
-
-        const toDelete = await trx('crm_contact_persons as cp')
-            .join('proj_parties as pp', 'cp.contact_id', 'pp.contact_id')
-            .join('crm_contacts as c', 'cp.contact_id', 'c.id')
-            .where('pp.project_id', projectId)
-            .whereIn('cp.id', personIds)
-            .select('cp.id', 'cp.contact_id', 'c.org_id');
-
-        for (const row of toDelete) {
-            await partyContactService.deleteContactPerson(row.org_id, row.contact_id, row.id, { transaction: trx });
-        }
-    }
-}
-
-export async function syncProjectPartyPersons(projectId, { items = [], deleted_ids = [] }, orgId) {
-    if (!projectId) throw new AppError('projectId is required', 400);
-
-    return await db.transaction(async (trx) => {
-        await deleteProjectContactPersons(trx, projectId, deleted_ids);
-
-        let lastPartyId = null;
-        let lastContactId = null;
-        let lastCompanyName = null;
-
-        for (const item of items) {
-            let companyName = (item.company_name || item.name || '').trim();
-            const contactPerson = (item.contact_person || item.person || '').trim();
-            const designation = item.designation || null;
-            const responsibilities = item.responsibilities || null;
-            const mobileNo = item.mobile_no || item.telephone_no || item.mobile || null;
-            const email = item.email || null;
-
-            if (!companyName && !contactPerson) continue;
-
-            let partyId = item.party_id || item.pv_id || null;
-            let contactId = item.contact_id || null;
-
-            if (!companyName && !partyId && contactPerson && lastPartyId) {
-                partyId = lastPartyId;
-                contactId = lastContactId;
-                companyName = lastCompanyName;
-            } else {
-                const resolved = await resolveProjectPartyLink(trx, projectId, {
-                    party_id: partyId,
-                    contact_id: contactId,
-                    company_name: companyName,
-                    orgId
-                });
-                partyId = resolved.partyId;
-                contactId = resolved.contactId;
-            }
-
-            if (!contactId) continue;
-
-            lastPartyId = partyId;
-            lastContactId = contactId;
-            if (companyName) lastCompanyName = companyName;
-
-            const contactRow = await trx('crm_contacts').where({ id: contactId }).select('org_id').first();
-            const effectiveOrgId = contactRow?.org_id || orgId;
-
-            const numericPersonId = item.id && !String(item.id).startsWith('temp_') ? Number(item.id) : null;
-            const targetName = (contactPerson || companyName || 'Primary Contact').trim();
-            if (contactPerson || designation || responsibilities || numericPersonId) {
-                const upserted = await partyContactService.upsertContactPerson(
-                    effectiveOrgId,
-                    contactId,
-                    item.id,
-                    {
-                        name: targetName,
-                        designation,
-                        mobile: mobileNo,
-                        email
-                    },
-                    { transaction: trx }
-                );
-                const savedPersonId = upserted?.id || numericPersonId || null;
-                if (savedPersonId && responsibilities !== undefined) {
-                    await savePersonResponsibilities(savedPersonId, responsibilities, trx);
-                }
-            }
-        }
-
-        return { success: true, message: 'Project party persons synced successfully' };
-    });
-}
-
+/**
+ * Build the project organization chart payload from proj_projects metadata and getProjectParties.
+ */
 export async function getProjectOrgChart(projectId) {
     if (!projectId) throw new AppError('projectId is required', 400);
 
@@ -1346,10 +1224,8 @@ export default {
     initializeProjectPartiesSchema,
     getProjectParties,
     removePartiesFromProject,
-    syncProjectParties,
     resolveContactIdForProjectPerson,
     savePersonResponsibilities,
-    syncProjectPartyPersons,
     getProjectOrgChart,
     createClientServiceFacade,
     createVendorServiceFacade

@@ -656,9 +656,10 @@ export function createReadService({ db, projects, clients, vendors, resources, p
             }
             case 'projectParties.list': result = (await parties.getProjectParties(args.projectId, 'name,category', orgId, { ...paging, category: args.category, agentRead: true })).parties; break;
             case 'interactions.search': result = await db('crm_interactions as i')
-                .join('crm_contacts as c', 'i.contact_id', 'c.id')
-                .where({ 'i.contact_id': args.contactId, 'c.org_id': orgId })
-                .select('i.id', 'i.contact_id', 'i.type', 'i.interaction_date', 'i.follow_up_date', 'i.remarks')
+                .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+                .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+                .where({ 'cp.cp_id': args.contactId, 'c.org_id': orgId })
+                .select('i.id', 'i.cp_id', 'cp.cp_id as contact_id', 'cp.name as contact_person_name', 'i.type', 'i.interaction_date', 'i.follow_up_date', 'i.remarks')
                 .orderBy('i.interaction_date', 'desc').orderBy('i.id', 'desc').limit(paging.limit).offset(paging.offset); break;
             case 'transactions.search': {
                 let q = db('txn_transactions as t')

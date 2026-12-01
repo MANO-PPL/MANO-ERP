@@ -1039,7 +1039,7 @@ export const SCHEMA_DEFINITIONS = [
     keyColumns: ['id', 'org_id', 'name', 'category', 'email', 'mobile', 'location', 'sector_id', 'job_nature_id'],
     relationships: [
       { target: 'schema:proj_parties', type: 'LINKED_IN_PROJECTS', foreignKey: 'contact_id' },
-      { target: 'schema:crm_interactions', type: 'HAS_INTERACTIONS', foreignKey: 'contact_id' }
+      { target: 'schema:crm_contact_persons', type: 'HAS_CONTACT_PERSONS', foreignKey: 'contact_id' }
     ]
   },
   {
@@ -1048,9 +1048,9 @@ export const SCHEMA_DEFINITIONS = [
     module: 'clients',
     label: 'crm_interactions',
     description: 'Activity logs, negotiation records, site visit notes, and correspondence timelines.',
-    keyColumns: ['id', 'org_id', 'contact_id', 'type', 'subject', 'notes', 'interaction_date'],
+    keyColumns: ['id', 'cp_id', 'type', 'interacted_by', 'remarks', 'interaction_date'],
     relationships: [
-      { target: 'schema:crm_contacts', type: 'LOGGED_FOR_CONTACT', foreignKey: 'contact_id' }
+      { target: 'schema:crm_contact_persons', type: 'LOGGED_FOR_CONTACT_PERSON', foreignKey: 'cp_id' }
     ]
   },
   {

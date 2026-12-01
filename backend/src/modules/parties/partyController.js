@@ -15,6 +15,7 @@ const parsePositiveId = (value, field) => {
 const resolveScopeMode = (req) => req.query.party_type || req.body?.party_type || 'all';
 const labelForScope = (scopeMode) => (scopeMode === 'client' ? 'Client' : scopeMode === 'vendor' ? 'Vendor' : 'Party');
 
+/** GET /api/parties — List Master parties (filtered by party_type: all | client | vendor). */
 export const listParties = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const { parties, total, page, limit } = await partyService.listParties(req.user.org_id, req.query, { scopeMode });
@@ -23,6 +24,7 @@ export const listParties = catchAsync(async (req, res) => {
     res.json({ success: true, parties, total, page, limit });
 });
 
+/** GET /api/parties/:id — Fetch a single Master party with contact persons and interactions. */
 export const getParty = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const id = parsePositiveId(req.params.id, `${labelForScope(scopeMode)} ID`);
@@ -32,6 +34,7 @@ export const getParty = catchAsync(async (req, res) => {
     res.json({ success: true, party });
 });
 
+/** POST /api/parties — Create a new Master party. */
 export const createParty = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const newId = await partyService.createParty(req.user.org_id, {
@@ -41,6 +44,7 @@ export const createParty = catchAsync(async (req, res) => {
     res.status(201).json({ success: true, message: `${labelForScope(scopeMode)} created successfully`, id: newId });
 });
 
+/** PUT /api/parties/:id — Update an existing Master party. */
 export const updateParty = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const id = parsePositiveId(req.params.id, `${labelForScope(scopeMode)} ID`);
@@ -51,6 +55,7 @@ export const updateParty = catchAsync(async (req, res) => {
     res.json({ success: true, message: `${labelForScope(scopeMode)} updated successfully` });
 });
 
+/** POST /api/parties/:id/archive — Archive a Master party. */
 export const archiveParty = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const id = parsePositiveId(req.params.id, 'Party ID');
@@ -62,6 +67,7 @@ export const archiveParty = catchAsync(async (req, res) => {
     res.json({ success: true, message: 'Party archived successfully', party });
 });
 
+/** POST /api/parties/:id/restore — Restore an archived Master party. */
 export const restoreParty = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const id = parsePositiveId(req.params.id, 'Party ID');
@@ -73,12 +79,14 @@ export const restoreParty = catchAsync(async (req, res) => {
     res.json({ success: true, message: 'Party restored successfully', party });
 });
 
+/** GET /api/parties/:id/changelog — List audit log entries for a Master party. */
 export const getPartyChangeLog = catchAsync(async (req, res) => {
     const id = parsePositiveId(req.params.id, 'Party ID');
     const logs = await partyService.listPartyChangeLog(req.user.org_id, id);
     res.json({ success: true, logs });
 });
 
+/** DELETE /api/parties/:id — Delete a single Master party. */
 export const deleteParty = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const id = parsePositiveId(req.params.id, `${labelForScope(scopeMode)} ID`);
@@ -91,6 +99,7 @@ export const deleteParty = catchAsync(async (req, res) => {
     res.json({ success: true, message: `${labelForScope(scopeMode)} deleted successfully` });
 });
 
+/** DELETE /api/parties — Bulk delete Master parties by ids. */
 export const deleteParties = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
     const { ids, reason } = req.body;
@@ -154,58 +163,48 @@ export const batchSave = catchAsync(async (req, res) => {
     });
 });
 
+/** GET /api/parties/:id/contacts — List active contact persons for a Master party. */
 export const listPartyContactPersons = catchAsync(async (req, res) => {
     const partyId = parsePositiveId(req.params.id, 'Party ID');
     const contacts = await partyContactService.listContactPersons(req.user.org_id, partyId);
     res.json({ success: true, contacts });
 });
 
-function normalizePersonPayload(body = {}, { skipDepartment = false } = {}) {
+function normalizePersonPayload(body = {}) {
     const payload = { ...body };
     if (body.contact_person !== undefined && body.name === undefined) payload.name = body.contact_person;
-    if (!skipDepartment && body.responsibilities !== undefined && body.department === undefined) payload.department = body.responsibilities;
+    if (body.responsibilities !== undefined && body.department === undefined) payload.department = body.responsibilities;
     if (body.mobile_no !== undefined && body.mobile === undefined) payload.mobile = body.mobile_no;
     return payload;
 }
 
+/** POST /api/parties/:id/contacts — Add a contact person to a Master party. */
 export const addPartyContactPerson = catchAsync(async (req, res) => {
-    const isProjectRoute = req.baseUrl?.endsWith('/projects');
-    const partyId = isProjectRoute
-        ? await partyService.resolveContactIdForProjectPerson(parsePositiveId(req.params.id, 'project_id'), req.body)
-        : parsePositiveId(req.params.id, 'Party ID');
-
+    const partyId = parsePositiveId(req.params.id, 'Party ID');
     const contact = await partyContactService.addContactPerson(
         req.user.org_id,
         partyId,
-        normalizePersonPayload(req.body, { skipDepartment: isProjectRoute }),
+        normalizePersonPayload(req.body),
         { userId: req.user?.id }
     );
-    if (isProjectRoute && req.body?.responsibilities !== undefined) {
-        await partyService.savePersonResponsibilities(contact.id, req.body.responsibilities);
-    }
     res.status(201).json({ success: true, id: contact.id, contact });
 });
 
+/** PUT /api/parties/:id/contacts/:personId — Update a contact person on a Master party. */
 export const updatePartyContactPerson = catchAsync(async (req, res) => {
-    const isProjectRoute = req.baseUrl?.endsWith('/projects');
+    const partyId = parsePositiveId(req.params.id, 'Party ID');
     const personId = parsePositiveId(req.params.personId, 'Contact person ID');
-    const partyId = isProjectRoute
-        ? await partyService.resolveContactIdForProjectPerson(parsePositiveId(req.params.id, 'project_id'), { personId })
-        : parsePositiveId(req.params.id, 'Party ID');
-
     const contact = await partyContactService.updateContactPerson(
         req.user.org_id,
         partyId,
         personId,
-        normalizePersonPayload(req.body, { skipDepartment: isProjectRoute }),
+        normalizePersonPayload(req.body),
         { userId: req.user?.id }
     );
-    if (isProjectRoute && req.body?.responsibilities !== undefined) {
-        await partyService.savePersonResponsibilities(personId, req.body.responsibilities);
-    }
     res.json({ success: true, contact, affectedRows: 1 });
 });
 
+/** PATCH /api/parties/:id/contacts/:personId/primary — Mark a contact person as primary for the party. */
 export const setPrimaryPartyContactPerson = catchAsync(async (req, res) => {
     const partyId = parsePositiveId(req.params.id, 'Party ID');
     const personId = parsePositiveId(req.params.personId, 'Contact person ID');
@@ -215,12 +214,10 @@ export const setPrimaryPartyContactPerson = catchAsync(async (req, res) => {
     res.json({ success: true, contact });
 });
 
+/** DELETE /api/parties/:id/contacts/:personId — Delete a contact person and any linked responsibilities. */
 export const deletePartyContactPerson = catchAsync(async (req, res) => {
-    const isProjectRoute = req.baseUrl?.endsWith('/projects');
+    const partyId = parsePositiveId(req.params.id, 'Party ID');
     const personId = parsePositiveId(req.params.personId, 'Contact person ID');
-    const partyId = isProjectRoute
-        ? await partyService.resolveContactIdForProjectPerson(parsePositiveId(req.params.id, 'project_id'), { personId })
-        : parsePositiveId(req.params.id, 'Party ID');
 
     await partyService.savePersonResponsibilities(personId, null);
     await partyContactService.deleteContactPerson(req.user.org_id, partyId, personId, {
@@ -230,24 +227,28 @@ export const deletePartyContactPerson = catchAsync(async (req, res) => {
     res.json({ success: true, message: 'Contact person deleted successfully', affectedRows: 1 });
 });
 
+/** GET /api/projects/:id/org — Fetch project organization chart data. */
 export const getOrgChart = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
     const data = await partyService.getProjectOrgChart(projectId);
     res.json({ success: true, ...data });
 });
 
+/** GET /api/projects/:id/parties — List parties linked to a project with contact persons. */
 export const listProjectParties = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
     const result = await partyService.getProjectParties(projectId, req.query.fields, req.user.org_id);
     res.json({ success: true, ...result });
 });
 
+/** GET /api/projects/:id/parties/available — List Master CRM parties not yet linked to the project. */
 export const listAvailableProjectParties = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
     const result = await partyService.getAvailableContactCandidates(req.user.org_id, projectId, req.query);
     res.json({ success: true, ...result });
 });
 
+/** POST /api/projects/:id/parties — Link Master CRM parties to a project. */
 export const addProjectParties = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
     const body = req.body || {};
@@ -268,6 +269,7 @@ export const addProjectParties = catchAsync(async (req, res) => {
     });
 });
 
+/** DELETE /api/projects/:id/parties — Unlink parties from a project by pp_ids. */
 export const removeProjectParties = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
     const { pp_ids } = req.body || {};
@@ -285,22 +287,14 @@ export const removeProjectParties = catchAsync(async (req, res) => {
     });
 });
 
-export const syncProjectParties = catchAsync(async (req, res) => {
+/** PUT /api/projects/:id/parties/persons/:personId/responsibilities — Save or clear project responsibilities for a contact person. */
+export const updateProjectPersonResponsibilities = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
-    const body = req.body || {};
-    const rawDeleted = body.deleted_ids || body.deleted_pp_ids || body.deleted || [];
-    const deletedList = Array.isArray(rawDeleted) ? rawDeleted : [];
-
-    const result = await partyService.syncProjectParties(
-        projectId,
-        {
-            parties: Array.isArray(body.parties) ? body.parties : [],
-            items: Array.isArray(body.items) ? body.items : (Array.isArray(body.rows) ? body.rows : null),
-            deleted_ids: deletedList
-        },
-        req.user.org_id
-    );
-    res.json(result);
+    const personId = parsePositiveId(req.params.personId, 'Contact person ID');
+    await partyService.resolveContactIdForProjectPerson(projectId, { personId }, req.user.org_id);
+    const responsibilities = req.body?.responsibilities ?? null;
+    await partyService.savePersonResponsibilities(personId, responsibilities);
+    res.json({ success: true, message: 'Responsibilities updated successfully' });
 });
 
 export default {
@@ -327,5 +321,5 @@ export default {
     listAvailableProjectParties,
     addProjectParties,
     removeProjectParties,
-    syncProjectParties
+    updateProjectPersonResponsibilities
 };

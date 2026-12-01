@@ -83,7 +83,13 @@ function buildEntityRegistry(db) {
 
         interactions: {
             label: 'CRM Interactions',
-            base: orgId => db('crm_interactions').whereIn('contact_id', db('crm_contacts').where({ org_id: orgId }).select('id')),
+            base: orgId => db('crm_interactions').whereIn(
+                'cp_id',
+                db('crm_contact_persons as cp')
+                    .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+                    .where('c.org_id', orgId)
+                    .select('cp.id')
+            ),
             dimensions: {
                 type: { col: () => db.raw("COALESCE(NULLIF(TRIM(type),''),'General') as label"), title: 'CRM Interactions by Channel', viz: 'donut' },
                 month: {

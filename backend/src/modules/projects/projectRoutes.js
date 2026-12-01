@@ -34,16 +34,12 @@ router.get('/:id/members', requireProjectAssignment, projectController.getProjec
 router.post('/:id/members', restrictTo('admin'), projectController.assignProjectMember);
 router.delete('/:id/members/:user_id', restrictTo('admin'), projectController.removeProjectMember);
 
-// Project Parties (backed by parties module)
+// Project Parties (backed by parties module: view/link/unlink + responsibilities only)
 router.get('/:id/parties', requireProjectPermission('parties'), partyMasterController.listProjectParties);
 router.get('/:id/parties/available', requireProjectPermission('parties'), partyMasterController.listAvailableProjectParties);
 router.post('/:id/parties', requireProjectPermission('parties'), partyMasterController.addProjectParties);
 router.delete('/:id/parties', requireProjectPermission('parties'), partyMasterController.removeProjectParties);
-router.put('/:id/parties/sync', requireProjectPermission('parties'), partyMasterController.syncProjectParties);
-router.post('/:id/parties/sync', requireProjectPermission('parties'), partyMasterController.syncProjectParties);
-router.post('/:id/parties/persons', requireProjectPermission('parties'), partyMasterController.addPartyContactPerson);
-router.put('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.updatePartyContactPerson);
-router.delete('/:id/parties/persons/:personId', requireProjectPermission('parties'), partyMasterController.deletePartyContactPerson);
+router.put('/:id/parties/persons/:personId/responsibilities', requireProjectPermission('parties'), partyMasterController.updateProjectPersonResponsibilities);
 
 // Project Summary (sub-resource under each project)
 router.use('/:id/summary', requireProjectPermission('summary'), summaryRoutes);
