@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     Search,
@@ -14,11 +14,14 @@ import {
     Calculator,
     RefreshCw,
     Loader2,
-    X
+    X,
+    ChevronDown,
+    Check
 } from 'lucide-react';
 import catalogApi from '../../services/catalogApi';
 import catalogCache from './catalogCache';
 import { showCatalogErrorToast } from './catalogErrors';
+import { CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
 import { customToast } from '../../utils/toast';
 import ActivityDetailPage from './ActivityDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
@@ -26,6 +29,7 @@ import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
 import CatalogToolbar from './CatalogToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
+import CategoryBadge, { getCategoryIcon } from './CategoryBadge';
 
 export default function ActivitiesTab({
     scope = 'master',
@@ -42,6 +46,33 @@ export default function ActivitiesTab({
     // Filters (performed 100% in frontend memory for instant responsiveness)
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('active'); // 'all' | 'active' | 'archived'
+    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
+    const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+    const categoryMenuRef = useRef(null);
+
+    useEffect(() => {
+        catalogApi.listCategories().then(list => {
+            if (Array.isArray(list) && list.length > 0) setCategories(list);
+        }).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target)) {
+                setIsCategoryMenuOpen(false);
+            }
+        };
+        const handleEsc = (e) => {
+            if (e.key === 'Escape') setIsCategoryMenuOpen(false);
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        window.addEventListener('keydown', handleEsc);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            window.removeEventListener('keydown', handleEsc);
+        };
+    }, []);
 
     // Modals & Details
     const [selectedActivity, setSelectedActivity] = useState(null); // for detail view
@@ -143,6 +174,9 @@ export default function ActivitiesTab({
             if (statusFilter !== 'all' && a.status !== statusFilter) {
                 return false;
             }
+            if (categoryFilter !== 'all' && a.category !== categoryFilter) {
+                return false;
+            }
             if (searchTerm.trim()) {
                 const q = searchTerm.toLowerCase().trim();
                 const matchCode = (a.code || '').toLowerCase().includes(q);
@@ -155,7 +189,7 @@ export default function ActivitiesTab({
             }
             return true;
         });
-    }, [activities, statusFilter, searchTerm]);
+    }, [activities, statusFilter, categoryFilter, searchTerm]);
 
     const handleOpenAction = (act, type) => {
         setActionActivity(act);
@@ -262,15 +296,78 @@ export default function ActivitiesTab({
                 onSearchChange={setSearchTerm}
                 searchPlaceholder="Search code, name, description..."
                 filters={(
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        className="px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 cursor-pointer"
-                    >
-                        <option value="active">Active Only</option>
-                        <option value="archived">Archived Only</option>
-                        <option value="all">All Statuses</option>
-                    </select>
+                    <div className="flex items-center gap-2">
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            className="px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 cursor-pointer"
+                        >
+                            <option value="active">Active Only</option>
+                            <option value="archived">Archived Only</option>
+                            <option value="all">All Statuses</option>
+                        </select>
+
+                        <div className="relative" ref={categoryMenuRef}>
+                            <button
+                                type="button"
+                                onClick={() => setIsCategoryMenuOpen(prev => !prev)}
+                                className="flex items-center gap-2 px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gh-hover cursor-pointer"
+                            >
+                                <span>
+                                    {categoryFilter === 'all'
+                                        ? 'All Categories'
+                                        : formatCategoryLabel(categoryFilter, categories)}
+                                </span>
+                                <ChevronDown size={13} className="text-gray-500 shrink-0" />
+                            </button>
+
+                            {isCategoryMenuOpen && (
+                                <div className="absolute left-0 top-full mt-1 w-72 max-h-80 overflow-y-auto rounded-lg border border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] shadow-lg py-1 z-30">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCategoryFilter('all');
+                                            setIsCategoryMenuOpen(false);
+                                        }}
+                                        className={`w-full flex items-center justify-between px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
+                                            categoryFilter === 'all'
+                                                ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 font-semibold'
+                                                : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
+                                        }`}
+                                    >
+                                        <span>All Categories</span>
+                                        {categoryFilter === 'all' && <Check size={12} />}
+                                    </button>
+                                    <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
+                                    {categories.map((c) => {
+                                        const CategoryIcon = getCategoryIcon(c.value);
+                                        const selected = categoryFilter === c.value;
+                                        return (
+                                            <button
+                                                key={c.value}
+                                                type="button"
+                                                onClick={() => {
+                                                    setCategoryFilter(c.value);
+                                                    setIsCategoryMenuOpen(false);
+                                                }}
+                                                className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
+                                                    selected
+                                                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 font-semibold'
+                                                        : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
+                                                }`}
+                                            >
+                                                <span className="flex items-center gap-2 min-w-0">
+                                                    <CategoryIcon size={13} className="shrink-0 text-blue-600 dark:text-blue-400" />
+                                                    <span className="truncate">{c.label}</span>
+                                                </span>
+                                                {selected && <Check size={12} className="shrink-0" />}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 )}
                 onRefresh={() => {
                     catalogCache.invalidateActivities(scope, projectId);
@@ -341,6 +438,7 @@ export default function ActivitiesTab({
                                 <tr>
                                     <th className="py-2.5 px-3.5">Code</th>
                                     <th className="py-2.5 px-3.5">Name</th>
+                                    <th className="py-2.5 px-3.5">Category</th>
                                     <th className="py-2.5 px-3.5">Output Unit</th>
                                     <th className="py-2.5 px-3.5">Status</th>
                                     {scope === 'project' && <th className="py-2.5 px-3.5">Sync Status</th>}
@@ -407,6 +505,9 @@ export default function ActivitiesTab({
                                                         )}
                                                     </div>
                                                 </div>
+                                            </td>
+                                            <td className="py-2.5 px-3.5">
+                                                <CategoryBadge category={a.category} categories={categories} />
                                             </td>
                                             <td className="py-2.5 px-3.5 font-mono text-gray-700 dark:text-gray-300">
                                                 {a.output_unit_code || '—'}

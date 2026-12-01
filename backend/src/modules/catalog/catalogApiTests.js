@@ -223,6 +223,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             const res = await api('POST', '/resources', {
                 body: {
                     kind: 'material',
+                    category: 'civil_works',
                     code: 'API-MAT-01',
                     name: 'OPC 53 Cement',
                     baseUnitId: u.kg.id,
@@ -231,13 +232,14 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             });
             assert.strictEqual(res.status, 201);
             assert.strictEqual(res.body.data.code, 'API-MAT-01');
+            assert.strictEqual(res.body.data.category, 'civil_works');
             assert.strictEqual(res.body.data.project_id, null);
             masterResId = res.body.data.id;
         });
 
         await test('2.2 GET /resources lists resources by filter', async () => {
             const res = await api('GET', '/resources', {
-                query: { scope: 'master', kind: 'material', q: 'Cement' },
+                query: { scope: 'master', kind: 'material', category: 'civil_works', q: 'Cement' },
             });
             assert.strictEqual(res.status, 200);
             assert(res.body.data.some(r => r.id === masterResId));
@@ -391,6 +393,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
                     code: 'API-MAT-PAST-RATE',
                     name: 'Past Rate Resource',
                     kind: 'material',
+                    category: 'civil_works',
                     baseUnitId: u.kg.id,
                 },
             });
@@ -424,11 +427,13 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
                 body: {
                     code: 'API-ACT-01',
                     name: 'M25 Reinforced Concrete Work',
+                    category: 'civil_works',
                     outputUnitId: u.m3.id,
                     description: 'Structural concrete pouring',
                 },
             });
             assert.strictEqual(res.status, 201);
+            assert.strictEqual(res.body.data.category, 'civil_works');
             activityId = res.body.data.id;
         });
 
@@ -624,6 +629,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             const res = await api('POST', '/resources', {
                 body: {
                     kind: 'material',
+                    category: 'civil_works',
                     code: 'API-MAT-01', // already used above
                     name: 'Duplicate Steel',
                     baseUnitId: u.kg.id,
@@ -672,6 +678,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
                 body: {
                     code: 'TMP-ARCH-ACT',
                     name: 'Temp Activity',
+                    category: 'civil_works',
                     outputUnitId: u.m3.id,
                 },
             });
@@ -722,6 +729,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             const labour = await api('POST', '/resources', {
                 body: {
                     kind: 'labour',
+                    category: 'civil_works',
                     code: 'API-LAB-01',
                     name: 'Mason',
                     baseUnitId: u.hr.id,
@@ -751,6 +759,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             const p1Res = await api('POST', '/resources', {
                 body: {
                     kind: 'material',
+                    category: 'civil_works',
                     code: 'P1-MAT-ONLY',
                     name: 'P1 Resource',
                     baseUnitId: u.kg.id,
@@ -781,6 +790,74 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             assert.strictEqual(res.body.error.code, CatalogErrorCodes.CAT_NOT_MASTER);
         });
 
+        await test('9.13 Category enforcement: GET /categories, required category, and CAT_CATEGORY_MISMATCH on norms', async () => {
+            const catRes = await api('GET', '/categories');
+            assert.strictEqual(catRes.status, 200);
+            assert.strictEqual(catRes.body.data.length, 12);
+
+            const missingMatCat = await api('POST', '/resources', {
+                body: { kind: 'material', code: 'NO-CAT-MAT', name: 'No Category Material', baseUnitId: u.kg.id },
+            });
+            assert.strictEqual(missingMatCat.status, 422);
+            assert.strictEqual(missingMatCat.body.error.code, CatalogErrorCodes.CAT_INVALID_VALUE);
+
+            const missingLabCat = await api('POST', '/resources', {
+                body: { kind: 'labour', code: 'NO-CAT-LAB', name: 'No Category Labour', baseUnitId: u.hr.id },
+            });
+            assert.strictEqual(missingLabCat.status, 422);
+            assert.strictEqual(missingLabCat.body.error.code, CatalogErrorCodes.CAT_INVALID_VALUE);
+
+            const missingActCat = await api('POST', '/activities', {
+                body: { code: 'NO-CAT-ACT', name: 'No Category Activity', outputUnitId: u.m3.id },
+            });
+            assert.strictEqual(missingActCat.status, 422);
+            assert.strictEqual(missingActCat.body.error.code, CatalogErrorCodes.CAT_INVALID_VALUE);
+
+            const elecMat = await api('POST', '/resources', {
+                body: {
+                    kind: 'material',
+                    category: 'electrification',
+                    code: 'ELEC-WIRE-01',
+                    name: 'Copper Cable',
+                    baseUnitId: u.kg.id,
+                },
+            });
+            assert.strictEqual(elecMat.status, 201);
+
+            const mismatchNorm = await api('POST', `/activities/${activityId}/norms`, {
+                body: {
+                    resourceId: elecMat.body.data.id,
+                    qtyPerUnit: '1.000000',
+                    unitId: u.kg.id,
+                    effectiveFrom: '2026-01-01',
+                },
+            });
+            assert.strictEqual(mismatchNorm.status, 422);
+            assert.strictEqual(mismatchNorm.body.error.code, CatalogErrorCodes.CAT_CATEGORY_MISMATCH);
+
+            const elecEq = await api('POST', '/resources', {
+                body: {
+                    kind: 'equipment',
+                    category: 'electrification',
+                    code: 'ELEC-TESTER-01',
+                    name: 'Voltage Tester',
+                    baseUnitId: u.hr.id,
+                },
+            });
+            assert.strictEqual(elecEq.status, 201);
+
+            const mismatchEqNorm = await api('POST', `/activities/${activityId}/norms`, {
+                body: {
+                    resourceId: elecEq.body.data.id,
+                    qtyPerUnit: '1.000000',
+                    unitId: u.hr.id,
+                    effectiveFrom: '2026-01-01',
+                },
+            });
+            assert.strictEqual(mismatchEqNorm.status, 422);
+            assert.strictEqual(mismatchEqNorm.body.error.code, CatalogErrorCodes.CAT_CATEGORY_MISMATCH);
+        });
+
         // ═════════════════════════════════════════════════════════════════════
         // Group 10: Scope Isolation & Org Security
         // ═════════════════════════════════════════════════════════════════════
@@ -800,6 +877,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             const p2Res = await api('POST', '/resources', {
                 body: {
                     kind: 'material',
+                    category: 'civil_works',
                     code: 'P2-SECRET-MAT',
                     name: 'Project 2 Material',
                     baseUnitId: u.kg.id,
@@ -820,6 +898,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
                 user: CLIENT_USER,
                 body: {
                     kind: 'material',
+                    category: 'civil_works',
                     code: 'CLIENT-HACK-RES',
                     name: 'Client Resource',
                     baseUnitId: u.kg.id,
@@ -837,6 +916,7 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
                 body: {
                     orgId: 9999,
                     kind: 'material',
+                    category: 'civil_works',
                     code: 'API-MAT-ORG-IGNORE',
                     name: 'Org Isolation Resource',
                     baseUnitId: u.kg.id,

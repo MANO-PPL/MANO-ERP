@@ -27,10 +27,11 @@ import {
 } from 'lucide-react';
 import catalogApi from '../../services/catalogApi';
 import { showCatalogErrorToast } from './catalogErrors';
-import { formatMoney, formatDatePlain, getTodayDateStr } from './catalogFormat';
+import { formatMoney, formatDatePlain, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
 import { customToast } from '../../utils/toast';
 import ReasonModal from './ReasonModal';
 import ChangeLogSection from './ChangeLogSection';
+import CategoryBadge from './CategoryBadge';
 
 export default function ResourceDetailPage({
     resource: initialResource,
@@ -48,12 +49,14 @@ export default function ResourceDetailPage({
     const [activeTab, setActiveTab] = useState('rates'); // 'rates' | 'packaging' | 'history'
     const [showDetails, setShowDetails] = useState(true); // Toggle to collapse/expand resource details panel
 
-    // Units cache
+    // Units & Categories cache
     const [availableUnits, setAvailableUnits] = useState(units || []);
+    const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
 
     // ─── Edit Mode State ──────────────────────────────────────────────────────
     const [isEditing, setIsEditing] = useState(Boolean(initialResource?.isNew || initialResource?.startEditing));
     const [editKind, setEditKind] = useState(initialResource?.kind || 'material');
+    const [editCategory, setEditCategory] = useState(initialResource?.category || '');
     const [editCode, setEditCode] = useState(initialResource?.code || '');
     const [editName, setEditName] = useState(initialResource?.name || '');
     const [editBaseUnitId, setEditBaseUnitId] = useState(String(initialResource?.base_unit_id || (units?.[0]?.id || '')));
@@ -113,6 +116,19 @@ export default function ResourceDetailPage({
     const [showLightbox, setShowLightbox] = useState(false);
     const fileInputRef = useRef(null);
     const imageMenuRef = useRef(null);
+
+    const isCategoryLocked = !isNew && Boolean(resource?.category);
+
+    const enterEditMode = () => {
+        setEditCode(resource.code || '');
+        setEditName(resource.name || '');
+        setEditCategory(resource.category || '');
+        setEditBaseUnitId(String(resource.base_unit_id || ''));
+        setEditDescription(resource.description || '');
+        setEditRemarks(resource.remarks || '');
+        setIsEditing(true);
+        setShowDetails(true);
+    };
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -203,6 +219,11 @@ export default function ResourceDetailPage({
                 }
             }
         }).catch(() => {});
+        catalogApi.listCategories().then(list => {
+            if (Array.isArray(list) && list.length > 0) {
+                setCategories(list);
+            }
+        }).catch(() => {});
     }, [units]);
 
     // Refresh Resource details from server
@@ -218,6 +239,7 @@ export default function ResourceDetailPage({
                 setResource(updated);
                 setEditCode(updated.code);
                 setEditName(updated.name);
+                setEditCategory(updated.category || '');
                 setEditBaseUnitId(String(updated.base_unit_id));
                 setEditDescription(updated.description || '');
                 setEditRemarks(updated.remarks || '');
@@ -256,6 +278,7 @@ export default function ResourceDetailPage({
 
     useEffect(() => {
         if (resource?.id) {
+            reloadResource();
             loadRates();
             loadConversions();
             if (resource.base_unit_id) {
@@ -310,12 +333,17 @@ export default function ResourceDetailPage({
                 customToast.error('Please select a base unit', 'Missing Unit');
                 return;
             }
+            if (!editCategory) {
+                customToast.error('Please select a category for this resource', 'Missing Category');
+                return;
+            }
 
             setSavingDetails(true);
             try {
                 const created = await catalogApi.createResource({
                     projectId: scope === 'project' && projectId ? Number(projectId) : null,
                     kind: editKind,
+                    category: editCategory,
                     code: cleanCode,
                     name: trimmedName,
                     baseUnitId: Number(editBaseUnitId),
@@ -361,12 +389,17 @@ export default function ResourceDetailPage({
             customToast.error('Resource code cannot be empty', 'Missing Code');
             return;
         }
+        if (!editCategory) {
+            customToast.error('Please select a category for this resource', 'Missing Category');
+            return;
+        }
 
         setSavingDetails(true);
         try {
             await catalogApi.updateResource(resource.id, {
                 code: cleanCode,
                 name: trimmedName,
+                category: editCategory,
                 baseUnitId: Number(editBaseUnitId),
                 description: editDescription.trim() || undefined,
                 remarks: editRemarks.trim() || undefined
@@ -574,6 +607,7 @@ export default function ResourceDetailPage({
                                             setIsEditing(false);
                                             setEditCode(resource.code || '');
                                             setEditName(resource.name || '');
+                                            setEditCategory(resource.category || '');
                                             setEditBaseUnitId(String(resource.base_unit_id || ''));
                                             setEditDescription(resource.description || '');
                                             setEditRemarks(resource.remarks || '');
@@ -588,7 +622,12 @@ export default function ResourceDetailPage({
                                 <button
                                     type="button"
                                     onClick={handleSaveDetails}
-                                    disabled={savingDetails || !editName.trim() || (isNew && !editCode.trim())}
+                                    disabled={
+                                        savingDetails ||
+                                        !editName.trim() ||
+                                        (isNew && !editCode.trim()) ||
+                                        !editCategory
+                                    }
                                     className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                                 >
                                     {savingDetails ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
@@ -628,15 +667,7 @@ export default function ResourceDetailPage({
 
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setEditCode(resource.code);
-                                        setEditName(resource.name);
-                                        setEditBaseUnitId(String(resource.base_unit_id));
-                                        setEditDescription(resource.description || '');
-                                        setEditRemarks(resource.remarks || '');
-                                        setIsEditing(true);
-                                        setShowDetails(true);
-                                    }}
+                                    onClick={() => enterEditMode()}
                                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gh-subtle dark:hover:bg-gh-hover text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gh-border transition-colors cursor-pointer shadow-2xs"
                                 >
                                     <Edit2 size={12} />
@@ -682,6 +713,8 @@ export default function ResourceDetailPage({
                         )}
                         <span>Kind: <strong className="capitalize text-gray-800 dark:text-gray-200">{resource.kind}</strong></span>
                         <span>&bull;</span>
+                        <span>Category: <strong className="text-gray-800 dark:text-gray-200">{formatCategoryLabel(resource.category, categories)}</strong></span>
+                        <span>&bull;</span>
                         <span>Base Unit: <strong className="font-mono text-gray-800 dark:text-gray-200">{resource.base_unit_code || '—'}</strong> ({resource.base_unit_name || 'Unit'})</span>
                         <span>&bull;</span>
                         <span>Scope: <strong className="text-gray-800 dark:text-gray-200">{scope === 'master' ? 'Master Standard' : `Project #${resource.project_id || projectId}`}</strong></span>
@@ -719,7 +752,7 @@ export default function ResourceDetailPage({
 
                                 <div>
                                     <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
-                                        Category / Kind {isNew && <span className="text-red-500">*</span>}
+                                        Kind {isNew && <span className="text-red-500">*</span>}
                                     </span>
                                     {isNew ? (
                                         <div className="flex flex-wrap items-center gap-1.5">
@@ -751,6 +784,30 @@ export default function ResourceDetailPage({
                                         <span className="capitalize font-semibold text-gray-900 dark:text-gray-100 text-xs">
                                             {resource.kind}
                                         </span>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                        Category {(isEditing || isNew) && <span className="text-red-500">*</span>}
+                                    </span>
+                                    {isEditing || isNew ? (
+                                        <select
+                                            value={editCategory}
+                                            onChange={(e) => setEditCategory(e.target.value)}
+                                            disabled={isCategoryLocked}
+                                            className="w-full sm:w-60 px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                                            required
+                                        >
+                                            <option value="">Select Category...</option>
+                                            {categories.map(c => (
+                                                <option key={c.value} value={c.value}>
+                                                    {c.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <CategoryBadge category={resource.category} categories={categories} />
                                     )}
                                 </div>
 

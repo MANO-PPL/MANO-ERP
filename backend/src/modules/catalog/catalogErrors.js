@@ -7,6 +7,7 @@ export const CatalogErrorCodes = {
     CAT_NOT_FOUND: 'CAT_NOT_FOUND',
     CAT_DUPLICATE_CODE: 'CAT_DUPLICATE_CODE',
     CAT_KIND_MISMATCH: 'CAT_KIND_MISMATCH',
+    CAT_CATEGORY_MISMATCH: 'CAT_CATEGORY_MISMATCH',
     CAT_SCOPE_MISMATCH: 'CAT_SCOPE_MISMATCH',
     CAT_UNIT_INCOMPATIBLE: 'CAT_UNIT_INCOMPATIBLE',
     CAT_NO_CONVERSION: 'CAT_NO_CONVERSION',
@@ -32,6 +33,7 @@ export function mapCatalogErrorCodeToHttpStatus(code) {
         case CatalogErrorCodes.CAT_UNIT_INCOMPATIBLE:
         case CatalogErrorCodes.CAT_NO_CONVERSION:
         case CatalogErrorCodes.CAT_KIND_MISMATCH:
+        case CatalogErrorCodes.CAT_CATEGORY_MISMATCH:
         case CatalogErrorCodes.CAT_SCOPE_MISMATCH:
         case CatalogErrorCodes.CAT_NOT_MASTER:
             return 422;

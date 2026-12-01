@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     Search,
@@ -15,12 +15,14 @@ import {
     RefreshCw,
     Loader2,
     Eye,
-    X
+    X,
+    ChevronDown,
+    Check
 } from 'lucide-react';
 import catalogApi from '../../services/catalogApi';
 import catalogCache from './catalogCache';
 import { showCatalogErrorToast } from './catalogErrors';
-import { formatMoney, getTodayDateStr } from './catalogFormat';
+import { formatMoney, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
 import { customToast } from '../../utils/toast';
 import ResourceDetailPage from './ResourceDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
@@ -28,6 +30,7 @@ import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
 import CatalogToolbar from './CatalogToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
+import CategoryBadge, { getCategoryIcon } from './CategoryBadge';
 
 export default function ResourcesTab({
     scope = 'master',
@@ -45,7 +48,36 @@ export default function ResourcesTab({
     // Filters (performed 100% in frontend memory for instant responsiveness)
     const [searchTerm, setSearchTerm] = useState('');
     const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'material' | 'labour' | 'equipment'
+    const [categoryFilter, setCategoryFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('active'); // 'all' | 'active' | 'archived'
+    const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
+    const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+    const categoryMenuRef = useRef(null);
+
+    useEffect(() => {
+        catalogApi.listCategories().then(list => {
+            if (Array.isArray(list) && list.length > 0) setCategories(list);
+        }).catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target)) {
+                setIsCategoryMenuOpen(false);
+            }
+        };
+        const handleEsc = (e) => {
+            if (e.key === 'Escape') {
+                setIsCategoryMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        window.addEventListener('keydown', handleEsc);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            window.removeEventListener('keydown', handleEsc);
+        };
+    }, []);
 
     // Modals & Details
     const [selectedResource, setSelectedResource] = useState(null);
@@ -190,6 +222,10 @@ export default function ResourcesTab({
             list = list.filter(r => r.kind === kindFilter);
         }
 
+        if (categoryFilter !== 'all') {
+            list = list.filter(r => r.category === categoryFilter);
+        }
+
         if (statusFilter !== 'all') {
             list = list.filter(r => r.status === statusFilter);
         }
@@ -203,7 +239,7 @@ export default function ResourcesTab({
         }
 
         return list;
-    }, [resources, kindFilter, statusFilter, searchTerm]);
+    }, [resources, kindFilter, categoryFilter, statusFilter, searchTerm]);
 
     const handleRefresh = () => {
         catalogCache.invalidateResources(scope, projectId);
@@ -376,6 +412,71 @@ export default function ResourcesTab({
                             <option value="equipment">Equipment</option>
                         </select>
 
+                        {/* Separate Category Filter */}
+                        <div className="relative" ref={categoryMenuRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsCategoryMenuOpen(prev => !prev)}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 cursor-pointer hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors min-w-[140px]"
+                                >
+                                    <span className="truncate max-w-[200px]">
+                                        {categoryFilter === 'all'
+                                            ? 'All Categories'
+                                            : formatCategoryLabel(categoryFilter, categories)}
+                                    </span>
+                                    <ChevronDown size={13} className="text-gray-400 shrink-0" />
+                                </button>
+
+                                {isCategoryMenuOpen && (
+                                    <div className="absolute left-0 top-full mt-1 z-50 w-72 max-h-80 overflow-y-auto rounded-lg border border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] shadow-xl py-1 text-xs">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setCategoryFilter('all');
+                                                setIsCategoryMenuOpen(false);
+                                            }}
+                                            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer ${
+                                                categoryFilter === 'all'
+                                                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold'
+                                                    : 'text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <Package size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                                                <span>All Categories</span>
+                                            </span>
+                                            {categoryFilter === 'all' && <Check size={12} />}
+                                        </button>
+                                        <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
+                                        {categories.map((c) => {
+                                            const Icon = getCategoryIcon(c.value);
+                                            const active = categoryFilter === c.value;
+                                            return (
+                                                <button
+                                                    key={c.value}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCategoryFilter(c.value);
+                                                        setIsCategoryMenuOpen(false);
+                                                    }}
+                                                    className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left transition-colors cursor-pointer ${
+                                                        active
+                                                            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold'
+                                                            : 'text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
+                                                    }`}
+                                                >
+                                                    <span className="flex items-center gap-2 min-w-0">
+                                                        <Icon size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                                                        <span className="truncate">{c.label}</span>
+                                                    </span>
+                                                    {active && <Check size={12} className="shrink-0" />}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
                         {/* Status Filter */}
                         <select
                             value={statusFilter}
@@ -421,7 +522,8 @@ export default function ResourcesTab({
                             onClick={() => {
                                 setSelectedResource({
                                     isNew: true,
-                                    kind: kindFilter !== 'all' ? kindFilter : 'material'
+                                    kind: kindFilter !== 'all' ? kindFilter : 'material',
+                                    category: categoryFilter !== 'all' ? categoryFilter : ''
                                 });
                             }}
                             className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer"
@@ -432,6 +534,26 @@ export default function ResourcesTab({
                     </>
                 )}
             />
+
+            {/* Selected Category Title */}
+            {categoryFilter !== 'all' && (() => {
+                const SelectedCategoryIcon = getCategoryIcon(categoryFilter);
+                return (
+                    <div className="flex items-center justify-between gap-3 px-1">
+                        <div className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100 tracking-wide uppercase">
+                            <SelectedCategoryIcon size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                            <span>{formatCategoryLabel(categoryFilter, categories)}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setCategoryFilter('all')}
+                            className="text-xs text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:underline cursor-pointer"
+                        >
+                            Clear category
+                        </button>
+                    </div>
+                );
+            })()}
 
             {/* Resources Table */}
             <div className="bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-xl shadow-xs overflow-hidden">
@@ -455,6 +577,7 @@ export default function ResourcesTab({
                                     <th className="py-2.5 px-3.5">Code</th>
                                     <th className="py-2.5 px-3.5">Name</th>
                                     <th className="py-2.5 px-3.5">Kind</th>
+                                    <th className="py-2.5 px-3.5">Category</th>
                                     <th className="py-2.5 px-3.5">Base Unit</th>
                                     <th className="py-2.5 px-3.5">Current Rate (Today)</th>
                                     <th className="py-2.5 px-3.5">Status</th>
@@ -526,6 +649,9 @@ export default function ResourcesTab({
                                             </td>
                                             <td className="py-2.5 px-3.5">
                                                 {renderKindBadge(r.kind)}
+                                            </td>
+                                            <td className="py-2.5 px-3.5">
+                                                <CategoryBadge category={r.category} categories={categories} />
                                             </td>
                                             <td className="py-2.5 px-3.5 font-mono text-gray-700 dark:text-gray-300">
                                                 {r.base_unit_code || '—'}

@@ -12,6 +12,7 @@ export const SEED_RESOURCES = [
         code: 'MAT-CEM-OPC53',
         name: 'Cement OPC 53',
         kind: 'material',
+        category: 'civil_works',
         baseUnitCode: 'kg',
         description: '(sample) 53 Grade Ordinary Portland Cement conforming to IS 269',
         conversion: {
@@ -25,6 +26,7 @@ export const SEED_RESOURCES = [
         code: 'MAT-SAND-RIV',
         name: 'River Sand',
         kind: 'material',
+        category: 'civil_works',
         baseUnitCode: 'm3',
         description: '(sample) Coarse screened natural river sand Zone II for plastering and concrete',
         conversion: {
@@ -38,6 +40,7 @@ export const SEED_RESOURCES = [
         code: 'MAT-AGG-20',
         name: 'Aggregate 20mm',
         kind: 'material',
+        category: 'civil_works',
         baseUnitCode: 'm3',
         description: '(sample) 20mm nominal size graded crushed granite stone aggregate',
     },
@@ -45,6 +48,7 @@ export const SEED_RESOURCES = [
         code: 'MAT-BRICK-RED',
         name: 'Red Brick',
         kind: 'material',
+        category: 'civil_works',
         baseUnitCode: 'nos',
         description: '(sample) Standard modular clay burnt red brick Class 7.5',
     },
@@ -52,6 +56,7 @@ export const SEED_RESOURCES = [
         code: 'MAT-STL-TMT',
         name: 'TMT Steel Rebar',
         kind: 'material',
+        category: 'civil_works',
         baseUnitCode: 'kg',
         description: '(sample) High yield strength Fe 500D TMT reinforcement steel bars',
     },
@@ -59,6 +64,7 @@ export const SEED_RESOURCES = [
         code: 'LAB-MASON',
         name: 'Mason',
         kind: 'labour',
+        category: 'civil_works',
         baseUnitCode: 'hr',
         description: '(sample) First-class skilled brick, plaster, and stonework artisan',
     },
@@ -66,6 +72,7 @@ export const SEED_RESOURCES = [
         code: 'LAB-HELPER',
         name: 'Helper',
         kind: 'labour',
+        category: 'civil_works',
         baseUnitCode: 'hr',
         description: '(sample) Unskilled construction labourer for material handling and mixing',
     },
@@ -73,6 +80,7 @@ export const SEED_RESOURCES = [
         code: 'LAB-CARP',
         name: 'Carpenter',
         kind: 'labour',
+        category: 'civil_works',
         baseUnitCode: 'hr',
         description: '(sample) Formwork and shuttering skilled carpenter',
     },
@@ -80,6 +88,7 @@ export const SEED_RESOURCES = [
         code: 'EQP-JCB',
         name: 'JCB Excavator',
         kind: 'equipment',
+        category: 'civil_works',
         baseUnitCode: 'hr',
         description: '(sample) JCB 3DX backhoe loader inclusive of operator, diesel, and maintenance',
     },
@@ -171,6 +180,7 @@ export const SEED_ACTIVITIES = [
     {
         code: 'ACT-EXC',
         name: 'Excavation in soil',
+        category: 'civil_works',
         outputUnitCode: 'm3',
         description: '(sample) Mechanical excavation in ordinary soil up to 1.5m depth',
         norms: [
@@ -181,6 +191,7 @@ export const SEED_ACTIVITIES = [
     {
         code: 'ACT-BRK-115',
         name: 'Brickwork 1:4, 115mm',
+        category: 'civil_works',
         outputUnitCode: 'm2',
         description: '(sample) Half-brick partition wall (115mm thick) in cement mortar 1:4',
         norms: [
@@ -194,6 +205,7 @@ export const SEED_ACTIVITIES = [
     {
         code: 'ACT-RCC-M25',
         name: 'RCC slab M25',
+        category: 'civil_works',
         outputUnitCode: 'm3',
         description: '(sample) M25 grade reinforced cement concrete in suspended floor/roof slabs',
         norms: [

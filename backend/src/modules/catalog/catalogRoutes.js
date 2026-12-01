@@ -16,7 +16,8 @@ router.use((req, res, next) => {
     return authenticateJWT(req, res, next);
 });
 
-// ─── 1. Units & Conversions ──────────────────────────────────────────────────
+// ─── 1. Categories, Units & Conversions ──────────────────────────────────────
+router.get('/categories', catalogController.listCategories);
 router.get('/units', catalogController.listUnits);
 router.post('/units', catalogController.createUnit);
 router.put('/units/:id', catalogController.updateUnit);

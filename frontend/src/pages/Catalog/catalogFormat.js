@@ -94,3 +94,24 @@ export function formatQuantity(val) {
     return trimmed || '0';
 }
 
+export const CATALOG_CATEGORY_OPTIONS = [
+    { value: 'civil_works', label: 'CIVIL WORKS' },
+    { value: 'electrification', label: 'ELECTRIFICATION' },
+    { value: 'plumbing', label: 'PLUMBING & SANITATION' },
+    { value: 'fire_fighting', label: 'FIRE FIGHTING' },
+    { value: 'civil_finishes', label: 'CIVIL FINISHES' },
+    { value: 'facade_lobby', label: 'FAÇADE, LOBBY' },
+    { value: 'equipments', label: 'EQUIPMENTS' },
+    { value: 'landscape', label: 'LANDSCAPE' },
+    { value: 'consultancy', label: 'CONSULTANCY' },
+    { value: 'misc', label: 'MISCELLANEOUS' },
+    { value: 'contingency', label: 'VARIANCE IN SPECS/ADDITIONAL QTY (CONTINGENCY)' },
+    { value: 'indirect_cost', label: 'IN DIRECT COST' },
+];
+
+export function formatCategoryLabel(value, categories = CATALOG_CATEGORY_OPTIONS) {
+    if (!value) return '—';
+    const found = (categories || CATALOG_CATEGORY_OPTIONS).find(c => c.value === value);
+    return found ? found.label : value;
+}
+

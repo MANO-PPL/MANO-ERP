@@ -31,11 +31,12 @@ import {
 import catalogApi from '../../services/catalogApi';
 import catalogCache from './catalogCache';
 import { showCatalogErrorToast } from './catalogErrors';
-import { formatMoney, formatQuantity, formatDatePlain, getTodayDateStr } from './catalogFormat';
+import { formatMoney, formatQuantity, formatDatePlain, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
 import { customToast } from '../../utils/toast';
 import ReasonModal from './ReasonModal';
 import ChangeLogSection from './ChangeLogSection';
 import { PACKAGING_UNIT_CODES } from './ActivityDetailView';
+import CategoryBadge from './CategoryBadge';
 
 export default function ActivityDetailPage({
     activity: initialActivity,
@@ -53,14 +54,24 @@ export default function ActivityDetailPage({
     const [activeSection, setActiveSection] = useState('calculator'); // 'calculator' | 'norms' | 'changelog'
     const [showDetails, setShowDetails] = useState(true); // Toggle to collapse/expand activity details panel
 
+    // ─── Categories Cache ─────────────────────────────────────────────────────
+    const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
+
     // ─── Edit Activity Mode State ─────────────────────────────────────────────
     const [isEditing, setIsEditing] = useState(Boolean(initialActivity?.isNew || initialActivity?.startEditing));
     const [editCode, setEditCode] = useState(initialActivity?.code || '');
     const [editName, setEditName] = useState(initialActivity?.name || '');
+    const [editCategory, setEditCategory] = useState(initialActivity?.category || '');
     const [editOutputUnitId, setEditOutputUnitId] = useState(String(initialActivity?.output_unit_id || (units?.[0]?.id || '')));
     const [editDescription, setEditDescription] = useState(initialActivity?.description || '');
     const [editRemarks, setEditRemarks] = useState(initialActivity?.remarks || '');
     const [savingDetails, setSavingDetails] = useState(false);
+
+    useEffect(() => {
+        catalogApi.listCategories().then(list => {
+            if (Array.isArray(list) && list.length > 0) setCategories(list);
+        }).catch(() => {});
+    }, []);
 
     // ─── Pending Image State (For isNew creation) ─────────────────────────────
     const [pendingImageFile, setPendingImageFile] = useState(null);
@@ -152,6 +163,7 @@ export default function ActivityDetailPage({
                 setActivity(updated);
                 setEditCode(updated.code);
                 setEditName(updated.name);
+                setEditCategory(updated.category || '');
                 setEditOutputUnitId(String(updated.output_unit_id));
                 setEditDescription(updated.description || '');
                 setEditRemarks(updated.remarks || '');
@@ -160,7 +172,7 @@ export default function ActivityDetailPage({
         } catch (_) {}
     };
 
-    // Load available resources for picker
+    // Load available resources for picker (seed from cache if present, always sync fresh categories/norm state)
     useEffect(() => {
         let active = true;
         const fetchScopeResources = async () => {
@@ -168,7 +180,6 @@ export default function ActivityDetailPage({
                 const cached = catalogCache.getResources(scope, projectId);
                 if (cached && active) {
                     setAvailableResources(cached.filter(r => r.status === 'active'));
-                    return;
                 }
                 const list = await catalogApi.listResources({
                     scope,
@@ -205,6 +216,25 @@ export default function ActivityDetailPage({
     const selectedNormResource = useMemo(() => {
         return availableResources.find(r => String(r.id) === String(normResId)) || null;
     }, [availableResources, normResId]);
+
+    const effectiveCategory = (isEditing || isNew) ? editCategory : activity?.category;
+    const hasUnsavedCategoryChange = Boolean(isEditing && !isNew && editCategory !== (activity?.category || ''));
+
+    // Filter norm picker resources: all resources (material, labour, equipment) must match the active/selected activity category
+    const pickerResources = useMemo(() => {
+        return availableResources.filter((r) => {
+            if (!effectiveCategory) return !r.category;
+            return r.category === effectiveCategory;
+        });
+    }, [availableResources, effectiveCategory]);
+
+    // Clear selected norm resource if category change excludes it
+    useEffect(() => {
+        if (normResId && !pickerResources.some(r => String(r.id) === String(normResId))) {
+            setNormResId('');
+            setNormUnitId('');
+        }
+    }, [normResId, pickerResources]);
 
     const correctingNormResource = useMemo(() => {
         if (!correctingNorm) return null;
@@ -413,13 +443,24 @@ export default function ActivityDetailPage({
         return (costData?.total || 0) * plannedQty;
     }, [costData?.total, plannedQty]);
 
+    const enterEditMode = () => {
+        setEditCode(activity.code || '');
+        setEditName(activity.name || '');
+        setEditCategory(activity.category || '');
+        setEditOutputUnitId(String(activity.output_unit_id || ''));
+        setEditDescription(activity.description || '');
+        setEditRemarks(activity.remarks || '');
+        setIsEditing(true);
+        setShowDetails(true);
+    };
+
     // Save Activity Details Edit
     const handleSaveActivityDetails = async (e) => {
         if (e && e.preventDefault) e.preventDefault();
         const cleanName = editName.trim();
         const cleanCode = editCode.trim().toUpperCase();
-        if (!cleanName || !cleanCode || !editOutputUnitId) {
-            customToast.error('Code, Name, and Output Unit are required.', 'Missing Fields');
+        if (!cleanName || !cleanCode || !editCategory || !editOutputUnitId) {
+            customToast.error('Code, Name, Category, and Output Unit are required.', 'Missing Fields');
             return;
         }
 
@@ -430,6 +471,7 @@ export default function ActivityDetailPage({
                     projectId: scope === 'project' && projectId ? Number(projectId) : null,
                     code: cleanCode,
                     name: cleanName,
+                    category: editCategory,
                     outputUnitId: Number(editOutputUnitId),
                     description: editDescription.trim() || undefined,
                     remarks: editRemarks.trim() || undefined
@@ -462,6 +504,7 @@ export default function ActivityDetailPage({
             await catalogApi.updateActivity(activity.id, {
                 code: cleanCode,
                 name: cleanName,
+                category: editCategory,
                 outputUnitId: Number(editOutputUnitId),
                 description: editDescription.trim() || null,
                 remarks: editRemarks.trim() || null
@@ -482,6 +525,10 @@ export default function ActivityDetailPage({
     // Add Norm Line
     const handleAddNorm = async (e) => {
         e.preventDefault();
+        if (hasUnsavedCategoryChange) {
+            customToast.error('Save the activity category change first before adding composition norms.', 'Unsaved Category Change');
+            return;
+        }
         if (!normResId || !normQty.trim() || !normUnitId) {
             customToast.error('Please select resource, unit, and enter quantity.', 'Missing Fields');
             return;
@@ -504,6 +551,7 @@ export default function ActivityDetailPage({
             setNormUnitId('');
             setNormWastagePct('0');
             setNormNote('');
+            catalogCache.invalidateResources(scope, projectId);
             await loadNorms();
             runCalculation(calcDate);
             if (onActivityUpdated) onActivityUpdated();
@@ -563,6 +611,7 @@ export default function ActivityDetailPage({
             customToast.success('Norm line removed', 'Norm Removed');
             setIsRemoveNormModalOpen(false);
             setRemovingNorm(null);
+            catalogCache.invalidateResources(scope, projectId);
             await loadNorms();
             runCalculation(calcDate);
             if (onActivityUpdated) onActivityUpdated();
@@ -695,6 +744,7 @@ export default function ActivityDetailPage({
                                             setIsEditing(false);
                                             setEditCode(activity.code || '');
                                             setEditName(activity.name || '');
+                                            setEditCategory(activity.category || '');
                                             setEditOutputUnitId(String(activity.output_unit_id || ''));
                                             setEditDescription(activity.description || '');
                                             setEditRemarks(activity.remarks || '');
@@ -709,7 +759,7 @@ export default function ActivityDetailPage({
                                 <button
                                     type="button"
                                     onClick={handleSaveActivityDetails}
-                                    disabled={savingDetails || !editName.trim() || !editCode.trim() || !editOutputUnitId}
+                                    disabled={savingDetails || !editName.trim() || !editCode.trim() || !editCategory || !editOutputUnitId}
                                     className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                                 >
                                     {savingDetails ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
@@ -749,15 +799,7 @@ export default function ActivityDetailPage({
 
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setEditCode(activity.code);
-                                        setEditName(activity.name);
-                                        setEditOutputUnitId(String(activity.output_unit_id));
-                                        setEditDescription(activity.description || '');
-                                        setEditRemarks(activity.remarks || '');
-                                        setIsEditing(true);
-                                        setShowDetails(true);
-                                    }}
+                                    onClick={enterEditMode}
                                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gh-subtle dark:hover:bg-gh-hover text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gh-border transition-colors cursor-pointer shadow-2xs"
                                 >
                                     <Edit2 size={12} />
@@ -801,6 +843,8 @@ export default function ActivityDetailPage({
                                 className="w-5 h-5 rounded-md object-cover border border-gray-200 dark:border-gh-border shrink-0"
                             />
                         )}
+                        <span>Category: <strong className="text-gray-800 dark:text-gray-200">{formatCategoryLabel(activity.category, categories)}</strong></span>
+                        <span>&bull;</span>
                         <span>Output: <strong className="font-mono text-gray-800 dark:text-gray-200">{activity.output_unit_code || '—'}</strong> ({activity.output_unit_name || 'Unit'})</span>
                         <span>&bull;</span>
                         <span>Scope: <strong className="text-gray-800 dark:text-gray-200">{activity.project_id ? `Project #${activity.project_id}` : 'Master Standard'}</strong></span>
@@ -833,6 +877,30 @@ export default function ActivityDetailPage({
                                         <span className="font-mono font-bold text-gray-900 dark:text-gray-100 bg-gray-100 dark:bg-gh-subtle/80 px-2 py-0.5 rounded text-xs border border-gray-200 dark:border-gh-border inline-block">
                                             {activity.code}
                                         </span>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                        Category {(isEditing || isNew) && <span className="text-red-500">*</span>}
+                                    </span>
+                                    {isEditing || isNew ? (
+                                        <select
+                                            value={editCategory}
+                                            onChange={(e) => setEditCategory(e.target.value)}
+                                            disabled={!isNew && Boolean(activity.category)}
+                                            className="w-full sm:w-60 px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                                            required
+                                        >
+                                            <option value="">Select Category...</option>
+                                            {categories.map((c) => (
+                                                <option key={c.value} value={c.value}>
+                                                    {c.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <CategoryBadge category={activity.category} categories={categories} />
                                     )}
                                 </div>
 
@@ -1445,19 +1513,32 @@ export default function ActivityDetailPage({
                             </h4>
 
                             <form onSubmit={handleAddNorm} className="space-y-3">
+                                {hasUnsavedCategoryChange && (
+                                    <div className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-700 dark:text-amber-300 text-xs">
+                                        Category changed to <strong>{formatCategoryLabel(editCategory, categories)}</strong>. Click <strong>Save Changes</strong> above before adding composition norms.
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                                     <div className="sm:col-span-2">
-                                        <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                                            Resource <span className="text-red-500">*</span>
-                                        </label>
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-400">
+                                                Resource <span className="text-red-500">*</span>
+                                            </label>
+                                            <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                                                {effectiveCategory
+                                                    ? `Showing ${formatCategoryLabel(effectiveCategory, categories)} resources`
+                                                    : 'Assign an activity category first to attach categorized resources'}
+                                            </span>
+                                        </div>
                                         <select
                                             value={normResId}
                                             onChange={(e) => setNormResId(e.target.value)}
-                                            className="w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white dark:bg-[#0d1117] border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100"
+                                            disabled={hasUnsavedCategoryChange}
+                                            className="w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white dark:bg-[#0d1117] border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 disabled:opacity-60 disabled:cursor-not-allowed"
                                             required
                                         >
                                             <option value="">Select Resource</option>
-                                            {availableResources.map((r) => (
+                                            {pickerResources.map((r) => (
                                                 <option key={r.id} value={r.id}>
                                                     {r.code} &mdash; {r.name} ({r.kind}, base: {r.base_unit_code})
                                                 </option>
@@ -1561,7 +1642,7 @@ export default function ActivityDetailPage({
                                 <div className="flex justify-end pt-1">
                                     <button
                                         type="submit"
-                                        disabled={savingNorm}
+                                        disabled={savingNorm || hasUnsavedCategoryChange}
                                         className="flex items-center gap-1 px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
                                     >
                                         {savingNorm && <Loader2 size={12} className="animate-spin" />}

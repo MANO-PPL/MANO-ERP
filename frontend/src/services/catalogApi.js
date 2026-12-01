@@ -7,7 +7,12 @@ import api from './api';
  */
 
 export const catalogApi = {
-    // ─── 1. Units & Conversions ──────────────────────────────────────────────
+    // ─── 1. Categories, Units & Conversions ──────────────────────────────────
+    async listCategories() {
+        const res = await api.get('/catalog/categories');
+        return res.data?.data || [];
+    },
+
     async listUnits() {
         const res = await api.get('/catalog/units');
         return res.data?.data || [];
@@ -36,7 +41,7 @@ export const catalogApi = {
     },
 
     // ─── 2. Resources ────────────────────────────────────────────────────────
-    async listResources({ scope, projectId, kind, status, q } = {}) {
+    async listResources({ scope, projectId, kind, category, status, q } = {}) {
         const params = {};
         if (scope) params.scope = scope;
         if (projectId !== undefined && projectId !== null && projectId !== '') {
@@ -45,6 +50,7 @@ export const catalogApi = {
             params.scope = 'master';
         }
         if (kind && kind !== 'all') params.kind = kind;
+        if (category && category !== 'all') params.category = category;
         if (status && status !== 'all') params.status = status;
         if (q && q.trim()) params.q = q.trim();
 
@@ -165,7 +171,7 @@ export const catalogApi = {
     },
 
     // ─── 5. Activities ───────────────────────────────────────────────────────
-    async listActivities({ scope, projectId, status, q } = {}) {
+    async listActivities({ scope, projectId, category, status, q } = {}) {
         const params = {};
         if (scope) params.scope = scope;
         if (projectId !== undefined && projectId !== null && projectId !== '') {
@@ -173,6 +179,7 @@ export const catalogApi = {
         } else if (scope === 'master') {
             params.scope = 'master';
         }
+        if (category && category !== 'all') params.category = category;
         if (status && status !== 'all') params.status = status;
         if (q && q.trim()) params.q = q.trim();
 

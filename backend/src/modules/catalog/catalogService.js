@@ -20,7 +20,90 @@ import {
 
 export const UNIT_CATEGORIES = ['weight', 'volume', 'area', 'length', 'count', 'time'];
 export const RESOURCE_KINDS = ['material', 'labour', 'equipment'];
+export const CATALOG_CATEGORY_OPTIONS = [
+    { value: 'civil_works', label: 'CIVIL WORKS' },
+    { value: 'electrification', label: 'ELECTRIFICATION' },
+    { value: 'plumbing', label: 'PLUMBING & SANITATION' },
+    { value: 'fire_fighting', label: 'FIRE FIGHTING' },
+    { value: 'civil_finishes', label: 'CIVIL FINISHES' },
+    { value: 'facade_lobby', label: 'FAÇADE, LOBBY' },
+    { value: 'equipments', label: 'EQUIPMENTS' },
+    { value: 'landscape', label: 'LANDSCAPE' },
+    { value: 'consultancy', label: 'CONSULTANCY' },
+    { value: 'misc', label: 'MISCELLANEOUS' },
+    { value: 'contingency', label: 'VARIANCE IN SPECS/ADDITIONAL QTY (CONTINGENCY)' },
+    { value: 'indirect_cost', label: 'IN DIRECT COST' },
+];
+export const CATALOG_CATEGORIES = CATALOG_CATEGORY_OPTIONS.map(c => c.value);
 export const CHANGE_LOG_ENTITIES = ['resource', 'activity', 'rate', 'norm', 'conversion'];
+
+export function listCategories() {
+    return CATALOG_CATEGORY_OPTIONS;
+}
+
+function getCategoryLabel(val) {
+    if (!val) return 'uncategorized';
+    const found = CATALOG_CATEGORY_OPTIONS.find(c => c.value === val);
+    return found ? found.label : val;
+}
+
+function normalizeCategory(val) {
+    if (val === undefined || val === null) return null;
+    const clean = String(val).trim().toLowerCase();
+    if (!clean) return null;
+    if (!CATALOG_CATEGORIES.includes(clean)) {
+        throw new CatalogError(
+            CatalogErrorCodes.CAT_INVALID_VALUE,
+            `Invalid category "${val}". Allowed values: ${CATALOG_CATEGORIES.join(', ')}`
+        );
+    }
+    return clean;
+}
+
+function assertActivityResourceCategoryMatch(activity, resource) {
+    if (!activity.category) {
+        throw new CatalogError(
+            CatalogErrorCodes.CAT_INVALID_VALUE,
+            'Activity must have a category assigned before adding resources'
+        );
+    }
+    if (!resource.category) {
+        throw new CatalogError(
+            CatalogErrorCodes.CAT_INVALID_VALUE,
+            `Resource "${resource.name}" (${resource.code}) does not have a category assigned`
+        );
+    }
+    if (resource.category !== activity.category) {
+        throw new CatalogError(
+            CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+            `Resource "${resource.name}" (${resource.kind}) belongs to category "${getCategoryLabel(resource.category)}" and cannot be added to activity of category "${getCategoryLabel(activity.category)}"`
+        );
+    }
+}
+
+async function findConflictingActivityForResourceCategory(trx, resourceId, nextCategory) {
+    return trx('cat_activity_norm as n')
+        .join('cat_activity as a', 'a.id', 'n.activity_id')
+        .where('n.resource_id', resourceId)
+        .where(q => {
+            if (!nextCategory) return q;
+            return q.whereNull('a.category').orWhereNot('a.category', nextCategory);
+        })
+        .select('a.id', 'a.code', 'a.name', 'a.category')
+        .first();
+}
+
+async function findConflictingResourceForActivityCategory(trx, activityId, nextCategory) {
+    return trx('cat_activity_norm as n')
+        .join('cat_resource as r', 'r.id', 'n.resource_id')
+        .where('n.activity_id', activityId)
+        .where(q => {
+            if (!nextCategory) return q;
+            return q.whereNull('r.category').orWhereNot('r.category', nextCategory);
+        })
+        .select('r.id', 'r.code', 'r.name', 'r.kind', 'r.category')
+        .first();
+}
 
 // Re-export frozen sovereign system units definition
 export const SEED_UNITS = SYSTEM_UNITS;
@@ -861,7 +944,7 @@ export async function removeConversion(conversionId, options = {}, externalTrx =
 // =========================================================================
 
 async function fetchResourceWithUnit(trx, id) {
-    return trx('cat_resource as r')
+    const resource = await trx('cat_resource as r')
         .leftJoin('cat_unit as u', 'u.id', 'r.base_unit_id')
         .where('r.id', id)
         .select(
@@ -871,6 +954,18 @@ async function fetchResourceWithUnit(trx, id) {
             'u.category as base_unit_category'
         )
         .first();
+    if (!resource) return null;
+
+    const normActivities = await trx('cat_activity_norm as n')
+        .join('cat_activity as a', 'a.id', 'n.activity_id')
+        .where('n.resource_id', id)
+        .distinct('a.id', 'a.code', 'a.name', 'a.category')
+        .orderBy('a.code', 'asc');
+
+    return {
+        ...resource,
+        norm_activities: normActivities,
+    };
 }
 
 export async function createResource(input, externalTrx = null) {
@@ -879,6 +974,7 @@ export async function createResource(input, externalTrx = null) {
         projectId = null,
         parentId = null,
         kind,
+        category = null,
         code,
         name,
         baseUnitId,
@@ -890,6 +986,10 @@ export async function createResource(input, externalTrx = null) {
     if (!orgId) throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'orgId is required');
     if (!RESOURCE_KINDS.includes(kind)) {
         throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, `Invalid resource kind "${kind}". Must be material, labour, or equipment`);
+    }
+    const cleanCategory = normalizeCategory(category);
+    if (!cleanCategory) {
+        throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'category is required for resources');
     }
     const cleanCode = validateNonEmptyCode(code, 'Resource code');
     const cleanName = validateNonEmptyName(name, 'Resource name');
@@ -924,6 +1024,9 @@ export async function createResource(input, externalTrx = null) {
             if (parent.kind !== kind) {
                 throw new CatalogError(CatalogErrorCodes.CAT_KIND_MISMATCH, 'Project copy kind must match master kind');
             }
+            if ((parent.category || null) !== cleanCategory) {
+                throw new CatalogError(CatalogErrorCodes.CAT_CATEGORY_MISMATCH, 'Project copy category must match master category');
+            }
             syncedVersion = parent.version;
         }
 
@@ -940,6 +1043,7 @@ export async function createResource(input, externalTrx = null) {
             project_id: normalizedProjectId,
             parent_id: normalizedParentId,
             kind,
+            category: cleanCategory,
             code: cleanCode,
             name: cleanName,
             base_unit_id: baseUnitId,
@@ -976,6 +1080,28 @@ export async function updateResource(id, patch, externalTrx = null) {
         }
 
         const updateData = {};
+        if (patch.category !== undefined) {
+            const nextCategory = normalizeCategory(patch.category);
+            if (!nextCategory) {
+                throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'category is required for resources');
+            }
+            if (nextCategory !== existing.category) {
+                if (existing.category) {
+                    throw new CatalogError(
+                        CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                        `Resource category "${getCategoryLabel(existing.category)}" cannot be changed once assigned`
+                    );
+                }
+                const conflictingNorm = await findConflictingActivityForResourceCategory(trx, id, nextCategory);
+                if (conflictingNorm) {
+                    throw new CatalogError(
+                        CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                        `Cannot assign resource category "${getCategoryLabel(nextCategory)}" while referenced by activity "${conflictingNorm.name}" (${conflictingNorm.code}) of category "${getCategoryLabel(conflictingNorm.category)}"`
+                    );
+                }
+                updateData.category = nextCategory;
+            }
+        }
         if (patch.name !== undefined) {
             updateData.name = validateNonEmptyName(patch.name, 'Resource name');
         }
@@ -1158,6 +1284,7 @@ export async function listResources(filter = {}, externalTrx = null) {
         scope,
         projectId,
         kind,
+        category,
         status,
         search,
     } = filter || {};
@@ -1180,6 +1307,13 @@ export async function listResources(filter = {}, externalTrx = null) {
         if (kind) {
             query = query.where('r.kind', kind);
         }
+        if (category !== undefined && category !== '') {
+            if (category === null || category === 'null') {
+                query = query.whereNull('r.category');
+            } else {
+                query = query.where('r.category', normalizeCategory(category));
+            }
+        }
         if (status) {
             query = query.where('r.status', status);
         }
@@ -1188,7 +1322,7 @@ export async function listResources(filter = {}, externalTrx = null) {
             query = query.where(q => q.where('r.code', 'like', term).orWhere('r.name', 'like', term));
         }
 
-        return query
+        const rows = await query
             .select(
                 'r.*',
                 'u.code as base_unit_code',
@@ -1198,6 +1332,27 @@ export async function listResources(filter = {}, externalTrx = null) {
             )
             .orderBy('r.kind', 'asc')
             .orderBy('r.code', 'asc');
+
+        if (rows.length === 0) return [];
+
+        const resIds = rows.map(r => r.id);
+        const normLinks = await trx('cat_activity_norm as n')
+            .join('cat_activity as a', 'a.id', 'n.activity_id')
+            .whereIn('n.resource_id', resIds)
+            .distinct('n.resource_id', 'a.id', 'a.code', 'a.name', 'a.category')
+            .orderBy('a.code', 'asc');
+
+        const normsByRes = new Map();
+        for (const link of normLinks) {
+            const arr = normsByRes.get(link.resource_id) || [];
+            arr.push({ id: link.id, code: link.code, name: link.name, category: link.category });
+            normsByRes.set(link.resource_id, arr);
+        }
+
+        return rows.map(r => ({
+            ...r,
+            norm_activities: normsByRes.get(r.id) || [],
+        }));
     });
 }
 
@@ -1255,6 +1410,7 @@ export async function importResource(masterId, projectId, options = {}, external
             project_id: Number(projectId),
             parent_id: master.id,
             kind: master.kind,
+            category: master.category ?? null,
             code: newCode,
             name: newName,
             base_unit_id: master.base_unit_id,
@@ -1319,6 +1475,7 @@ export async function promoteResourceToMaster(projectResourceId, options = {}, e
     const {
         masterCode = null,
         masterName = null,
+        category = undefined,
         description = undefined,
         remarks = undefined,
         includeRates = 'latest',
@@ -1376,12 +1533,20 @@ export async function promoteResourceToMaster(projectResourceId, options = {}, e
             throw new CatalogError(CatalogErrorCodes.CAT_UNIT_INCOMPATIBLE, 'Resource base unit is not accessible at organization level');
         }
 
+        const targetCategory = category !== undefined
+            ? normalizeCategory(category)
+            : (projectResource.category ?? null);
+        if (!targetCategory) {
+            throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'category is required to promote a resource to Master');
+        }
+
         // Insert new master resource
         const [newMasterId] = await trx('cat_resource').insert({
             org_id: projectResource.org_id,
             project_id: null,
             parent_id: null,
             kind: projectResource.kind,
+            category: targetCategory,
             code: newCode,
             name: newName,
             base_unit_id: projectResource.base_unit_id,
@@ -1806,6 +1971,7 @@ async function fetchActivityWithNorms(trx, id) {
             'r.code as resource_code',
             'r.name as resource_name',
             'r.kind as resource_kind',
+            'r.category as resource_category',
             'r.image_url as resource_image_url',
             'r.base_unit_id as resource_base_unit_id',
             'bu.code as resource_base_unit_code',
@@ -1829,6 +1995,7 @@ export async function createActivity(input, externalTrx = null) {
         parentId = null,
         code,
         name,
+        category = null,
         outputUnitId,
         description = null,
         remarks = null,
@@ -1838,6 +2005,8 @@ export async function createActivity(input, externalTrx = null) {
     if (!orgId) throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'orgId is required');
     const cleanCode = validateNonEmptyCode(code, 'Activity code');
     const cleanName = validateNonEmptyName(name, 'Activity name');
+    const cleanCategory = normalizeCategory(category);
+    if (!cleanCategory) throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'Activity category is required');
     if (!outputUnitId) throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'outputUnitId is required');
 
     const normalizedProjectId = projectId !== null && projectId !== undefined && projectId !== '' ? Number(projectId) : null;
@@ -1866,6 +2035,9 @@ export async function createActivity(input, externalTrx = null) {
             if (String(parent.org_id) !== String(orgId)) {
                 throw new CatalogError(CatalogErrorCodes.CAT_SCOPE_MISMATCH, 'Parent activity belongs to another organization');
             }
+            if ((parent.category || null) !== cleanCategory) {
+                throw new CatalogError(CatalogErrorCodes.CAT_CATEGORY_MISMATCH, 'Project copy category must match master category');
+            }
             syncedVersion = parent.version;
         }
 
@@ -1883,6 +2055,7 @@ export async function createActivity(input, externalTrx = null) {
             parent_id: normalizedParentId,
             code: cleanCode,
             name: cleanName,
+            category: cleanCategory,
             output_unit_id: outputUnitId,
             description: description ? String(description).slice(0, 500) : null,
             remarks: remarks ? String(remarks).slice(0, 500) : null,
@@ -1913,6 +2086,28 @@ export async function updateActivity(id, patch, externalTrx = null) {
         if (!existing) throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
 
         const updateData = {};
+        if (patch.category !== undefined) {
+            const nextCategory = normalizeCategory(patch.category);
+            if (!nextCategory) {
+                throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'Activity category cannot be empty');
+            }
+            if (nextCategory !== existing.category) {
+                if (existing.category) {
+                    throw new CatalogError(
+                        CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                        `Activity category "${getCategoryLabel(existing.category)}" cannot be changed once assigned`
+                    );
+                }
+                const conflictingNorm = await findConflictingResourceForActivityCategory(trx, id, nextCategory);
+                if (conflictingNorm) {
+                    throw new CatalogError(
+                        CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                        `Cannot assign activity category "${getCategoryLabel(nextCategory)}" while resource "${conflictingNorm.name}" (${conflictingNorm.code}, category "${getCategoryLabel(conflictingNorm.category)}") is attached`
+                    );
+                }
+                updateData.category = nextCategory;
+            }
+        }
         if (patch.name !== undefined) {
             updateData.name = validateNonEmptyName(patch.name, 'Activity name');
         }
@@ -2084,6 +2279,7 @@ export async function listActivities(filter = {}, externalTrx = null) {
         orgId,
         scope,
         projectId,
+        category,
         status,
         search,
     } = filter || {};
@@ -2100,6 +2296,13 @@ export async function listActivities(filter = {}, externalTrx = null) {
             query = query.whereNull('a.project_id');
         } else if (projectId !== undefined && projectId !== '') {
             query = query.where('a.project_id', Number(projectId));
+        }
+        if (category !== undefined && category !== '') {
+            if (category === null || category === 'null') {
+                query = query.whereNull('a.category');
+            } else {
+                query = query.where('a.category', normalizeCategory(category));
+            }
         }
         if (status) {
             query = query.where('a.status', status);
@@ -2132,6 +2335,7 @@ export async function listActivities(filter = {}, externalTrx = null) {
                 'r.code as resource_code',
                 'r.name as resource_name',
                 'r.kind as resource_kind',
+                'r.category as resource_category',
                 'r.image_url as resource_image_url',
                 'r.base_unit_id as resource_base_unit_id',
                 'bu.code as resource_base_unit_code',
@@ -2198,6 +2402,8 @@ export async function setNorm(activityId, resourceId, qtyPerUnit, unitId, effect
                 'Norm resource must belong to the same scope (master or same project) as the activity'
             );
         }
+
+        assertActivityResourceCategoryMatch(activity, resource);
 
         const unit = await trx('cat_unit').where({ id: unitId }).first();
         if (!unit) throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Norm unit not found');
@@ -2279,6 +2485,7 @@ export async function getNorms(activityId, date = null, externalTrx = null) {
                 'r.code as resource_code',
                 'r.name as resource_name',
                 'r.kind as resource_kind',
+                'r.category as resource_category',
                 'r.image_url as resource_image_url',
                 'r.base_unit_id as resource_base_unit_id',
                 'bu.code as resource_base_unit_code',
@@ -2501,6 +2708,7 @@ export async function importActivity(masterId, projectId, options = {}, external
             parent_id: master.id,
             code: newCode,
             name: newName,
+            category: master.category ?? null,
             output_unit_id: master.output_unit_id,
             description: master.description,
             remarks: master.remarks,
@@ -2562,6 +2770,7 @@ export async function promoteActivityToMaster(projectActivityId, options = {}, e
     const {
         masterCode = null,
         masterName = null,
+        category = undefined,
         description = undefined,
         remarks = undefined,
         asNewVariant = false,
@@ -2617,6 +2826,13 @@ export async function promoteActivityToMaster(projectActivityId, options = {}, e
             throw new CatalogError(CatalogErrorCodes.CAT_UNIT_INCOMPATIBLE, 'Activity output unit is not accessible at organization level');
         }
 
+        const targetCategory = category !== undefined
+            ? normalizeCategory(category)
+            : (projectActivity.category ?? null);
+        if (!targetCategory) {
+            throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'category is required to promote an activity to Master');
+        }
+
         // Insert new master activity
         const [newMasterActId] = await trx('cat_activity').insert({
             org_id: projectActivity.org_id,
@@ -2624,6 +2840,7 @@ export async function promoteActivityToMaster(projectActivityId, options = {}, e
             parent_id: null,
             code: newCode,
             name: newName,
+            category: targetCategory,
             output_unit_id: projectActivity.output_unit_id,
             description: description !== undefined ? (description ? String(description).slice(0, 500) : null) : projectActivity.description,
             remarks: remarks !== undefined ? (remarks ? String(remarks).slice(0, 500) : null) : projectActivity.remarks,
@@ -2845,7 +3062,7 @@ export async function getResourceSyncDiff(projectResourceId, externalTrx = null)
             loadResourceConversions(trx, copy.id),
         ]);
 
-        const fieldKeys = ['code', 'name', 'base_unit_id', 'description', 'remarks', 'status'];
+        const fieldKeys = ['code', 'name', 'category', 'base_unit_id', 'description', 'remarks', 'status'];
         const fields = {};
         for (const k of fieldKeys) {
             fields[k] = {
@@ -2887,7 +3104,7 @@ export async function getActivitySyncDiff(projectActivityId, externalTrx = null)
         const master = await fetchActivityWithNorms(trx, copy.parent_id);
         if (!master) throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Master activity not found');
 
-        const fieldKeys = ['code', 'name', 'output_unit_id', 'description', 'remarks', 'status'];
+        const fieldKeys = ['code', 'name', 'category', 'output_unit_id', 'description', 'remarks', 'status'];
         const fields = {};
         for (const k of fieldKeys) {
             fields[k] = {
@@ -2922,7 +3139,7 @@ export async function getSyncDiff(idOrEntity, entityOrId = 'resource', externalT
 
 function normalizeSelection(selection = {}) {
     const fieldSet = new Set(Array.isArray(selection.fields) ? selection.fields : []);
-    for (const k of ['code', 'name', 'base_unit_id', 'output_unit_id', 'description', 'remarks', 'status']) {
+    for (const k of ['code', 'name', 'category', 'base_unit_id', 'output_unit_id', 'description', 'remarks', 'status']) {
         if (selection[k] === true) fieldSet.add(k);
     }
     if (selection.baseUnitId === true) fieldSet.add('base_unit_id');
@@ -2971,6 +3188,22 @@ export async function acceptResourceSync(projectResourceId, selection = {}, opti
         }
         if (sel.fields.has('base_unit_id') && master.base_unit_id !== copy.base_unit_id) {
             updateData.base_unit_id = master.base_unit_id;
+        }
+        if (sel.fields.has('category') && (master.category || null) !== (copy.category || null)) {
+            if (copy.category) {
+                throw new CatalogError(
+                    CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                    `Resource category "${getCategoryLabel(copy.category)}" cannot be changed once assigned`
+                );
+            }
+            const conflictingNorm = await findConflictingActivityForResourceCategory(trx, copy.id, master.category);
+            if (conflictingNorm) {
+                throw new CatalogError(
+                    CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                    `Cannot sync resource category "${getCategoryLabel(master.category)}" while referenced by activity "${conflictingNorm.name}" (${conflictingNorm.code}) of category "${getCategoryLabel(conflictingNorm.category)}"`
+                );
+            }
+            updateData.category = master.category ?? null;
         }
 
         if (sel.conversions) {
@@ -3064,8 +3297,27 @@ export async function acceptActivitySync(projectActivityId, selection = {}, opti
         if (sel.fields.has('output_unit_id') && master.output_unit_id !== copy.output_unit_id) {
             updateData.output_unit_id = master.output_unit_id;
         }
+        if (sel.fields.has('category') && (master.category || null) !== (copy.category || null)) {
+            if (copy.category) {
+                throw new CatalogError(
+                    CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                    `Activity category "${getCategoryLabel(copy.category)}" cannot be changed once assigned`
+                );
+            }
+            if (!sel.norms) {
+                const conflictingNorm = await findConflictingResourceForActivityCategory(trx, copy.id, master.category);
+                if (conflictingNorm) {
+                    throw new CatalogError(
+                        CatalogErrorCodes.CAT_CATEGORY_MISMATCH,
+                        `Cannot sync activity category "${getCategoryLabel(master.category)}" without updating norms because resource "${conflictingNorm.name}" (${conflictingNorm.code}) has category "${getCategoryLabel(conflictingNorm.category)}"`
+                    );
+                }
+            }
+            updateData.category = master.category ?? null;
+        }
 
         if (sel.norms) {
+            const effectiveCategory = updateData.category !== undefined ? updateData.category : copy.category;
             await trx('cat_activity_norm').where({ activity_id: copy.id }).delete();
             const masterNorms = await trx('cat_activity_norm')
                 .where({ activity_id: master.id })
@@ -3077,6 +3329,7 @@ export async function acceptActivitySync(projectActivityId, selection = {}, opti
                     projRes = await importResource(n.resource_id, copy.project_id, { userId }, trx);
                     resCache.set(n.resource_id, projRes);
                 }
+                assertActivityResourceCategoryMatch({ category: effectiveCategory }, projRes);
                 await trx('cat_activity_norm').insert({
                     activity_id: copy.id,
                     resource_id: projRes.id,

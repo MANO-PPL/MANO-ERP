@@ -124,6 +124,7 @@ async function runSeed() {
             resRow = await catalogService.createResource({
                 orgId,
                 kind: resDef.kind,
+                category: resDef.category || null,
                 code: resDef.code,
                 name: resDef.name,
                 baseUnitId: baseUnit.id,
@@ -210,6 +211,7 @@ async function runSeed() {
                 orgId,
                 code: actDef.code,
                 name: actDef.name,
+                category: actDef.category,
                 outputUnitId: outputUnit.id,
                 description: actDef.description,
             });

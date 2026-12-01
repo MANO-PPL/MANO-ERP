@@ -8,6 +8,7 @@ export const CATALOG_ERROR_MESSAGES = {
     CAT_NOT_FOUND: 'The requested catalog item was not found. It may have been deleted.',
     CAT_DUPLICATE_CODE: 'This code is already in use within the selected scope. Please choose a unique code.',
     CAT_KIND_MISMATCH: 'Resource kind mismatch. Kind is immutable after creation and cannot be changed.',
+    CAT_CATEGORY_MISMATCH: 'Category mismatch. Selected material category does not match the activity category, or existing norms conflict with this category change.',
     CAT_SCOPE_MISMATCH: 'Scope mismatch. The selected item belongs to a different project or scope.',
     CAT_UNIT_INCOMPATIBLE: 'Incompatible unit. The selected unit is in a different category or lacks a valid conversion link.',
     CAT_NO_CONVERSION: 'No packaging conversion defined between these units for this resource. Please add a packaging conversion rule first.',

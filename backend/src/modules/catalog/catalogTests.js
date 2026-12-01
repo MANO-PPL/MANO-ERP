@@ -48,7 +48,7 @@ async function cleanupTestData() {
  */
 export async function runCatalogTestSuite({ targetCase = null, closeDb = false } = {}) {
     const targetNum = targetCase && targetCase !== 'all' ? Number(targetCase) : null;
-    const TOTAL_CASES = 49;
+    const TOTAL_CASES = 50;
     const headerTitle = targetNum
         ? `RUNNING MODULE 2: CATALOG SPEC TEST (CASE ${targetNum})`
         : `RUNNING MODULE 2: CATALOG SPEC TEST SUITE (${TOTAL_CASES} CASES)`;
@@ -108,6 +108,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'MAT-CEM-01',
                 name: 'OPC 53 Cement',
                 baseUnitId: u.kg.id,
@@ -123,6 +124,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'MAT-DUP-02',
                 name: 'Original Steel',
                 baseUnitId: u.kg.id,
@@ -131,6 +133,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 () => catalogService.createResource({
                     orgId: TEST_ORG_1,
                     kind: 'material',
+                    category: 'civil_works',
                     code: 'MAT-DUP-02',
                     name: 'Duplicate Steel',
                     baseUnitId: u.kg.id,
@@ -144,6 +147,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const m = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'SHARED-03',
                 name: 'Master River Sand',
                 baseUnitId: u.m3.id,
@@ -152,6 +156,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 orgId: TEST_ORG_1,
                 projectId: TEST_PROJECT_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'SHARED-03',
                 name: 'Site 1 Sand',
                 baseUnitId: u.m3.id,
@@ -160,6 +165,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 orgId: TEST_ORG_1,
                 projectId: TEST_PROJECT_2,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'SHARED-03',
                 name: 'Site 2 Sand',
                 baseUnitId: u.m3.id,
@@ -174,6 +180,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'labour',
+                category: 'civil_works',
                 code: 'LAB-KIND-04',
                 name: 'Mason',
                 baseUnitId: u.hr.id,
@@ -276,6 +283,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const cement = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'CEM-CONV-07',
                 name: 'Cement Bag Conv',
                 baseUnitId: u.kg.id,
@@ -297,6 +305,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-08',
                 name: 'Aggregate 20mm',
                 baseUnitId: u.m3.id,
@@ -312,6 +321,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-09',
                 name: 'Steel TMT',
                 baseUnitId: u.kg.id,
@@ -332,6 +342,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-10',
                 name: 'Bricks',
                 baseUnitId: u.nos.id,
@@ -350,6 +361,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-11',
                 name: 'Copper Wire',
                 baseUnitId: u.m.id,
@@ -371,6 +383,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-12',
                 name: 'Unpriced Paint',
                 baseUnitId: u.litre.id,
@@ -386,6 +399,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-13',
                 name: 'Sand No Conv',
                 baseUnitId: u.m3.id,
@@ -401,6 +415,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const cem = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-14',
                 name: 'Cement Per Kg',
                 baseUnitId: u.kg.id,
@@ -418,6 +433,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-15',
                 name: 'Bitumen',
                 baseUnitId: u.kg.id,
@@ -445,6 +461,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-16',
                 name: 'Diesel',
                 baseUnitId: u.litre.id,
@@ -477,6 +494,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'IMP-17',
                 name: 'Master White Cement',
                 baseUnitId: u.kg.id,
@@ -504,6 +522,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'IMP-18',
                 name: 'Idempotent Tile',
                 baseUnitId: u.m2.id,
@@ -518,6 +537,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'IMP-19',
                 name: 'Ready Mix Concrete',
                 baseUnitId: u.m3.id,
@@ -539,6 +559,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 orgId: TEST_ORG_1,
                 projectId: TEST_PROJECT_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'PROJ-20',
                 name: 'Site-only Gravel',
                 baseUnitId: u.m3.id,
@@ -554,6 +575,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'ISO-21',
                 name: 'Master Plywood',
                 baseUnitId: u.m2.id,
@@ -582,6 +604,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'SYNC-22',
                 name: 'Master Gypsum',
                 baseUnitId: u.kg.id,
@@ -609,6 +632,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'SYNC-23',
                 name: 'Master Putty',
                 baseUnitId: u.kg.id,
@@ -640,6 +664,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
         await runTestCase(24, 'Create an activity with an output unit', async () => {
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACT-BW-24',
                 name: 'Brickwork 230mm',
                 outputUnitId: u.m2.id,
@@ -653,6 +678,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
         await runTestCase(25, 'setNorm with a resource from another scope', async () => {
             const masterAct = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACT-SCOPE-25',
                 name: 'Master Plastering',
                 outputUnitId: u.m2.id,
@@ -661,6 +687,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 orgId: TEST_ORG_1,
                 projectId: TEST_PROJECT_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RES-SCOPE-25',
                 name: 'Project Sand',
                 baseUnitId: u.m3.id,
@@ -675,6 +702,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
         await runTestCase(26, 'setNorm in an incompatible unit', async () => {
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACT-UINC-26',
                 name: 'Concrete Pour',
                 outputUnitId: u.m3.id,
@@ -682,6 +710,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'labour',
+                category: 'civil_works',
                 code: 'LAB-UINC-26',
                 name: 'Helper',
                 baseUnitId: u.hr.id,
@@ -696,6 +725,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
         await runTestCase(27, 'Overlapping norm periods', async () => {
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACT-OVLP-27',
                 name: 'Flooring',
                 outputUnitId: u.m2.id,
@@ -703,6 +733,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RES-OVLP-27',
                 name: 'Tiles',
                 baseUnitId: u.m2.id,
@@ -721,6 +752,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const r1 = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'ACTIMP-R1',
                 name: 'Existing Master Cement',
                 baseUnitId: u.kg.id,
@@ -728,6 +760,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const r2 = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'labour',
+                category: 'civil_works',
                 code: 'ACTIMP-R2',
                 name: 'Mason Labour',
                 baseUnitId: u.hr.id,
@@ -737,6 +770,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const masterAct = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACTIMP-28',
                 name: 'Block Masonry',
                 outputUnitId: u.m2.id,
@@ -760,12 +794,14 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'ACTIMP-R29',
                 name: 'Primer',
                 baseUnitId: u.litre.id,
             });
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACTIMP-29',
                 name: 'Wall Priming',
                 outputUnitId: u.m2.id,
@@ -783,6 +819,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const cement = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'COST-CEM-30',
                 name: 'Cost Cement',
                 baseUnitId: u.kg.id,
@@ -795,6 +832,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const mason = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'labour',
+                category: 'civil_works',
                 code: 'COST-MAS-30',
                 name: 'Cost Mason',
                 baseUnitId: u.hr.id,
@@ -804,6 +842,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'COST-ACT-30',
                 name: 'Plastering 12mm',
                 outputUnitId: u.m2.id,
@@ -828,6 +867,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const priced = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'COST-OK-31',
                 name: 'Priced Material',
                 baseUnitId: u.kg.id,
@@ -837,6 +877,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const unpriced = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'COST-NO-31',
                 name: 'Missing Rate Material',
                 baseUnitId: u.kg.id,
@@ -844,6 +885,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'COST-ACT-31',
                 name: 'Incomplete Activity',
                 outputUnitId: u.m2.id,
@@ -863,6 +905,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const operator = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'labour',
+                category: 'civil_works',
                 code: 'EXC-LAB-32',
                 name: 'Excavator Operator',
                 baseUnitId: u.hr.id,
@@ -872,6 +915,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const jcb = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'equipment',
+                category: 'civil_works',
                 code: 'EXC-EQ-32',
                 name: 'JCB 3DX',
                 baseUnitId: u.hr.id,
@@ -880,6 +924,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const excavation = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'EXC-32',
                 name: 'Earth Excavation',
                 outputUnitId: u.m3.id,
@@ -894,6 +939,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const emptyAct = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'EMPTY-32',
                 name: 'Site Inspection',
                 outputUnitId: u.nos.id,
@@ -909,6 +955,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const cement = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'USG-CEM-33',
                 name: 'Usage Cement',
                 baseUnitId: u.kg.id,
@@ -918,6 +965,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const bricks = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'USG-BRK-33',
                 name: 'Usage Bricks',
                 baseUnitId: u.nos.id,
@@ -925,6 +973,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const brickwork = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'USG-BW-33',
                 name: 'Brickwork 230mm Usage',
                 outputUnitId: u.m2.id,
@@ -954,12 +1003,14 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'ARC-34',
                 name: 'Old Lime',
                 baseUnitId: u.kg.id,
             });
             const act1 = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ARC-ACT1-34',
                 name: 'Old Mortar',
                 outputUnitId: u.m3.id,
@@ -970,6 +1021,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const act2 = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ARC-ACT2-34',
                 name: 'New Mortar',
                 outputUnitId: u.m3.id,
@@ -990,12 +1042,14 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const resNorm = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'INUSE-N-35',
                 name: 'Norm Used Material',
                 baseUnitId: u.kg.id,
             });
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'INUSE-ACT-35',
                 name: 'Norm Holder',
                 outputUnitId: u.m2.id,
@@ -1010,6 +1064,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const resExt = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'INUSE-E-35',
                 name: 'External Check Material',
                 baseUnitId: u.kg.id,
@@ -1030,6 +1085,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'DEL-36',
                 name: 'Disposable Test Item',
                 baseUnitId: u.nos.id,
@@ -1049,6 +1105,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'CONC-R-37',
                 name: 'Concurrent Rate Item',
                 baseUnitId: u.kg.id,
@@ -1073,6 +1130,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'CONC-I-38',
                 name: 'Concurrent Import Master',
                 baseUnitId: u.kg.id,
@@ -1093,6 +1151,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'CORR-M-39',
                 name: 'Corrupt Master',
                 baseUnitId: u.kg.id,
@@ -1100,6 +1159,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const otherMaster = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'CORR-M2-39',
                 name: 'Other Master',
                 baseUnitId: u.kg.id,
@@ -1108,12 +1168,14 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 orgId: TEST_ORG_1,
                 projectId: TEST_PROJECT_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'CORR-PR-39',
                 name: 'Project Res',
                 baseUnitId: u.kg.id,
             });
             const masterAct = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'CORR-MA-39',
                 name: 'Master Act',
                 outputUnitId: u.m2.id,
@@ -1175,6 +1237,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const master = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'GUARD-40',
                 name: 'Guard Master',
                 baseUnitId: u.kg.id,
@@ -1200,6 +1263,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const cement = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'CEM-41',
                 name: 'Portland Cement',
                 baseUnitId: u.kg.id,
@@ -1209,6 +1273,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'BW-41',
                 name: 'Brickwork 200mm',
                 outputUnitId: u.m2.id,
@@ -1240,6 +1305,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const steel = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'STEEL-42',
                 name: 'Reinforcement Steel',
                 baseUnitId: u.kg.id,
@@ -1248,6 +1314,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const act0 = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACT-42-ZERO',
                 name: 'RCC with 0% wastage',
                 outputUnitId: u.m3.id,
@@ -1256,6 +1323,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
 
             const act10 = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'ACT-42-TEN',
                 name: 'RCC with 10% wastage',
                 outputUnitId: u.m3.id,
@@ -1288,12 +1356,14 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'SAND-43',
                 name: 'River Sand',
                 baseUnitId: u.m3.id,
             });
             const act = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'PLAST-43',
                 name: 'Plastering',
                 outputUnitId: u.m2.id,
@@ -1333,12 +1403,14 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const masterRes = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'TILE-44',
                 name: 'Ceramic Floor Tile',
                 baseUnitId: u.m2.id,
             });
             const masterAct = await catalogService.createActivity({
                 orgId: TEST_ORG_1,
+                category: 'civil_works',
                 code: 'TILING-44',
                 name: 'Floor Tiling Work',
                 outputUnitId: u.m2.id,
@@ -1415,6 +1487,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             const res = await catalogService.createResource({
                 orgId: TEST_ORG_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'RATE-PAST-47',
                 name: 'Past Test Rebar',
                 baseUnitId: u.kg.id,
@@ -1472,6 +1545,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 orgId: TEST_ORG_1,
                 projectId: TEST_PROJECT_1,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'PRJ-SPEC-POLYMER',
                 name: 'Project Polymer Waterproofing',
                 baseUnitId: kg.id,
@@ -1491,6 +1565,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 orgId: TEST_ORG_1,
                 projectId: null,
                 kind: 'material',
+                category: 'civil_works',
                 code: 'COLLIDE-MASTER-CODE',
                 name: 'Colliding Master',
                 baseUnitId: kg.id,
@@ -1554,6 +1629,150 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 masterName: 'Corporate Polymer Membrane Variant 2',
             });
             assert.strictEqual(variantResult.masterResource.code, 'MST-POLY-MEMBRANE-V2');
+        });
+
+        // Case 50: Resource (material, labour, equipment) & activity category validation and norm restriction
+        await runTestCase(50, 'Category validation and activity resource restriction', async () => {
+            const u = await catalogService.listUnits(TEST_ORG_1);
+            const kg = u.find(x => x.code === 'kg');
+            const hr = u.find(x => x.code === 'hr');
+            const m2 = u.find(x => x.code === 'm2');
+
+            // 1. Material without category -> CAT_INVALID_VALUE
+            await assert.rejects(
+                () => catalogService.createResource({
+                    orgId: TEST_ORG_1,
+                    kind: 'material',
+                    code: 'CAT-MISSING-MAT',
+                    name: 'Uncategorized Pipe',
+                    baseUnitId: kg.id,
+                }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_INVALID_VALUE
+            );
+
+            // 2. Labour and equipment without category -> CAT_INVALID_VALUE
+            await assert.rejects(
+                () => catalogService.createResource({
+                    orgId: TEST_ORG_1,
+                    kind: 'labour',
+                    code: 'CAT-MISSING-LAB',
+                    name: 'Uncategorized Plumber',
+                    baseUnitId: hr.id,
+                }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_INVALID_VALUE
+            );
+            await assert.rejects(
+                () => catalogService.createResource({
+                    orgId: TEST_ORG_1,
+                    kind: 'equipment',
+                    code: 'CAT-MISSING-EQ',
+                    name: 'Uncategorized Pump',
+                    baseUnitId: hr.id,
+                }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_INVALID_VALUE
+            );
+
+            // 3. Activity without category -> CAT_INVALID_VALUE
+            await assert.rejects(
+                () => catalogService.createActivity({
+                    orgId: TEST_ORG_1,
+                    code: 'CAT-MISSING-ACT',
+                    name: 'Uncategorized Work',
+                    outputUnitId: m2.id,
+                }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_INVALID_VALUE
+            );
+
+            // 4. Create plumbing material/labour/equipment, electrification material/equipment, and plumbing activity
+            const pipe = await catalogService.createResource({
+                orgId: TEST_ORG_1,
+                kind: 'material',
+                category: 'plumbing',
+                code: 'CAT-PLUMB-PIPE',
+                name: 'UPVC Pipe 110mm',
+                baseUnitId: kg.id,
+            });
+            const wire = await catalogService.createResource({
+                orgId: TEST_ORG_1,
+                kind: 'material',
+                category: 'electrification',
+                code: 'CAT-ELEC-WIRE',
+                name: 'FR Copper Cable',
+                baseUnitId: kg.id,
+            });
+            const plumber = await catalogService.createResource({
+                orgId: TEST_ORG_1,
+                kind: 'labour',
+                category: 'plumbing',
+                code: 'CAT-PLUMBER',
+                name: 'Plumber',
+                baseUnitId: hr.id,
+            });
+            const pipeWelder = await catalogService.createResource({
+                orgId: TEST_ORG_1,
+                kind: 'equipment',
+                category: 'plumbing',
+                code: 'CAT-PLUMB-EQ',
+                name: 'Pipe Threading Machine',
+                baseUnitId: hr.id,
+            });
+            const megger = await catalogService.createResource({
+                orgId: TEST_ORG_1,
+                kind: 'equipment',
+                category: 'electrification',
+                code: 'CAT-ELEC-EQ',
+                name: 'Insulation Tester',
+                baseUnitId: hr.id,
+            });
+            const plumbingAct = await catalogService.createActivity({
+                orgId: TEST_ORG_1,
+                category: 'plumbing',
+                code: 'CAT-ACT-PLUMB',
+                name: 'Drainage Piping',
+                outputUnitId: m2.id,
+            });
+
+            // 5. listResources filters by category across kinds
+            const plumbingResources = await catalogService.listResources({
+                orgId: TEST_ORG_1,
+                scope: 'master',
+                category: 'plumbing',
+            });
+            assert(plumbingResources.some(r => r.id === pipe.id));
+            assert(plumbingResources.some(r => r.id === plumber.id));
+            assert(plumbingResources.some(r => r.id === pipeWelder.id));
+            assert(!plumbingResources.some(r => r.id === wire.id || r.id === megger.id));
+
+            // 6. Matching material/labour/equipment succeed; mismatched material/equipment fail with CAT_CATEGORY_MISMATCH
+            await catalogService.setNorm(plumbingAct.id, pipe.id, 2, kg.id, '2026-01-01');
+            await catalogService.setNorm(plumbingAct.id, plumber.id, 1, hr.id, '2026-01-01');
+            await catalogService.setNorm(plumbingAct.id, pipeWelder.id, 0.5, hr.id, '2026-01-01');
+            await assert.rejects(
+                () => catalogService.setNorm(plumbingAct.id, wire.id, 1, kg.id, '2026-01-01'),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_CATEGORY_MISMATCH
+            );
+            await assert.rejects(
+                () => catalogService.setNorm(plumbingAct.id, megger.id, 1, hr.id, '2026-01-01'),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_CATEGORY_MISMATCH
+            );
+
+            // 7. Changing activity or resource category once assigned -> CAT_CATEGORY_MISMATCH (both linked and unlinked)
+            await assert.rejects(
+                () => catalogService.updateActivity(plumbingAct.id, { category: 'fire_fighting' }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_CATEGORY_MISMATCH
+            );
+            await assert.rejects(
+                () => catalogService.updateResource(pipe.id, { category: 'civil_works' }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_CATEGORY_MISMATCH
+            );
+            await assert.rejects(
+                () => catalogService.updateResource(plumber.id, { category: 'civil_works' }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_CATEGORY_MISMATCH
+            );
+            await assert.rejects(
+                () => catalogService.updateResource(wire.id, { category: 'civil_works' }),
+                err => err instanceof CatalogError && err.code === CatalogErrorCodes.CAT_CATEGORY_MISMATCH
+            );
         });
 
         // Final integrity verification on the test tenant before cleanup

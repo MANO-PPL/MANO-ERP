@@ -71,7 +71,7 @@ export function handleCatalogError(res, err) {
 // Permission & Project Scoping Guards (Step 5)
 // =========================================================================
 
-export function assertMasterWritePermission(req) {
+export function assertMasterWritePermission(req, module = 'resources') {
     if (isAdmin(req.user)) return true;
     if (isClient(req.user)) {
         const err = new Error('Forbidden: Clients do not have access to master catalog modifications.');
@@ -84,18 +84,25 @@ export function assertMasterWritePermission(req) {
     if (typeof permissions === 'string') {
         try { permissions = JSON.parse(permissions); } catch (_) { permissions = {}; }
     }
-    const role = permissions?.materials ?? permissions?.['Material Management'] ?? 'none';
-    if (role === null || role === undefined || role === 'none' || role === 0) {
-        const err = new Error("Forbidden: You do not have 'edit' access to materials.");
-        err.statusCode = 403;
-        err.code = 'FORBIDDEN';
-        throw err;
+    const role = module === 'units'
+        ? (permissions?.units ?? permissions?.resources ?? permissions?.materials ?? permissions?.['Material Management'] ?? 'none')
+        : (permissions?.resources ?? permissions?.materials ?? permissions?.['Material Management'] ?? 'none');
+
+    if (role !== null && role !== undefined && role !== 'none' && role !== 0) {
+        const roleStr = String(role).toLowerCase().trim();
+        const numericRole = Number(roleStr);
+        if (
+            roleStr === 'admin' ||
+            roleStr === 'full' ||
+            roleStr === 'edit' ||
+            roleStr === 'write' ||
+            (!Number.isNaN(numericRole) && numericRole >= 2)
+        ) {
+            return true;
+        }
     }
-    const roleStr = String(role).toLowerCase().trim();
-    if (roleStr === 'admin' || roleStr === 'full' || roleStr === 'edit' || (typeof role === 'number' && role >= 2)) {
-        return true;
-    }
-    const err = new Error("Forbidden: You do not have 'edit' access to materials.");
+
+    const err = new Error(`Forbidden: You do not have 'edit' access to ${module}.`);
     err.statusCode = 403;
     err.code = 'FORBIDDEN';
     throw err;
@@ -171,8 +178,17 @@ async function resolveUnitId(unitIdent, orgId) {
 }
 
 // =========================================================================
-// 1. Units & Conversions
+// 1. Categories, Units & Conversions
 // =========================================================================
+
+export async function listCategories(req, res) {
+    try {
+        const data = catalogService.listCategories();
+        res.json({ success: true, data });
+    } catch (err) {
+        handleCatalogError(res, err);
+    }
+}
 
 export async function listUnits(req, res) {
     try {
@@ -186,7 +202,7 @@ export async function listUnits(req, res) {
 
 export async function createUnit(req, res) {
     try {
-        assertMasterWritePermission(req);
+        assertMasterWritePermission(req, 'units');
         // orgId always comes from authenticated context, never from body
         const orgId = req.user?.org_id;
         const data = await catalogService.createUnit({
@@ -201,7 +217,7 @@ export async function createUnit(req, res) {
 
 export async function updateUnit(req, res) {
     try {
-        assertMasterWritePermission(req);
+        assertMasterWritePermission(req, 'units');
         const data = await catalogService.updateUnit(Number(req.params.id), req.body);
         res.json({ success: true, data });
     } catch (err) {
@@ -211,7 +227,7 @@ export async function updateUnit(req, res) {
 
 export async function deleteUnit(req, res) {
     try {
-        assertMasterWritePermission(req);
+        assertMasterWritePermission(req, 'units');
         const data = await catalogService.deleteUnit(Number(req.params.id));
         res.json({ success: true, data });
     } catch (err) {
@@ -263,6 +279,7 @@ export async function listResources(req, res) {
             scope: req.query.scope,
             projectId,
             kind: req.query.kind || undefined,
+            category: req.query.category !== undefined && req.query.category !== '' ? req.query.category : undefined,
             status: req.query.status || undefined,
             search: req.query.q || req.query.search || undefined,
         });
@@ -670,6 +687,7 @@ export async function listActivities(req, res) {
             orgId,
             scope: req.query.scope,
             projectId,
+            category: req.query.category !== undefined && req.query.category !== '' ? req.query.category : undefined,
             status: req.query.status || undefined,
             search: req.query.q || req.query.search || undefined,
         });
