@@ -374,6 +374,11 @@ export async function getProjectParties(rawProjectId) {
 
     const parties = await db('proj_parties as pp')
         .join('crm_contacts as c', 'pp.contact_id', 'c.id')
+        .leftJoin('crm_contact_persons as pcp', function () {
+            this.on('pcp.cp_id', '=', 'c.id')
+                .andOnVal('pcp.status', '=', 'active')
+                .andOnVal('pcp.is_primary', '=', 1);
+        })
         .where('pp.project_id', projectId)
         .select(
             'pp.id as pv_id',
@@ -383,8 +388,8 @@ export async function getProjectParties(rawProjectId) {
             'pp.contact_id as crm_contact_id',
             'c.name',
             'c.category',
-            'c.mobile',
-            'c.email',
+            'pcp.mobile',
+            'pcp.email',
         )
         .orderBy('c.category')
         .orderBy('c.name');

@@ -92,10 +92,14 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
         if (!mapping.name || Object.entries(mapping).some(([key, value]) => !fields.includes(key) || !headers.includes(value))) fail('validation_error', 'invalid_client_column_mapping');
         const query = connection('crm_contacts').where({ org_id: scope.orgId });
         if (lock) query.forUpdate();
-        const existing = await query.select('name', 'mobile', 'email');
+        const existing = await query.select('name');
+        const existingPocs = await connection('crm_contact_persons as cp')
+            .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+            .where('c.org_id', scope.orgId)
+            .select('cp.mobile', 'cp.email');
         const names = new Set(existing.map(row => String(row.name || '').trim().toLowerCase()).filter(Boolean));
-        const mobiles = new Set(existing.map(row => String(row.mobile || '').replace(/\D/g, '')).filter(Boolean));
-        const emails = new Set(existing.map(row => String(row.email || '').trim().toLowerCase()).filter(Boolean));
+        const mobiles = new Set(existingPocs.map(row => String(row.mobile || '').replace(/\D/g, '')).filter(Boolean));
+        const emails = new Set(existingPocs.map(row => String(row.email || '').trim().toLowerCase()).filter(Boolean));
         const valid = [], invalid = [], duplicates = [];
         dataset.rows.forEach((row, index) => {
             const data = Object.fromEntries(fields.filter(field => mapping[field] && String(row[mapping[field]] || '').trim()).map(field => [field, String(row[mapping[field]]).trim()]));
@@ -384,10 +388,14 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
 
                 const existingQuery = connection('crm_contacts').where({ org_id: scope.orgId });
                 if (lock) existingQuery.forUpdate();
-                const existing = await existingQuery.select('name', 'mobile');
+                const existing = await existingQuery.select('name');
+                const existingPocs = await connection('crm_contact_persons as cp')
+                    .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+                    .where('c.org_id', scope.orgId)
+                    .select('cp.mobile');
 
                 const existingNames = new Set(existing.map(c => (c.name || '').toLowerCase().trim()));
-                const existingMobiles = new Set(existing.map(c => (c.mobile || '').replace(/\D/g, '')).filter(Boolean));
+                const existingMobiles = new Set(existingPocs.map(c => (c.mobile || '').replace(/\D/g, '')).filter(Boolean));
 
                 const validRows = [];
                 const duplicateRows = [];
@@ -531,7 +539,7 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                 const name = String(data.contact_person || data.name || '').trim();
                 if (!name) fail('execution_failure', 'contact_person_required');
                 const [id] = await trx('crm_contact_persons').insert({
-                    contact_id: pp.contact_id,
+                    cp_id: pp.contact_id,
                     name,
                     designation: data.designation || null,
                     department: data.responsibilities || null,
@@ -553,7 +561,7 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                 if (args.mobile_no !== undefined) updates.mobile = args.mobile_no ? String(args.mobile_no).trim() : null;
                 if (args.email !== undefined) updates.email = args.email ? String(args.email).trim() : null;
                 const changed = await trx('crm_contact_persons as cp')
-                    .join('proj_parties as pp', 'cp.contact_id', 'pp.contact_id')
+                    .join('proj_parties as pp', 'cp.cp_id', 'pp.contact_id')
                     .where({ 'cp.id': args.directoryId, 'pp.project_id': args.projectId })
                     .update(updates);
                 if (changed !== 1) fail('execution_failure', 'directory_update_not_applied');
@@ -745,11 +753,15 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                 if (!dataset) fail('execution_failure', 'staged_dataset_expired');
 
                 const mapping = args.mapping && Object.keys(args.mapping).length > 0 ? args.mapping : detectColumnMapping(dataset.headers);
-                const existing = await trx('crm_contacts').where({ org_id: scope.orgId }).select('name', 'mobile');
+                const existing = await trx('crm_contacts').where({ org_id: scope.orgId }).select('name');
+                const existingPocs = await trx('crm_contact_persons as cp')
+                    .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+                    .where('c.org_id', scope.orgId)
+                    .select('cp.mobile');
                 const existingNames = new Set(existing.map(c => (c.name || '').toLowerCase().trim()));
-                const existingMobiles = new Set(existing.map(c => (c.mobile || '').replace(/\D/g, '')).filter(Boolean));
+                const existingMobiles = new Set(existingPocs.map(c => (c.mobile || '').replace(/\D/g, '')).filter(Boolean));
 
-                const recordsToInsert = [];
+                let insertedCount = 0;
                 for (let i = 0; i < dataset.rows.length; i++) {
                     const item = extractRow(dataset.rows[i], mapping);
                     if (!item.name) continue;
@@ -769,13 +781,9 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                         job_nature_id = await findOrCreateJobNature(scope.orgId, item.job_nature, trx);
                     }
 
-                    recordsToInsert.push({
+                    const [newContactId] = await trx('crm_contacts').insert({
                         org_id: scope.orgId,
                         name: item.name,
-                        contact_person: item.contact_person,
-                        mobile: item.mobile,
-                        telephone_no: item.mobile,
-                        email: item.email,
                         address: item.address,
                         location: item.location,
                         gst_no: item.gst_no,
@@ -786,17 +794,24 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                         created_at: trx.fn.now(),
                         updated_at: trx.fn.now()
                     });
-                }
 
-                if (recordsToInsert.length > 0) {
-                    const CHUNK_SIZE = 50;
-                    for (let i = 0; i < recordsToInsert.length; i += CHUNK_SIZE) {
-                        await trx('crm_contacts').insert(recordsToInsert.slice(i, i + CHUNK_SIZE));
+                    if (item.contact_person || item.mobile || item.email) {
+                        await trx('crm_contact_persons').insert({
+                            cp_id: newContactId,
+                            name: String(item.contact_person || item.name).trim(),
+                            mobile: item.mobile || null,
+                            email: item.email || null,
+                            is_primary: 1,
+                            status: 'active',
+                            created_by: actor.userId || null,
+                            updated_by: actor.userId || null
+                        });
                     }
+                    insertedCount++;
                 }
 
                 cleanupUpload(args.uploadId);
-                return { count: recordsToInsert.length, outcome: 'success', id: recordsToInsert.length || 1 };
+                return { count: insertedCount, outcome: 'success', id: insertedCount || 1 };
             }
 
             if (tool.name === 'resources.createRateVersion') {

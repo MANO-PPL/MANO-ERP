@@ -30,12 +30,17 @@ async function enrichVendorRows(rows) {
 
     const contacts = await db('crm_contacts as c')
         .leftJoin('crm_job_nature as jn', 'c.job_nature_id', 'jn.id')
+        .leftJoin('crm_contact_persons as pcp', function () {
+            this.on('pcp.cp_id', '=', 'c.id')
+                .andOnVal('pcp.status', '=', 'active')
+                .andOnVal('pcp.is_primary', '=', 1);
+        })
         .whereIn('c.id', vendorIds)
         .where(function () {
             this.whereNull('c.category')
                 .orWhereRaw('LOWER(??) NOT IN (?, ?)', ['c.category', 'client', 'pmc']);
         })
-        .select('c.id', 'c.name', 'c.contact_person', 'c.mobile', 'c.email', 'jn.job_name as job_nature');
+        .select('c.id', 'c.name', 'pcp.name as contact_person', 'pcp.mobile', 'pcp.email', 'jn.job_name as job_nature');
 
     const contactMap = {};
     for (const c of contacts) contactMap[c.id] = c;

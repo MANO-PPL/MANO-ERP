@@ -127,18 +127,25 @@ export async function bulkValidateParties(orgId, rows, options = {}) {
     });
 
     if (inputEmails.size > 0 || inputPhones.size > 0) {
-        const emailQuery = db('crm_contacts').where({ org_id: orgId });
-        applyPartyScopeFilter(emailQuery, scopeMode, null);
-        const existingEmails = inputEmails.size > 0
-            ? await emailQuery.whereIn('email', Array.from(inputEmails)).select('email')
-            : [];
-        const existingEmailSet = new Set(existingEmails.map(c => c.email).filter(Boolean));
+        let existingEmailSet = new Set();
+        if (inputEmails.size > 0) {
+            const emailQuery = db('crm_contact_persons as cp')
+                .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+                .where({ 'c.org_id': orgId, 'cp.status': 'active' })
+                .whereIn('cp.email', Array.from(inputEmails));
+            applyPartyScopeFilter(emailQuery, scopeMode, 'c');
+            const existingEmails = await emailQuery.select('cp.email');
+            existingEmailSet = new Set(existingEmails.map(c => c.email).filter(Boolean));
+        }
 
         let existingPhoneSet = new Set();
         if (inputPhones.size > 0) {
-            const phoneQuery = db('crm_contacts').where({ org_id: orgId });
-            applyPartyScopeFilter(phoneQuery, scopeMode, null);
-            const existingPhones = await phoneQuery.whereIn('mobile', Array.from(inputPhones)).select('mobile');
+            const phoneQuery = db('crm_contact_persons as cp')
+                .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+                .where({ 'c.org_id': orgId, 'cp.status': 'active' })
+                .whereIn('cp.mobile', Array.from(inputPhones));
+            applyPartyScopeFilter(phoneQuery, scopeMode, 'c');
+            const existingPhones = await phoneQuery.select('cp.mobile');
             existingPhoneSet = new Set(existingPhones.map(c => c.mobile).filter(Boolean));
         }
 
@@ -229,13 +236,6 @@ export async function batchSaveParties(orgId, payload = {}, options = {}) {
             const updateData = {};
             if (item.name !== undefined) updateData.name = item.name;
             if (item.company !== undefined) updateData.name = item.company;
-            if (item.contact_person !== undefined) updateData.contact_person = item.contact_person;
-            if (item.designation !== undefined) updateData.designation = item.designation;
-            if (item.telephone_no !== undefined) updateData.telephone_no = item.telephone_no;
-            else if (item.contact_no !== undefined || item.mobile !== undefined) {
-                updateData.telephone_no = item.contact_no ?? item.mobile;
-            }
-            if (item.email !== undefined) updateData.email = item.email;
             if (item.website !== undefined) updateData.website = item.website;
             else if (item.web_site !== undefined) updateData.website = item.web_site;
             if (item.address !== undefined) updateData.address = item.address;
@@ -271,6 +271,17 @@ export async function batchSaveParties(orgId, payload = {}, options = {}) {
                     });
                 }
                 updatedCount++;
+            } else {
+                const existsQuery = trx('crm_contacts').where({ id: item.id, org_id: orgId }).select('id', 'name');
+                applyPartyScopeFilter(existsQuery, scopeMode, null);
+                const existingParty = await existsQuery.first();
+                if (existingParty) {
+                    await partyContactService.syncFromPartyPayload(trx, orgId, Number(item.id), item, {
+                        userId: options.userId,
+                        partyName: existingParty.name
+                    });
+                    updatedCount++;
+                }
             }
         }
 
@@ -307,10 +318,6 @@ export async function batchSaveParties(orgId, payload = {}, options = {}) {
                     name: String(partyName).trim(),
                     job_nature_id: jobNatureId,
                     sector_id: sectorId,
-                    contact_person: item.contact_person || null,
-                    designation: item.designation || null,
-                    telephone_no: item.telephone_no || item.contact_no || item.mobile || null,
-                    email: item.email || null,
                     website: item.website || item.web_site || null,
                     address: item.address || null,
                     location: item.location || null,

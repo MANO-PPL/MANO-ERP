@@ -92,13 +92,18 @@ export async function getProjectExecutiveBriefing(orgId, projectId, connection =
     try {
         parties = await knex('proj_parties as pp')
             .join('crm_contacts as c', 'pp.contact_id', 'c.id')
+            .leftJoin('crm_contact_persons as pcp', function () {
+                this.on('pcp.cp_id', '=', 'c.id')
+                    .andOnVal('pcp.status', '=', 'active')
+                    .andOnVal('pcp.is_primary', '=', 1);
+            })
             .where('pp.project_id', projectId)
             .select(
                 'c.id as contact_id',
                 'c.name',
                 'c.category',
-                'c.mobile',
-                'c.email'
+                'pcp.mobile',
+                'pcp.email'
             )
             .orderBy('c.name', 'asc');
     } catch {
