@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
     Building2, Calendar, MapPin, Clock, Upload, Trash2,
     Eye, Image as ImageIcon, Info, Tag, FileText,
@@ -178,18 +178,8 @@ const CreateProject = () => {
             {/* Top Navigation & Header Bar */}
             <div className="sticky top-0 z-20 bg-white/90 dark:bg-[#0d1117]/90 backdrop-blur-md border-b border-gray-200 dark:border-gh-border px-4 sm:px-6 py-3.5 transition-colors">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-w-5xl mx-auto">
-                    {/* Breadcrumbs & Title */}
+                    {/* Title */}
                     <div>
-                        <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mb-1">
-                            <Link
-                                to="/projects"
-                                className="hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors"
-                            >
-                                Projects
-                            </Link>
-                            <span>/</span>
-                            <span className="text-gray-900 dark:text-white font-semibold">Create New Project</span>
-                        </div>
                         <div className="flex items-center gap-3">
                             <button
                                 type="button"

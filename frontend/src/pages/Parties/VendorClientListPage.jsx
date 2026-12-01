@@ -24,6 +24,8 @@ import { toast } from 'react-toastify';
 import api from '../../services/api';
 import { createPartyApi } from '../../services/partyApi';
 import { useAuth } from '../../context/AuthContext';
+import { useBreadcrumbs } from '../../context/BreadcrumbContext';
+import { buildPartiesCrumb, buildPartyTypeCrumb } from '../../config/breadcrumbRoutes';
 import AccessRestricted from '../Auth/AccessRestricted';
 import FilterPopover, { buildPartyFilterProps } from '../../components/FilterPopover';
 import ConfirmModal from '../../components/ConfirmModal';
@@ -88,14 +90,61 @@ const CREATED_AT_SORT_OPTIONS = [
     { direction: 'asc', label: 'Oldest first' }
 ];
 
-const createDefaultPartyModeView = (targetMode) => ({
+const createDefaultPartyModeView = (targetMode, stored = null) => ({
     searchTerm: '',
-    statusFilter: 'active',
-    filters: createDefaultPartyFilters(targetMode),
+    statusFilter: stored?.statusFilter || 'active',
+    filters: stored?.filters || createDefaultPartyFilters(targetMode),
     sortConfig: { ...DEFAULT_PARTY_SORT },
     currentPage: 1,
     pageSize: 50
 });
+
+const VALID_STATUS_FILTERS = new Set(['active', 'archived', 'all']);
+
+const readStoredJson = (key) => {
+    try {
+        const raw = window.localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+};
+
+const writeStoredJson = (key, value) => {
+    try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // Ignore storage quota / private mode failures
+    }
+};
+
+const normalizeStoredFilters = (targetMode, raw) => {
+    const defaults = createDefaultPartyFilters(targetMode);
+    const rawFilters = raw?.filters || {};
+    const statusFilter = VALID_STATUS_FILTERS.has(raw?.statusFilter) ? raw.statusFilter : 'active';
+    const classKey = targetMode === 'vendor' ? 'categories' : 'sectors';
+    return {
+        statusFilter,
+        filters: {
+            ...defaults,
+            [classKey]: Array.isArray(rawFilters[classKey]) ? rawFilters[classKey] : [],
+            jobs: Array.isArray(rawFilters.jobs) ? rawFilters.jobs : [],
+            locations: typeof rawFilters.locations === 'string' ? rawFilters.locations : '',
+            names: typeof rawFilters.names === 'string' ? rawFilters.names : '',
+            contacts: typeof rawFilters.contacts === 'string' ? rawFilters.contacts : ''
+        }
+    };
+};
+
+const getFilterStorageKey = (scopeKey, targetMode) => `mano_party_filters_v1:${scopeKey}:${targetMode}`;
+const getColumnStorageKey = (scopeKey, targetMode) => `mano_party_columns_v1:${scopeKey}:${targetMode}`;
+
+const loadStoredPartyFilters = (scopeKey, targetMode) =>
+    normalizeStoredFilters(targetMode, readStoredJson(getFilterStorageKey(scopeKey, targetMode)));
+
+const saveStoredPartyFilters = (scopeKey, targetMode, statusFilter, filters) => {
+    writeStoredJson(getFilterStorageKey(scopeKey, targetMode), { statusFilter, filters });
+};
 
 const buildPartyQuerySignature = ({
     orgScope,
@@ -140,9 +189,11 @@ const ensurePartyStoreScope = (orgScope) => {
     sessionPartyStore.filterOptions = {};
     sessionPartyStore.allParties = {};
     sessionPartyStore.byMode = {
-        client: createDefaultPartyModeView('client'),
-        vendor: createDefaultPartyModeView('vendor')
+        client: createDefaultPartyModeView('client', loadStoredPartyFilters(orgScope, 'client')),
+        vendor: createDefaultPartyModeView('vendor', loadStoredPartyFilters(orgScope, 'vendor'))
     };
+    sessionVisibleColumnKeys.client = loadStoredVisibleColumns(orgScope, 'client');
+    sessionVisibleColumnKeys.vendor = loadStoredVisibleColumns(orgScope, 'vendor');
     clearPartyPageCache();
 };
 
@@ -569,10 +620,28 @@ const orderColumnKeysByRegistry = (keys, registry) => {
     return registry.filter((col) => selectedSet.has(col.key)).map((col) => col.key);
 };
 
-// Session-scoped module-level visible column keys per mode (no localStorage)
+// Persisted visible column keys per mode (hydrated from localStorage on scope init)
 const sessionVisibleColumnKeys = {
     client: getDefaultVisibleColumnKeys('client'),
     vendor: getDefaultVisibleColumnKeys('vendor')
+};
+
+function loadStoredVisibleColumns(scopeKey, targetMode) {
+    const saved = readStoredJson(getColumnStorageKey(scopeKey, targetMode));
+    const registry = getPartyColumnRegistry(targetMode);
+    if (!Array.isArray(saved) || saved.length === 0) {
+        return getDefaultVisibleColumnKeys(targetMode);
+    }
+    const validSet = new Set(registry.map((col) => col.key));
+    const validSaved = saved.filter((key) => validSet.has(key));
+    if (validSaved.length === 0) {
+        return getDefaultVisibleColumnKeys(targetMode);
+    }
+    return orderColumnKeysByRegistry(validSaved, registry);
+}
+
+const saveStoredVisibleColumns = (scopeKey, targetMode, keys) => {
+    writeStoredJson(getColumnStorageKey(scopeKey, targetMode), keys);
 };
 
 /**
@@ -582,7 +651,7 @@ const sessionVisibleColumnKeys = {
 const VendorClientListPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const { user, hasPermission } = useAuth();
-    const orgScope = user?.org_id || user?.id || 'org';
+    const orgScope = `${user?.org_id || 'org'}:${user?.id || 'user'}`;
     ensurePartyStoreScope(orgScope);
 
     const canReadClients = hasPermission('clients', 1);
@@ -690,6 +759,11 @@ const VendorClientListPage = () => {
     const actionParam = searchParams.get('action'); // 'add' | 'edit' | null
     const isFormOpen = actionParam === 'add' || actionParam === 'edit';
     const editIdParam = searchParams.get('id');
+
+    useBreadcrumbs(
+        () => (isFormOpen || detailIdParam ? null : [buildPartiesCrumb(hasPermission), buildPartyTypeCrumb(mode)]),
+        [isFormOpen, detailIdParam, mode, hasPermission]
+    );
     const [fullDetailParty, setFullDetailParty] = useState(null);
     const [fullDetailLoading, setFullDetailLoading] = useState(false);
 
@@ -1086,6 +1160,7 @@ const VendorClientListPage = () => {
         (nextRawKeys) => {
             const ordered = orderColumnKeysByRegistry(nextRawKeys, columnRegistry);
             sessionVisibleColumnKeys[mode] = ordered;
+            saveStoredVisibleColumns(orgScope, mode, ordered);
             setVisibleColumnKeys(ordered);
 
             const activeSortKeys = new Set(
@@ -1096,7 +1171,7 @@ const VendorClientListPage = () => {
                 setCurrentPage(1);
             }
         },
-        [columnRegistry, mode, sortConfig.key]
+        [columnRegistry, mode, orgScope, sortConfig.key]
     );
 
     const handleToggleColumn = useCallback(
@@ -1119,17 +1194,30 @@ const VendorClientListPage = () => {
         (nextFilters) => {
             if (isVendor) setVendorFilters(nextFilters);
             else setClientFilters(nextFilters);
+            sessionPartyStore.byMode[mode] = {
+                ...sessionPartyStore.byMode[mode],
+                filters: nextFilters
+            };
+            saveStoredPartyFilters(orgScope, mode, sessionPartyStore.byMode[mode].statusFilter, nextFilters);
             setCurrentPage(1);
             setSelectedIds(new Set());
         },
-        [isVendor]
+        [isVendor, mode, orgScope]
     );
 
-    const handleStatusChange = useCallback((nextStatus) => {
-        setStatusFilter(nextStatus);
-        setCurrentPage(1);
-        setSelectedIds(new Set());
-    }, []);
+    const handleStatusChange = useCallback(
+        (nextStatus) => {
+            setStatusFilter(nextStatus);
+            sessionPartyStore.byMode[mode] = {
+                ...sessionPartyStore.byMode[mode],
+                statusFilter: nextStatus
+            };
+            saveStoredPartyFilters(orgScope, mode, nextStatus, sessionPartyStore.byMode[mode].filters);
+            setCurrentPage(1);
+            setSelectedIds(new Set());
+        },
+        [mode, orgScope]
+    );
 
     const handlePageSizeChange = (nextSize) => {
         setPageSize(nextSize);

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     ArrowLeft,
-    ChevronRight,
     ChevronDown,
     Plus,
     Trash2,
@@ -17,6 +16,9 @@ import {
 import { toast } from 'react-toastify';
 import api from '../../services/api';
 import { createPartyApi } from '../../services/partyApi';
+import { useAuth } from '../../context/AuthContext';
+import { useBreadcrumbs } from '../../context/BreadcrumbContext';
+import { buildPartiesCrumb, buildPartyTypeCrumb } from '../../config/breadcrumbRoutes';
 import ManageMetadataModal from '../../components/ManageMetadataModal';
 import MetadataSearchSelect from '../../components/MetadataSearchSelect';
 import PartyChangeLogSection from '../../components/PartyChangeLogSection';
@@ -497,36 +499,23 @@ export default function PartyFormPage({
     const labelClasses =
         'block text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1';
 
+    const { hasPermission } = useAuth();
     const isVendor = partyType === 'vendor';
     const entityLabel = isVendor ? 'Vendor' : 'Client';
     const entityPlural = isVendor ? 'Vendors' : 'Clients';
     const pageTitle = isEdit ? (initialData?.name || `Edit ${entityLabel}`) : `Add New ${entityLabel}`;
 
+    useBreadcrumbs(
+        () => [
+            buildPartiesCrumb(hasPermission),
+            buildPartyTypeCrumb(partyType, onBack),
+            { label: isEdit ? `Edit ${pageTitle}` : pageTitle }
+        ],
+        [partyType, isEdit, pageTitle, hasPermission, onBack]
+    );
+
     return (
         <div className="flex-1 min-h-0 h-full flex flex-col bg-gray-50/50 dark:bg-gh-bg text-gray-900 dark:text-gh-text overflow-hidden">
-            {/* Breadcrumbs Bar (matches PartyFullDetailPage) */}
-            <div className="flex items-center px-4 sm:px-6 py-2 border-b border-gray-200 dark:border-gh-border bg-gray-50/50 dark:bg-[#161b22]/30 text-xs text-gray-500 dark:text-gray-400 shrink-0 select-none">
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
-                >
-                    Parties
-                </button>
-                <ChevronRight size={12} className="text-gray-400 dark:text-gray-600 mx-1.5 shrink-0" />
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
-                >
-                    {entityPlural}
-                </button>
-                <ChevronRight size={12} className="text-gray-400 dark:text-gray-600 mx-1.5 shrink-0" />
-                <span className="text-gray-900 dark:text-white font-semibold truncate">
-                    {isEdit ? `Edit ${pageTitle}` : pageTitle}
-                </span>
-            </div>
-
             {/* Scrollable Body (matches PartyFullDetailPage) */}
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5 pb-10">
                 {/* Open Header */}
