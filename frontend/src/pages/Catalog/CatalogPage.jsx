@@ -68,7 +68,7 @@ export default function CatalogPage() {
         () => {
             const items = [
                 {
-                    label: 'Catalog',
+                    label: 'Resources',
                     to: '/catalog',
                     children: CATALOG_TAB_ITEMS.map(({ label, to }) => ({ label, to }))
                 },

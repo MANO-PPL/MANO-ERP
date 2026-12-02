@@ -98,13 +98,9 @@ const TopBar = () => {
     switch (location.pathname) {
       case '/': return 'Dashboard';
       case '/projects': return 'Projects';
-      case '/vendors': return 'Vendors';
-      case '/clients': return 'Clients';
       case '/vendor-client-list': return 'Parties';
       case '/interactions': return 'Interactions';
-      case '/resources': return 'Resources';
-      case '/resource-rate': return 'Resource Rate Lab';
-      case '/units': return 'Units';
+      case '/catalog': return 'Resources';
       case '/settings': return 'Settings';
       default: {
         const seg = location.pathname.replace('/', '');

@@ -25,7 +25,7 @@ export function createPartyApi(partyType) {
         },
         update: async (id, data) => {
             if (!isValidId(id)) return null;
-            const response = await api.put(`/parties/${id}`, { ...data, ...typeParam });
+            const response = await api.patch(`/parties/${id}`, { ...data, ...typeParam });
             return response.data;
         },
         remove: async (id, reason = null) => {
@@ -70,7 +70,7 @@ export function createPartyApi(partyType) {
             return response.data;
         },
         updateContact: async (id, personId, data) => {
-            const response = await api.put(`/parties/${id}/contacts/${personId}`, data);
+            const response = await api.patch(`/parties/${id}/contacts/${personId}`, data);
             return response.data;
         },
         setPrimaryContact: async (id, personId) => {

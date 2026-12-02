@@ -8,7 +8,6 @@ import MobileProjectSettings from './Settings/MobileProjectSettings';
 import MobileGeneralDocuments from './GeneralDocuments/MobileGeneralDocuments';
 import MobileProjectQuality from './Quality/MobileProjectQuality';
 import MobileProjectSafety from './Safety/MobileProjectSafety';
-import MobileProjectMaterialManagement from './MaterialManagement/MobileProjectMaterialManagement';
 import MobileProjectTransactions from './Transactions/MobileProjectTransactions';
 import MobileProjectPlanning from './Planning/MobileProjectPlanningParity';
 import MobileProjectContracts from './Contracts/MobileProjectContractsParity';
@@ -20,7 +19,7 @@ import MobileLoadingState from '../../components/MobileLoadingState';
 const MobileProjectSpreadsheets = lazy(() => import('./Spreadsheets/MobileProjectSpreadsheets'));
 const MobileProjectDrawings = lazy(() => import('./Drawings/MobileProjectDrawings'));
 
-const IMPLEMENTED_MODULES = { Dashboard: MobileProjectDashboard, Tasks: MobileProjectTasks, WIP: MobileProjectWIP, Phases: MobileProjectPhases, Settings: MobileProjectSettings, Reports: MobileProjectReports, 'General Documents': MobileGeneralDocuments, Spreadsheets: MobileProjectSpreadsheets, Drawings: MobileProjectDrawings, Quality: MobileProjectQuality, Safety: MobileProjectSafety, 'Material Management': MobileProjectMaterialManagement, Transactions: MobileProjectTransactions, Planning: MobileProjectPlanning, Contracts: MobileProjectContracts, Billing: MobileProjectBilling, Approvals: MobileProjectApprovals };
+const IMPLEMENTED_MODULES = { Dashboard: MobileProjectDashboard, Tasks: MobileProjectTasks, WIP: MobileProjectWIP, Phases: MobileProjectPhases, Settings: MobileProjectSettings, Reports: MobileProjectReports, 'General Documents': MobileGeneralDocuments, Spreadsheets: MobileProjectSpreadsheets, Drawings: MobileProjectDrawings, Quality: MobileProjectQuality, Safety: MobileProjectSafety, Transactions: MobileProjectTransactions, Planning: MobileProjectPlanning, Contracts: MobileProjectContracts, Billing: MobileProjectBilling, Approvals: MobileProjectApprovals };
 
 export default function MobileProjectModuleOutlet({ module, ...workspaceProps }) {
     const Component = IMPLEMENTED_MODULES[module.key];

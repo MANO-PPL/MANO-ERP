@@ -65,13 +65,9 @@ erDiagram
         int sector_id FK "crm_sectors.id"
         int job_nature_id FK "crm_job_nature.id"
         varchar category "Client, Contractor, Supplier, Consultant, Manufacturer, Service Provider, PMC"
-        varchar address
-        varchar location
-        varchar website
-        varchar gst_no
-        varchar constitution
-        varchar reference
-        text remarks
+        varchar location "Filterable company location"
+        varchar gst_no "UNIQUE (org_id, gst_no)"
+        json company_info "address, website, constitution, reference, remarks"
         enum status "active, archived"
         int created_by FK "iam_users.id"
         int updated_by FK "iam_users.id"
@@ -164,9 +160,10 @@ erDiagram
 
 The Parties module is the single source of truth for **who the organization works with**—covering Master CRM companies (Clients, Contractors, Suppliers, Consultants, Manufacturers, Service Providers, PMC), their individual Points of Contact (POCs), project-level party associations, project-scoped POC responsibilities, and Project Organization Charts.
 
-### Normalized Contact Architecture (`crm_contact_persons` Only)
+### Normalized Contact & Company Metadata Architecture
 - **Single Source of Truth (`crm_contact_persons`)**: All POC fields (`name`, `designation`, `department`, `telephone_no`, `mobile`, `email`, `is_primary`) live strictly in `crm_contact_persons` (no redundant POC columns on `crm_contacts`).
 - **Primary POC Promotion & Display (`syncPrimaryToParent` & `overlayPrimaryContact`)**: Every POC mutation (`addContactPerson`, `updateContactPerson`, `setPrimaryContactPerson`, `deleteContactPerson`, `syncFromPartyPayload`) ensures an active primary POC exists in `crm_contact_persons` (auto-promoting the earliest active POC if needed). Read paths overlay the active primary POC onto the party response via `overlayPrimaryContact` (or join `crm_contact_persons` where `is_primary = 1`).
+- **Flexible Company Metadata (`crm_contacts.company_info` JSON)**: Non-filterable company metadata (`address`, `website`, `constitution`, `reference`, `remarks`) is stored in `crm_contacts.company_info` JSON, while actively filtered/indexed fields (`location`, `category`, `sector_id`, `job_nature_id`, `status`) and `gst_no` (`UNIQUE (org_id, gst_no)`) remain separate columns. Read paths hydrate `company_info` keys onto top-level response properties (`hydrateCompanyInfo`), and `PATCH` updates merge partial payloads into existing `company_info` (`buildCompanyInfo`).
 
 ### 12 Invariants Guaranteed
 1. **Master-First & View-Only Project Parties**: All parties and POCs originate and are edited in Master CRM (`crm_contacts`, `crm_contact_persons`). Projects only link/unlink existing Master parties via `proj_parties` and assign project-specific responsibilities (`rel_parties_responsibilities`)—project routes never create, edit, or sync Master parties or POCs.
@@ -175,15 +172,15 @@ The Parties module is the single source of truth for **who the organization work
    - `client`: `LOWER(category) = 'client'`
    - `vendor`: `category IS NULL OR LOWER(category) NOT IN ('client', 'pmc')`
    - `all`: all categories
-4. **Case-Insensitive Duplicate Name Protection**: `createParty` and `batchSaveParties` enforce case-insensitive, trimmed name uniqueness within `(org_id, scopeMode)` and throw `409 Conflict` on duplicates (unless `skipDuplicateCheck: true` is passed).
-5. **Single Active Primary POC & Auto-Promotion**: A party has at most one active `is_primary = 1` POC. Adding the first active POC automatically marks it primary; deleting or demoting the current primary runs `syncPrimaryToParent`, which promotes the earliest remaining active POC (`id ASC`) and updates `crm_contacts` (or resets the cache fields to `null` if none remain).
+4. **Case-Insensitive Duplicate Name & GST Uniqueness Protection**: `createParty` and `batchSaveParties` enforce case-insensitive, trimmed name uniqueness within `(org_id, scopeMode)` and throw `409 Conflict` on duplicates (unless `skipDuplicateCheck: true` is passed). Empty `gst_no` values are normalized to `NULL` (`normalizeGstNo`), and duplicate non-null `(org_id, gst_no)` throws `409 Conflict`.
+5. **Single Active Primary POC & Auto-Promotion**: A party has at most one active `is_primary = 1` POC. Adding the first active POC automatically marks it primary; deleting or demoting the current primary runs `syncPrimaryToParent`, which promotes the earliest remaining active POC (`id ASC`).
 6. **Idempotent Project Linking**: `linkContactsToProject` verifies both project and contact exist in `org_id`, checks for an existing `(project_id, contact_id)` row, and maps `ER_DUP_ENTRY` (`1062`) to `409 Conflict`.
 7. **Project-Scoped Responsibilities**: Project-specific POC roles are stored in `rel_parties_responsibilities` keyed by `(proj_party_id, proj_cp_id)` (referencing `proj_parties.id` and `crm_contact_persons.id`, both `ON DELETE CASCADE`) rather than mutating the shared `crm_contact_persons.department`.
 8. **Delete vs. Archive Protection**: Hard-deleting a Master party referenced by `proj_parties` (or other FKs) catches `ER_ROW_IS_REFERENCED_2` (`1451`) and returns `409 Conflict`, directing callers to archive instead. `setPartyStatus` (`active` | `archived`) preserves historical references.
 9. **Unlink vs. Delete Semantics**: Removing a party from a project (`removePartiesFromProject` or `DELETE /api/projects/:id/parties`) deletes only the `proj_parties` link—never the Master `crm_contacts` row. Deleting a Master contact person removes its `rel_parties_responsibilities` row first.
 10. **Transactional Mutations & Grid Batch Saves**: `createParty`, `updateParty`, `setPartyStatus`, `deleteParties`, `linkContactsToProject`, `removePartiesFromProject`, and `batchSaveParties` (`{ created, updated, deleted }`) execute atomically inside `db.transaction(...)`.
 11. **Complete Audit Trail**: `createParty`, `updateParty`, `setPartyStatus`, `deleteParties`, `batchSaveParties`, and `partyContactService` mutations (`contact_add`, `contact_update`, `contact_primary`, `contact_delete`) append `before_data`/`after_data`, `reason`, and `user_id` to `crm_change_log`.
-12. **Startup Self-Healing Schema**: `initializeCrmSchema()` and `initializeProjectPartiesSchema()` idempotently create `crm_change_log` / `crm_contact_persons`, backfill POCs from legacy `crm_contacts` rows, ensure indexes (`idx_contacts_org_status`, `idx_cp_contact`, `idx_proj_parties_project_id`), and drop deprecated columns (`scope`, `archived_at`).
+12. **Startup Self-Healing Schema**: `initializeCrmSchema()` and `initializeProjectPartiesSchema()` idempotently create `crm_change_log` / `crm_contact_persons`, add and backfill `crm_contacts.company_info`, backfill POCs from legacy `crm_contacts` rows, ensure indexes (`idx_contacts_org_status`, `idx_cp_contact`, `idx_proj_parties_project_id`), and drop deprecated columns (`scope`, `archived_at`).
 
 ---
 
@@ -205,7 +202,7 @@ When building new modules (e.g., Purchase Orders, Subcontracts, Work Orders, Inv
 4. **Archived Rows**:
    Keep existing references valid for historical records (`status = 'archived'` remains readable); hide `status = 'archived'` in pickers for new documents (`listParties` defaults to `status = 'active'`, and `getAvailableContactCandidates` excludes already-linked/archived parties).
 5. **Never bypass `partyContactService` when reading/editing POCs**:
-   Use `addContactPerson`, `updateContactPerson`, `upsertContactPerson`, `setPrimaryContactPerson`, `deleteContactPerson`, and `overlayPrimaryContact` so `crm_contacts` cache fields and `crm_change_log` remain consistent.
+   Use `addContactPerson`, `updateContactPerson`, `upsertContactPerson`, `setPrimaryContactPerson`, `deleteContactPerson`, and `overlayPrimaryContact` so `crm_contact_persons` primary state and `crm_change_log` remain consistent.
 6. **Log Interactions Against `cp_id`, Not Company ID**:
    New communication or follow-up features must reference `crm_contact_persons.id` (`cp_id`) via `interactionService` / `partyInteractionRoutes` (`/api/parties/:id/interactions`) so admins can always trace the exact person contacted; the company (`crm_contacts.id`) is resolved via `crm_contact_persons.cp_id`.
 7. **Use Compatibility Facades for Legacy Callers**:
@@ -230,14 +227,14 @@ When building new modules (e.g., Purchase Orders, Subcontracts, Work Orders, Inv
 | :--- | :--- | :--- |
 | **`partyService.js`** | **Master CRUD & Lifecycle** | `listParties(orgId, query?, options?)`, `getPartyById(orgId, id, options?)`, `createParty(orgId, data, options?)`, `updateParty(orgId, id, data, options?)`, `setPartyStatus(orgId, id, status, options?)`, `deleteParties(orgId, ids, options?)`, `listPartyChangeLog(orgId, id)` |
 | **`partyService.js`** | **Project Parties & Org Chart** | `linkContactsToProject(orgId, projectId, contactIds)`, `getAvailableContactCandidates(orgId, projectId, query?)`, `getProjectParties(projectId, fields?, orgId?, options?)`, `removePartiesFromProject(projectId, ppIds)`, `resolveContactIdForProjectPerson(projectId, { personId }, orgId?)`, `savePersonResponsibilities(personId, responsibilities, connection?)`, `getProjectOrgChart(projectId)` |
-| **`partyService.js`** | **Helpers, Schema & Facades** | `initializeCrmSchema()`, `initializeProjectPartiesSchema()`, `resolveCategory(cat, fallback?)`, `applyPartyScopeFilter(qb, scopeMode?, alias?)`, `createClientServiceFacade(interactionSvc)`, `createVendorServiceFacade(interactionSvc)` |
+| **`partyService.js`** | **Helpers, Schema & Facades** | `initializeCrmSchema()`, `initializeProjectPartiesSchema()`, `parseCompanyInfo(raw)`, `buildCompanyInfo(data, base?)`, `hydrateCompanyInfo(row)`, `normalizeGstNo(gst)`, `resolveCategory(cat, fallback?)`, `applyPartyScopeFilter(qb, scopeMode?, alias?)`, `createClientServiceFacade(interactionSvc)`, `createVendorServiceFacade(interactionSvc)` |
 | **`partyContactService.js`** | **POC Management** | `listContactPersons(orgId, partyId, connection?)`, `getContactSummariesByPartyIds(orgId, partyIds, connection?)`, `overlayPrimaryContact(party, primary)`, `addContactPerson(orgId, partyId, data, options?)`, `upsertContactPerson(orgId, partyId, personId, data, options?)`, `updateContactPerson(orgId, partyId, personId, data, options?)`, `setPrimaryContactPerson(orgId, partyId, personId, options?)`, `deleteContactPerson(orgId, partyId, personId, options?)`, `syncFromPartyPayload(connection, orgId, partyId, data, options?)`, `syncPrimaryToParent(connection, orgId, partyId)` |
 | **`partyBulkService.js`** | **Bulk & Grid Operations** | `parseSpreadsheetBuffer(file)`, `bulkInsertParties(orgId, rowsData, options?)`, `bulkValidateParties(orgId, rows, options?)`, `batchSaveParties(orgId, payload, options?)` |
 
 ### Error Handling (`AppError`)
 - **`400 Bad Request`**: Missing required fields (`name`, `projectId`, `contact_ids`), invalid positive integer IDs, or invalid `category` or `status`.
 - **`404 Not Found`**: Party, project, or contact person not found within `org_id`.
-- **`409 Conflict`**: Duplicate party name on create/batch-save, duplicate `(project_id, contact_id)` link (`ER_DUP_ENTRY` / `1062`), or deleting a party referenced by existing projects (`ER_ROW_IS_REFERENCED_2` / `1451`).
+- **`409 Conflict`**: Duplicate party name on create/batch-save, duplicate `(org_id, gst_no)`, duplicate `(project_id, contact_id)` link (`ER_DUP_ENTRY` / `1062`), or deleting a party referenced by existing projects (`ER_ROW_IS_REFERENCED_2` / `1451`).
 
 ---
 

@@ -12,7 +12,6 @@ export const MOBILE_PROJECT_MODULES = Object.freeze([
     { key: 'Quality', label: 'Quality', classification: 'specialized', stage: 'M7', permission: 'Quality' },
     { key: 'Safety', label: 'Safety', classification: 'specialized', stage: 'M7', permission: 'Safety' },
     { key: 'Billing', label: 'Billing', classification: 'advanced', stage: 'M9', permission: 'Billing' },
-    { key: 'Material Management', label: 'Material Management', classification: 'advanced', stage: 'M7', permission: 'Material Management' },
     { key: 'Transactions', label: 'Transactions', classification: 'advanced', stage: 'M8', permission: 'Transactions' },
     { key: 'Approvals', label: 'Approvals', classification: 'specialized', stage: 'M9', permission: 'Approvals' },
     { key: 'Settings', label: 'Settings', classification: 'standard', stage: 'M5', permission: 'Settings' },

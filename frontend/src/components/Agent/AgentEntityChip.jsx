@@ -86,12 +86,10 @@ export function AgentEntityChip({
     if (!resolvedRoute) {
         if (typeKey === 'project' && entityId) {
             resolvedRoute = `/projects/${entityId}`;
-        } else if (typeKey === 'vendor') {
-            resolvedRoute = label ? `/vendors?search=${encodeURIComponent(label)}` : '/vendors';
-        } else if (typeKey === 'client') {
-            resolvedRoute = label ? `/clients?search=${encodeURIComponent(label)}` : '/clients';
+        } else if (typeKey === 'vendor' || typeKey === 'client') {
+            resolvedRoute = '/vendor-client-list';
         } else if (typeKey === 'resource' || typeKey === 'material') {
-            resolvedRoute = '/resources';
+            resolvedRoute = '/catalog';
         } else if (typeKey === 'drawing') {
             resolvedRoute = entityId ? `/projects/${entityId}?tab=drawings` : '/projects';
         } else {

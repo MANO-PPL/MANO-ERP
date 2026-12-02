@@ -21,7 +21,6 @@ import Contracts from './Contracts/ContractsIndex';
 import Quality from './Quality/Quality';
 import Safety from './Safety/SafetyIndex';
 import Billing from './Billing/BillingIndex';
-import MaterialManagement from './MaterialManagement/MaterialManagementIndex';
 import Approvals from './Approvals/Approvals';
 import ProjectSettings from './Settings/ProjectSettings';
 import Transactions from './Transactions/TransactionsIndex';
@@ -39,7 +38,7 @@ const ProjectWorkspace = () => {
     const { user, isAdmin, hasPermission } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'Dashboard';
-    const catalogDetailParam = activeTab === 'Catalog' ? (searchParams.get('res') || searchParams.get('act')) : null;
+    const catalogDetailParam = activeTab === 'Resources' ? (searchParams.get('res') || searchParams.get('act')) : null;
 
     const [project, setProject] = useState(null);
     const [projectPermissions, setProjectPermissions] = useState(null);
@@ -111,7 +110,7 @@ const ProjectWorkspace = () => {
     const allowedTabs = useMemo(() => {
         const allTabs = [
             'Dashboard', 'Tasks', 'WIP', 'Reports', 'General Documents', 'Spreadsheets', 'Drawings',
-            'Planning', 'Phases', 'Contracts', 'Quality', 'Safety', 'Billing', 'Material Management', 'Catalog',
+            'Planning', 'Phases', 'Contracts', 'Quality', 'Safety', 'Billing', 'Resources',
             'Transactions', 'Approvals', 'Settings'
         ];
         return allTabs.filter(tab => {
@@ -123,7 +122,7 @@ const ProjectWorkspace = () => {
             const lvl = projectPermissions?.[tab]
                 ?? projectPermissions?.[tab.toLowerCase()]
                 ?? projectPermissions?.[tab.replace(/\s+/g, '_').toLowerCase()]
-                ?? (tab === 'Catalog' ? (projectPermissions?.['Material Management'] ?? projectPermissions?.['material_management'] ?? 1) : undefined);
+                ?? (tab === 'Resources' ? (projectPermissions?.['Catalog'] ?? projectPermissions?.['catalog'] ?? projectPermissions?.['Material Management'] ?? projectPermissions?.['material_management'] ?? 1) : undefined);
             // If the key is not present at all, deny (explicit grant required)
             if (lvl === undefined || lvl === null) return false;
             return lvl >= 1;
@@ -234,8 +233,7 @@ const ProjectWorkspace = () => {
                 return <Safety {...props} />;
             case 'Billing':
                 return <Billing {...props} />;
-            case 'Material Management':
-                return <MaterialManagement {...props} />;
+            case 'Resources':
             case 'Catalog':
                 return <ProjectCatalog projectId={id} project={project} {...props} />;
             case 'Transactions':

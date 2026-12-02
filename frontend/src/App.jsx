@@ -31,14 +31,6 @@ const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'), 'dashboard');
 const Projects = lazyWithRetry(() => import('./pages/Projects'), 'projects');
 const CreateProject = lazyWithRetry(() => import('./pages/Projects/CreateProject'), 'create_project');
 const ProjectDetails = lazyWithRetry(() => import('./pages/ProjectDetails/ProjectDetails'), 'project_details');
-const VendorsList = lazyWithRetry(() => import('./pages/Vendors/VendorsList'), 'vendors');
-const ResourcesList = lazyWithRetry(() => import('./pages/Resources/ResourceList'), 'resources');
-const ResourceRate = lazyWithRetry(() => import('./pages/Resources/ResourceRate'), 'resource_rate');
-const UnitsList = lazyWithRetry(() => import('./pages/Units/UnitsPage'), 'units');
-const VendorBulkUpload = lazyWithRetry(() => import('./pages/Vendors/VendorBulkUpload'), 'vendor_upload');
-const ResourceBulkUpload = lazyWithRetry(() => import('./pages/Resources/ResourceBulkUpload'), 'resource_upload');
-const ClientsList = lazyWithRetry(() => import('./pages/Clients/ClientsList'), 'clients');
-const ClientBulkUpload = lazyWithRetry(() => import('./pages/Clients/ClientBulkUpload'), 'client_upload');
 const VendorClientListPage = lazyWithRetry(() => import('./pages/Parties/VendorClientListPage'), 'vendor_client_list');
 const InteractionsPage = lazyWithRetry(() => import('./pages/Interactions/InteractionsPage'), 'interactions');
 const CollaborationPage = lazyWithRetry(() => import('./pages/Collaboration/CollaborationPage'), 'collaboration');
@@ -57,12 +49,6 @@ const MobileDashboard = lazy(() => import('./mobile/pages/MobileDashboard'));
 const MobileProjects = lazy(() => import('./mobile/pages/Projects/MobileProjects'));
 const MobileProjectForm = lazy(() => import('./mobile/pages/Projects/MobileProjectForm'));
 const MobileProjectShell = lazy(() => import('./mobile/pages/ProjectDetails/MobileProjectShell'));
-const MobileVendors = lazy(() => import('./mobile/pages/Vendors/MobileVendors'));
-const MobileVendorBulkUpload = lazy(() => import('./mobile/pages/Vendors/MobileVendorBulkUpload'));
-const MobileClients = lazy(() => import('./mobile/pages/Clients/MobileClients'));
-const MobileClientBulkUpload = lazy(() => import('./mobile/pages/Clients/MobileClientBulkUpload'));
-const MobileResources = lazy(() => import('./mobile/pages/Resources/MobileResources'));
-const MobileResourceBulkUpload = lazy(() => import('./mobile/pages/Resources/MobileResourceBulkUpload'));
 const MobileCadViewer = lazy(() => import('./mobile/pages/ProjectDetails/CAD/MobileCadViewer'));
 const MobileCollaboration = lazy(() => import('./mobile/pages/Collaboration/MobileCollaboration'));
 const MobileAdmin = lazy(() => import('./mobile/pages/Admin/MobileAdmin'));
@@ -195,36 +181,12 @@ function App() {
                   </Suspense>
                 </ProtectedRoute>
               } />
-              <Route path="vendors" element={
-                <ProtectedRoute pageId="vendors">
-                  <Suspense fallback={<PageSkeleton variant="table" />}>
-                    <ResponsiveRoute mobile={<MobileVendors />} desktop={<VendorsList />} />
-                  </Suspense>
-                </ProtectedRoute>
-              } />
-              <Route path="vendors/bulk-upload" element={
-                <ProtectedRoute pageId="vendors" requiredLevel={2}>
-                  <Suspense fallback={<PageSkeleton variant="table" />}>
-                    <ResponsiveRoute mobile={<MobileVendorBulkUpload />} desktop={<VendorBulkUpload />} />
-                  </Suspense>
-                </ProtectedRoute>
-              } />
-              <Route path="resources" element={
-                <ProtectedRoute pageId="resources">
-                  <Suspense fallback={<PageSkeleton variant="table" />}>
-                    <ResponsiveRoute mobile={<MobileResources />} desktop={<ResourcesList />} />
-                  </Suspense>
-                </ProtectedRoute>
-              } />
-              <Route path="resources/bulk-upload" element={
-                <ProtectedRoute pageId="resources" requiredLevel={2}>
-                  <Suspense fallback={<PageSkeleton variant="table" />}>
-                    <ResponsiveRoute mobile={<MobileResourceBulkUpload />} desktop={<ResourceBulkUpload />} />
-                  </Suspense>
-                </ProtectedRoute>
-              } />
-              <Route path="resource-rate" element={<Navigate to="/resources?tab=rates" replace />} />
-              <Route path="units" element={<ProtectedRoute pageId="units"><Suspense fallback={<PageSkeleton />}><UnitsList /></Suspense></ProtectedRoute>} />
+              <Route path="vendors" element={<Navigate to="/vendor-client-list" replace />} />
+              <Route path="vendors/bulk-upload" element={<Navigate to="/vendor-client-list" replace />} />
+              <Route path="resources" element={<Navigate to="/catalog" replace />} />
+              <Route path="resources/bulk-upload" element={<Navigate to="/catalog" replace />} />
+              <Route path="resource-rate" element={<Navigate to="/catalog" replace />} />
+              <Route path="units" element={<Navigate to="/catalog?tab=units" replace />} />
               <Route path="catalog" element={<ProtectedRoute><Suspense fallback={<PageSkeleton variant="table" />}>{React.createElement(window._CatPage || (window._CatPage = lazyWithRetry(() => import('./pages/Catalog/CatalogPage'), 'catalog')))}</Suspense></ProtectedRoute>} />
               <Route path="spreadsheets" element={
                 <ProtectedRoute pageId="spreadsheets">
@@ -268,20 +230,8 @@ function App() {
                   </Suspense>
                 </ProtectedRoute>
               } />
-              <Route path="clients" element={
-                <ProtectedRoute pageId="clients">
-                  <Suspense fallback={<PageSkeleton variant="table" />}>
-                    <ResponsiveRoute mobile={<MobileClients />} desktop={<ClientsList />} />
-                  </Suspense>
-                </ProtectedRoute>
-              } />
-              <Route path="clients/bulk-upload" element={
-                <ProtectedRoute pageId="clients" requiredLevel={2}>
-                  <Suspense fallback={<PageSkeleton variant="table" />}>
-                    <ResponsiveRoute mobile={<MobileClientBulkUpload />} desktop={<ClientBulkUpload />} />
-                  </Suspense>
-                </ProtectedRoute>
-              } />
+              <Route path="clients" element={<Navigate to="/vendor-client-list" replace />} />
+              <Route path="clients/bulk-upload" element={<Navigate to="/vendor-client-list" replace />} />
               <Route path="vendor-client-list" element={
                 <ProtectedRoute>
                   <Suspense fallback={<PageSkeleton variant="table" />}>

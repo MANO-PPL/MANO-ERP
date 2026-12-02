@@ -3,13 +3,9 @@ import { projectApi } from '../services/projectApi';
 const HOME_SECTION_DEFS = [
     { label: 'Dashboard', to: '/', pageId: 'dashboard' },
     { label: 'Projects', to: '/projects', pageId: 'projects' },
-    { label: 'Vendors', to: '/vendors', pageId: 'vendors' },
-    { label: 'Clients', to: '/clients', pageId: 'clients' },
     { label: 'Parties', to: '/vendor-client-list', pageIds: ['clients', 'vendors'] },
     { label: 'Interactions', to: '/interactions', pageIds: ['clients', 'vendors'] },
-    { label: 'Resources', to: '/resources', pageId: 'resources' },
-    { label: 'Units', to: '/units', pageId: 'units' },
-    { label: 'Catalog', to: '/catalog', pageId: 'dashboard' },
+    { label: 'Resources', to: '/catalog', pageId: 'dashboard' },
     { label: 'Spreadsheets', to: '/spreadsheets', pageId: 'spreadsheets' },
     { label: 'Collaboration', to: '/collaboration', pageId: 'collaboration' },
     { label: 'Employee', to: '/admin', pageId: 'admin' },
@@ -32,7 +28,6 @@ export const RESOURCE_TAB_ITEMS = [
 
 const STATIC_ROUTE_LABELS = {
     '/': 'Dashboard',
-    '/units': 'Units',
     '/spreadsheets': 'Spreadsheets',
     '/settings': 'Settings',
     '/profile': 'My Profile'
@@ -148,15 +143,7 @@ export const buildRouteBreadcrumbs = ({ pathname = '/', search = '', hash = '', 
 
     if (pathname === '/catalog') {
         const tab = CATALOG_TAB_ITEMS.find((t) => t.id === (params.get('tab') || 'resources')) || CATALOG_TAB_ITEMS[0];
-        return wrap([{ label: 'Catalog', to: '/catalog', children: CATALOG_TAB_ITEMS.map(({ label, to }) => ({ label, to })) }, { label: tab.label, to: tab.to }]);
-    }
-
-    if (pathname === '/resources' || pathname === '/resources/bulk-upload') {
-        const children = toAccessibleLinks(RESOURCE_TAB_ITEMS, hasPermission);
-        const tail = pathname.endsWith('/bulk-upload')
-            ? { label: 'Bulk Upload', to: pathname }
-            : RESOURCE_TAB_ITEMS.find((t) => t.id === (params.get('tab') || 'directory')) || RESOURCE_TAB_ITEMS[0];
-        return wrap([{ label: 'Resources', to: '/resources', children }, { label: tail.label, to: tail.to }]);
+        return wrap([{ label: 'Resources', to: '/catalog', children: CATALOG_TAB_ITEMS.map(({ label, to }) => ({ label, to })) }, { label: tab.label, to: tab.to }]);
     }
 
     if (pathname === '/collaboration') {

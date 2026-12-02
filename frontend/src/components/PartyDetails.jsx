@@ -265,7 +265,7 @@ const PartyDetails = ({
                 savedId = res.data?.contact?.id || null;
                 toast.success('Contact person added');
             } else {
-                await api.put(`/parties/${party.id}/contacts/${contactEditingId}`, contactForm);
+                await api.patch(`/parties/${party.id}/contacts/${contactEditingId}`, contactForm);
                 toast.success('Contact person updated');
             }
             setContactEditingId(null);
