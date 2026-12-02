@@ -250,7 +250,7 @@ When building new modules (e.g., Purchase Orders, Subcontracts, Work Orders, Inv
 | `GET /api/parties` | `listParties` | List parties with search (across party fields, job nature, and active POCs), filters (`status`, `category`, `categories`, `jobs`, `sectors`, `project_id`), pagination, primary POC overlay, and latest interactions. Supports `party_type=all \| client \| vendor`. |
 | `GET /api/parties/:id` | `getParty` | Fetch a single party with `contact_persons` and `interactions`. |
 | `POST /api/parties` | `createParty` | Create a Master party and sync its contact persons / interactions. |
-| `PUT /api/parties/:id` | `updateParty` | Update a Master party, sync contact persons, and write audit log. |
+| `PATCH /api/parties/:id` | `updateParty` | Partially update a Master party (`company_info` JSON merged), sync contact persons, and write audit log. |
 | `POST /api/parties/:id/archive` | `archiveParty` | Archive a party (`status = 'archived'`). |
 | `POST /api/parties/:id/restore` | `restoreParty` | Restore an archived party (`status = 'active'`). |
 | `GET /api/parties/:id/changelog` | `getPartyChangeLog` | Fetch audit log history from `crm_change_log` joined with `iam_users`. |
@@ -262,7 +262,7 @@ When building new modules (e.g., Purchase Orders, Subcontracts, Work Orders, Inv
 | `POST /api/parties/batch-save` | `batchSave` | Transactional `{ created, updated, deleted }` save for grid editors. |
 | `GET /api/parties/:id/contacts` | `listPartyContactPersons` | List active contact persons for a party (primary first). |
 | `POST /api/parties/:id/contacts` | `addPartyContactPerson` | Add a contact person to a party. |
-| `PUT /api/parties/:id/contacts/:personId` | `updatePartyContactPerson` | Update a contact person. |
+| `PATCH /api/parties/:id/contacts/:personId` | `updatePartyContactPerson` | Update a contact person. |
 | `PATCH /api/parties/:id/contacts/:personId/primary` | `setPrimaryPartyContactPerson` | Set a contact person as primary and sync to `crm_contacts`. |
 | `DELETE /api/parties/:id/contacts/:personId` | `deletePartyContactPerson` | Delete a contact person (also cleans up `rel_parties_responsibilities`). |
 | `USE /api/parties/:id/interactions` | `partyInteractionRoutes` | Nested party interactions router. |
@@ -275,10 +275,10 @@ When building new modules (e.g., Purchase Orders, Subcontracts, Work Orders, Inv
 | `GET /api/projects/:id/parties/available` | `listAvailableProjectParties` | List active Master CRM parties not yet linked to the project. |
 | `POST /api/projects/:id/parties` | `addProjectParties` | Link Master CRM parties to the project (`proj_parties`). |
 | `DELETE /api/projects/:id/parties` | `removeProjectParties` | Unlink parties from the project by `pp_ids` (does not delete Master contacts). |
-| `PUT /api/projects/:id/parties/persons/:personId/responsibilities` | `updateProjectPersonResponsibilities` | Save or clear project-specific `responsibilities` in `rel_parties_responsibilities` for a linked party's contact person. |
+| `PATCH /api/projects/:id/parties/persons/:personId/responsibilities` | `updateProjectPersonResponsibilities` | Save or clear project-specific `responsibilities` in `rel_parties_responsibilities` for a linked party's contact person. |
 | `GET /api/projects/:id/org` | `getOrgChart` | Build the Project Organization Chart from `proj_projects` metadata and `getProjectParties`. |
 
 ### 3. Project Parties & Org Chart Data Flow
-- **View-Only Project Parties + Responsibilities**: Project parties and their POCs are read directly from `crm_contacts` and `crm_contact_persons` via `proj_parties`. Project endpoints only link/unlink Master parties (`POST`/`DELETE /api/projects/:id/parties`) and manage project-specific responsibilities (`PUT /api/projects/:id/parties/persons/:personId/responsibilities` → `rel_parties_responsibilities`).
+- **View-Only Project Parties + Responsibilities**: Project parties and their POCs are read directly from `crm_contacts` and `crm_contact_persons` via `proj_parties`. Project endpoints only link/unlink Master parties (`POST`/`DELETE /api/projects/:id/parties`) and manage project-specific responsibilities (`PATCH /api/projects/:id/parties/persons/:personId/responsibilities` → `rel_parties_responsibilities`).
 - **Org Chart (`GET /api/projects/:id/org`)**:
   - Reads `proj_projects` (`name`, `location`, `metadata`) and calls `getProjectParties(projectId)` to return `{ client_name, project_name, project_location, parties, directory }` without a separate org-chart table.

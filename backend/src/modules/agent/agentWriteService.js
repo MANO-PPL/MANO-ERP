@@ -3,6 +3,7 @@ import { validateIntent } from './agentTools.js';
 import { getUploadedDataset, getUploadedAttachment, cleanupUpload } from './agentUploadService.js';
 import { findOrCreateSector } from '../shared/sectorService.js';
 import { findOrCreateJobNature } from '../shared/jobNatureService.js';
+import { buildCompanyInfo, normalizeGstNo } from '../parties/partyService.js';
 import { storeQualityAttachment } from '../projects/quality/qualityService.js';
 
 const VALID_CATEGORIES = ['Contractor', 'Supplier', 'Consultant', 'Manufacturer', 'Service Provider'];
@@ -784,13 +785,15 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                     const [newContactId] = await trx('crm_contacts').insert({
                         org_id: scope.orgId,
                         name: item.name,
-                        address: item.address,
-                        location: item.location,
-                        gst_no: item.gst_no,
+                        location: item.location || null,
+                        gst_no: normalizeGstNo(item.gst_no),
+                        company_info: JSON.stringify(buildCompanyInfo({
+                            ...item,
+                            remarks: item.remarks || 'Imported via Agent Bulk Upload'
+                        })),
                         category: cleanCategory(item.category),
                         sector_id,
                         job_nature_id,
-                        remarks: item.remarks || 'Imported via Agent Bulk Upload',
                         created_at: trx.fn.now(),
                         updated_at: trx.fn.now()
                     });

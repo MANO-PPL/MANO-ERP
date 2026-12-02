@@ -4,7 +4,7 @@ import { db } from '../../config/database.js';
 import AppError from '../../utils/AppError.js';
 import { findOrCreateSector } from '../shared/sectorService.js';
 import { findOrCreateJobNature } from '../shared/jobNatureService.js';
-import { applyPartyScopeFilter, createParty, resolveCategory, writePartyChangeLog } from './partyService.js';
+import { applyPartyScopeFilter, buildCompanyInfo, createParty, hydrateCompanyInfo, normalizeGstNo, resolveCategory, writePartyChangeLog } from './partyService.js';
 import partyContactService from './partyContactService.js';
 import interactionService from '../interactions/interactionService.js';
 
@@ -236,15 +236,28 @@ export async function batchSaveParties(orgId, payload = {}, options = {}) {
             const updateData = {};
             if (item.name !== undefined) updateData.name = item.name;
             if (item.company !== undefined) updateData.name = item.company;
-            if (item.website !== undefined) updateData.website = item.website;
-            else if (item.web_site !== undefined) updateData.website = item.web_site;
-            if (item.address !== undefined) updateData.address = item.address;
             if (item.location !== undefined) updateData.location = item.location;
-            if (item.gst_no !== undefined) updateData.gst_no = item.gst_no;
-            if (item.reference !== undefined) updateData.reference = item.reference;
-            if (item.remarks !== undefined) updateData.remarks = item.remarks;
-            else if (item.remark !== undefined) updateData.remarks = item.remark;
-            else if (item.self_remark !== undefined) updateData.remarks = item.self_remark;
+            if (item.gst_no !== undefined) updateData.gst_no = normalizeGstNo(item.gst_no);
+
+            const hasCompanyInfoUpdate = item.company_info !== undefined
+                || item.address !== undefined
+                || item.website !== undefined
+                || item.web_site !== undefined
+                || item.constitution !== undefined
+                || item.reference !== undefined
+                || item.remarks !== undefined
+                || item.remark !== undefined
+                || item.self_remark !== undefined;
+
+            if (hasCompanyInfoUpdate) {
+                const curQuery = trx('crm_contacts').where({ id: item.id, org_id: orgId });
+                applyPartyScopeFilter(curQuery, scopeMode, null);
+                const curRow = await curQuery.first();
+                if (curRow) {
+                    const hydrated = hydrateCompanyInfo(curRow);
+                    updateData.company_info = JSON.stringify(buildCompanyInfo(item, hydrated.company_info));
+                }
+            }
 
             if (scopeMode !== 'client' && item.category !== undefined) {
                 updateData.category = resolveCategory(item.category, 'Contractor');
@@ -318,12 +331,9 @@ export async function batchSaveParties(orgId, payload = {}, options = {}) {
                     name: String(partyName).trim(),
                     job_nature_id: jobNatureId,
                     sector_id: sectorId,
-                    website: item.website || item.web_site || null,
-                    address: item.address || null,
                     location: item.location || null,
-                    gst_no: item.gst_no || null,
-                    reference: item.reference || null,
-                    remarks: (item.remarks !== undefined ? item.remarks : (item.remark !== undefined ? item.remark : item.self_remark)) || null,
+                    gst_no: normalizeGstNo(item.gst_no),
+                    company_info: JSON.stringify(buildCompanyInfo(item)),
                     status: 'active',
                     created_by: options.userId || null,
                     updated_by: options.userId || null

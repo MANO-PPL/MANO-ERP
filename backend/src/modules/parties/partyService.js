@@ -8,22 +8,100 @@ import partyContactService from './partyContactService.js';
 const PROJECT_PARTY_FIELD_MAP = {
     name: 'c.name',
     category: 'c.category',
-    location: 'c.address',
+    location: 'c.location',
     email: 'pcp.email',
     contact_person: 'pcp.name',
     mobile: 'pcp.mobile',
-    website: 'c.website',
+    website: 'c.company_info',
     job_nature: 'jn.job_name',
-    address: 'c.address',
+    address: 'c.company_info',
     telephone_no: 'pcp.telephone_no',
 };
 
 const VALID_CATEGORIES = ['Contractor', 'Supplier', 'Consultant', 'Manufacturer', 'Service Provider', 'Client', 'PMC'];
 const CONTACT_FIELDS = [
     'id', 'org_id', 'name', 'sector_id', 'job_nature_id', 'category',
-    'address', 'location', 'website', 'gst_no', 'constitution', 'reference',
-    'remarks', 'status', 'created_by', 'updated_by', 'created_at', 'updated_at'
+    'location', 'gst_no', 'company_info', 'status',
+    'created_by', 'updated_by', 'created_at', 'updated_at'
 ];
+const COMPANY_INFO_KEYS = ['address', 'website', 'constitution', 'reference', 'remarks'];
+
+/**
+ * Parse crm_contacts.company_info whether MySQL returns an object, JSON string, or null.
+ */
+export function parseCompanyInfo(raw) {
+    if (!raw) return {};
+    if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+    return {};
+}
+
+/**
+ * Build a normalized company_info JSON object from a party payload, optionally merging over existing data.
+ */
+export function buildCompanyInfo(data = {}, base = {}) {
+    const incomingInfo = parseCompanyInfo(data.company_info);
+    const merged = {
+        address: base.address ?? null,
+        website: base.website ?? null,
+        constitution: base.constitution ?? null,
+        reference: base.reference ?? null,
+        remarks: base.remarks ?? null,
+    };
+
+    for (const key of COMPANY_INFO_KEYS) {
+        if (incomingInfo[key] !== undefined) {
+            merged[key] = incomingInfo[key] || null;
+        }
+    }
+
+    if (data.address !== undefined) merged.address = data.address || null;
+    if (data.website !== undefined) merged.website = data.website || null;
+    else if (data.web_site !== undefined) merged.website = data.web_site || null;
+    if (data.constitution !== undefined) merged.constitution = data.constitution || null;
+    if (data.reference !== undefined) merged.reference = data.reference || null;
+    if (data.remarks !== undefined) merged.remarks = data.remarks || null;
+    else if (data.remark !== undefined) merged.remarks = data.remark || null;
+    else if (data.self_remark !== undefined) merged.remarks = data.self_remark || null;
+
+    return merged;
+}
+
+/**
+ * Expose company_info fields at top level of a crm_contacts row for API compatibility.
+ */
+export function hydrateCompanyInfo(row) {
+    if (!row) return row;
+    const info = parseCompanyInfo(row.company_info);
+    const normalized = {
+        address: info.address ?? row.address ?? null,
+        website: info.website ?? row.website ?? null,
+        constitution: info.constitution ?? row.constitution ?? null,
+        reference: info.reference ?? row.reference ?? null,
+        remarks: info.remarks ?? row.remarks ?? null,
+    };
+    return {
+        ...row,
+        ...normalized,
+        company_info: normalized,
+    };
+}
+
+/**
+ * Normalize GST number: trim whitespace and convert empty string to null for UNIQUE (org_id, gst_no).
+ */
+export function normalizeGstNo(gst) {
+    if (gst === undefined || gst === null) return null;
+    const trimmed = String(gst).trim();
+    return trimmed ? trimmed : null;
+}
 
 /**
  * Startup self-healing schema migration for CRM/Parties tables.
@@ -68,6 +146,21 @@ export async function initializeCrmSchema() {
             const [statusIdx] = await db.raw("SHOW INDEXES FROM crm_contacts WHERE Key_name = 'idx_contacts_org_status'");
             if (!statusIdx || statusIdx.length === 0) {
                 await db.raw('ALTER TABLE crm_contacts ADD INDEX idx_contacts_org_status (org_id, status)');
+            }
+
+            if (!(await db.schema.hasColumn(t, 'company_info'))) {
+                await db.schema.alterTable(t, (table) => {
+                    table.json('company_info').nullable();
+                });
+                const legacyCols = [];
+                for (const col of COMPANY_INFO_KEYS) {
+                    if (await db.schema.hasColumn(t, col)) legacyCols.push(col);
+                }
+                if (legacyCols.length > 0) {
+                    const pairs = legacyCols.flatMap(col => [`'${col}'`, `\`${col}\``]).join(', ');
+                    await db.raw(`UPDATE crm_contacts SET company_info = JSON_OBJECT(${pairs}) WHERE company_info IS NULL`);
+                }
+                console.log('Added and backfilled crm_contacts.company_info JSON column');
             }
 
             if (await db.schema.hasColumn(t, 'responsibility')) {
@@ -517,7 +610,7 @@ export async function listParties(orgId, query = {}, options = {}) {
     }
 
     if (query.agentRead === true || rows.length === 0) {
-        return { parties: rows, total, page, limit };
+        return { parties: rows.map(hydrateCompanyInfo), total, page, limit };
     }
 
     const ids = rows.map(r => r.id);
@@ -527,7 +620,8 @@ export async function listParties(orgId, query = {}, options = {}) {
         const latestByContact = await interactionService.getLatestSummaryByContactIds(ids);
 
         return {
-            parties: rows.map(c => {
+            parties: rows.map(raw => {
+                const c = hydrateCompanyInfo(raw);
                 const summary = contactSummaries[c.id];
                 return {
                     ...partyContactService.overlayPrimaryContact(c, summary?.primary),
@@ -550,7 +644,8 @@ export async function listParties(orgId, query = {}, options = {}) {
     }
 
     return {
-        parties: rows.map(v => {
+        parties: rows.map(raw => {
+            const v = hydrateCompanyInfo(raw);
             const summary = contactSummaries[v.id];
             return {
                 ...partyContactService.overlayPrimaryContact(v, summary?.primary),
@@ -580,7 +675,7 @@ export async function getPartyById(orgId, id, options = {}) {
 
     applyPartyScopeFilter(q, scopeMode, 'c');
 
-    const party = await q.select(
+    const rawParty = await q.select(
         'c.*',
         'jn.job_name',
         's.sector_name',
@@ -588,11 +683,12 @@ export async function getPartyById(orgId, id, options = {}) {
         'cu.user_name as responsibility'
     ).first();
 
-    if (!party) {
+    if (!rawParty) {
         const label = scopeMode === 'client' ? 'Client' : scopeMode === 'vendor' ? 'Vendor' : 'Party';
         throw new AppError(`${label} not found`, 404);
     }
 
+    const party = hydrateCompanyInfo(rawParty);
     if (options.agentRead === true) return party;
 
     const interactions = await interactionService.getInteractionsForContact(id);
@@ -659,25 +755,30 @@ export async function createParty(orgId, data, options = {}) {
         const resolvedCategory = scopeMode === 'client'
             ? 'Client'
             : resolveCategory(data.category, 'Contractor');
+        const companyInfo = buildCompanyInfo(resolved);
         const insertData = {
             org_id: orgId,
             name: String(resolved.name).trim(),
             sector_id: resolved.sector_id || null,
             job_nature_id: resolved.job_nature_id || resolved.job_id || null,
             category: resolvedCategory,
-            address: resolved.address || null,
             location: resolved.location || null,
-            website: resolved.website || resolved.web_site || null,
-            gst_no: resolved.gst_no || resolved.qst_no || null,
-            constitution: resolved.constitution || null,
-            reference: resolved.reference || null,
-            remarks: (resolved.remarks !== undefined ? resolved.remarks : (resolved.remark !== undefined ? resolved.remark : resolved.self_remark)) || null,
+            gst_no: normalizeGstNo(resolved.gst_no ?? resolved.qst_no),
+            company_info: JSON.stringify(companyInfo),
             status: data.status === 'archived' ? 'archived' : 'active',
             created_by: options.userId || null,
             updated_by: options.userId || null
         };
 
-        const [newId] = await connection('crm_contacts').insert(insertData);
+        let newId;
+        try {
+            [newId] = await connection('crm_contacts').insert(insertData);
+        } catch (error) {
+            if (isDuplicateEntry(error) && String(error.message || '').includes('gst')) {
+                throw new AppError(`A ${label.toLowerCase()} with GST number "${insertData.gst_no}" already exists`, 409);
+            }
+            throw error;
+        }
 
         await partyContactService.syncFromPartyPayload(connection, orgId, newId, data, {
             userId: options.userId,
@@ -725,6 +826,7 @@ export async function updateParty(orgId, id, data, options = {}) {
             throw new AppError(`${label} not found`, 404);
         }
 
+        const existingHydrated = hydrateCompanyInfo(existing);
         const updateData = {};
         if (data.name !== undefined) updateData.name = data.name;
         if (data.sector_id !== undefined) updateData.sector_id = data.sector_id;
@@ -735,17 +837,23 @@ export async function updateParty(orgId, id, data, options = {}) {
         } else if (data.category !== undefined) {
             updateData.category = resolveCategory(data.category, existing.category || 'Contractor');
         }
-        if (data.address !== undefined) updateData.address = data.address;
         if (data.location !== undefined) updateData.location = data.location;
-        if (data.website !== undefined) updateData.website = data.website;
-        else if (data.web_site !== undefined) updateData.website = data.web_site;
-        if (data.gst_no !== undefined) updateData.gst_no = data.gst_no;
-        else if (data.qst_no !== undefined) updateData.gst_no = data.qst_no;
-        if (data.constitution !== undefined) updateData.constitution = data.constitution;
-        if (data.reference !== undefined) updateData.reference = data.reference;
-        if (data.remarks !== undefined) updateData.remarks = data.remarks;
-        else if (data.remark !== undefined) updateData.remarks = data.remark;
-        else if (data.self_remark !== undefined) updateData.remarks = data.self_remark;
+        if (data.gst_no !== undefined) updateData.gst_no = normalizeGstNo(data.gst_no);
+        else if (data.qst_no !== undefined) updateData.gst_no = normalizeGstNo(data.qst_no);
+
+        const hasCompanyInfoUpdate = data.company_info !== undefined
+            || data.address !== undefined
+            || data.website !== undefined
+            || data.web_site !== undefined
+            || data.constitution !== undefined
+            || data.reference !== undefined
+            || data.remarks !== undefined
+            || data.remark !== undefined
+            || data.self_remark !== undefined;
+
+        if (hasCompanyInfoUpdate) {
+            updateData.company_info = JSON.stringify(buildCompanyInfo(data, existingHydrated.company_info));
+        }
 
         if ((data.job_nature || data.job_nature_name || data.job_name) && !updateData.job_nature_id) {
             updateData.job_nature_id = await findOrCreateJobNature(orgId, data.job_nature || data.job_nature_name || data.job_name || data.job_id, connection);
@@ -762,7 +870,14 @@ export async function updateParty(orgId, id, data, options = {}) {
         }
         updateData.updated_at = connection.fn.now();
 
-        await connection('crm_contacts').where({ id, org_id: orgId }).update(updateData);
+        try {
+            await connection('crm_contacts').where({ id, org_id: orgId }).update(updateData);
+        } catch (error) {
+            if (isDuplicateEntry(error) && String(error.message || '').includes('gst')) {
+                throw new AppError(`A ${label.toLowerCase()} with GST number "${updateData.gst_no}" already exists`, 409);
+            }
+            throw error;
+        }
 
         await partyContactService.syncFromPartyPayload(connection, orgId, Number(id), data, {
             userId: options.userId,
@@ -964,7 +1079,7 @@ async function eligibleContacts(orgId, projectId, query = {}, connection = db) {
         });
     }
 
-    return builder
+    const rows = await builder
         .select(
             ...CONTACT_FIELDS.map(field => `c.${field}`),
             'jn.job_name',
@@ -976,6 +1091,8 @@ async function eligibleContacts(orgId, projectId, query = {}, connection = db) {
         )
         .orderBy('c.name', 'asc')
         .limit(Math.min(parseInt(query.limit, 10) || 5000, 5000));
+
+    return rows.map(hydrateCompanyInfo);
 }
 
 /**
@@ -1032,13 +1149,19 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
 
     let selectedFields = [...BASE_FIELDS];
 
+    let requestedJsonFields = [];
     if (fields) {
         const requestedFields = fields.split(',').map(f => f.trim());
+        requestedJsonFields = requestedFields.filter(f => f === 'address' || f === 'website');
         const dynamicFields = requestedFields
-            .filter(f => PROJECT_PARTY_FIELD_MAP[f] && f !== 'category')
+            .filter(f => PROJECT_PARTY_FIELD_MAP[f] && f !== 'category' && f !== 'address' && f !== 'website')
             .map(f => `${PROJECT_PARTY_FIELD_MAP[f]} as ${f}`);
         selectedFields.push(...dynamicFields);
+        if (requestedJsonFields.length > 0) {
+            selectedFields.push('c.company_info');
+        }
     } else {
+        requestedJsonFields = ['address', 'website'];
         selectedFields.push(
             'c.name as name',
             'jn.job_name as job_nature',
@@ -1046,13 +1169,13 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
             'pcp.mobile as mobile',
             'pcp.email as email',
             'pcp.name as contact_person',
-            'c.address as address',
-            'c.website as website',
+            'c.location as location',
+            'c.company_info',
             'pcp.telephone_no as telephone_no'
         );
     }
 
-    const parties = await db('proj_parties as pp')
+    const rawParties = await db('proj_parties as pp')
         .join('crm_contacts as c', 'pp.contact_id', 'c.id')
         .leftJoin('crm_job_nature as jn', 'c.job_nature_id', 'jn.id')
         .leftJoin('crm_contact_persons as pcp', function () {
@@ -1071,6 +1194,16 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
         })
         .select(selectedFields)
         .orderBy('c.name', 'asc');
+
+    const parties = rawParties.map(p => {
+        if (requestedJsonFields.length === 0) return p;
+        const info = parseCompanyInfo(p.company_info);
+        const out = { ...p };
+        delete out.company_info;
+        if (requestedJsonFields.includes('address')) out.address = info.address ?? null;
+        if (requestedJsonFields.includes('website')) out.website = info.website ?? null;
+        return out;
+    });
 
     const dirMap = {};
     const contactIds = parties.map(p => p.contact_id).filter(Boolean);
@@ -1097,7 +1230,7 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
                 'rpr.responsibilities as responsibilities',
                 db.raw('COALESCE(cp.mobile, cp.telephone_no) as mobile_no'),
                 'cp.email',
-                'c.address as address_line',
+                'c.company_info',
                 'cp.is_primary',
                 'cp.created_at',
                 'cp.updated_at'
@@ -1106,8 +1239,11 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
             .orderBy('cp.id', 'asc');
 
         for (const d of personEntries) {
-            if (!dirMap[d.contact_id]) dirMap[d.contact_id] = [];
-            dirMap[d.contact_id].push(d);
+            const info = parseCompanyInfo(d.company_info);
+            const entry = { ...d, address_line: info.address ?? null };
+            delete entry.company_info;
+            if (!dirMap[entry.contact_id]) dirMap[entry.contact_id] = [];
+            dirMap[entry.contact_id].push(entry);
         }
     }
 
