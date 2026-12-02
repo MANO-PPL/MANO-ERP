@@ -564,10 +564,10 @@ const Dashboard = ({ project, setActiveTab, canWrite }) => {
                         </p>
                         <div className="grid grid-cols-2 gap-2 text-xs font-bold">
                             <button
-                                onClick={() => setActiveTab('WIP')}
+                                onClick={() => setActiveTab('Tasks')}
                                 className="p-2.5 rounded-md bg-white/10 hover:bg-white/20 transition-all text-left flex items-center justify-between cursor-pointer"
                             >
-                                <span>WIP Progress</span>
+                                <span>Tasks & Progress</span>
                                 <ChevronRight size={14} />
                             </button>
                             <button

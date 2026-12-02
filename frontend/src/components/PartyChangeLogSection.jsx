@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { History, Loader2 } from 'lucide-react';
 import api from '../services/api';
-import PartyTable from './PartyTable';
+import CustomTable from './CustomTable';
 
 const ACTION_LABELS = {
     create: 'Created',
@@ -182,7 +182,7 @@ export default function PartyChangeLogSection({ partyId, variant = 'compact' }) 
 
     if (isFull) {
         return (
-            <PartyTable
+            <CustomTable
                 columns={[
                     { label: 'S.No.', headerClassName: 'w-14 text-center' },
                     { label: 'Action', headerClassName: 'w-40' },
@@ -269,7 +269,7 @@ export default function PartyChangeLogSection({ partyId, variant = 'compact' }) 
                         </tr>
                     );
                 })}
-            </PartyTable>
+            </CustomTable>
         );
     }
 

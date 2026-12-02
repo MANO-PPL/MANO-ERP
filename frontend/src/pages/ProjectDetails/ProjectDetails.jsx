@@ -11,7 +11,6 @@ import LogoLoader from '../../components/LogoLoader';
 // Tab Components
 import Dashboard from './Dashboard';
 import Tasks from './Tasks';
-import WIP from './WIP';
 import Reports from './Reports';
 import GeneralDocuments from './GeneralDocuments/GeneralDocumentsIndex';
 import Drawings from './Drawings/DrawingsIndex';
@@ -109,7 +108,7 @@ const ProjectWorkspace = () => {
 
     const allowedTabs = useMemo(() => {
         const allTabs = [
-            'Dashboard', 'Tasks', 'WIP', 'Reports', 'General Documents', 'Spreadsheets', 'Drawings',
+            'Dashboard', 'Tasks', 'Reports', 'General Documents', 'Spreadsheets', 'Drawings',
             'Planning', 'Phases', 'Contracts', 'Quality', 'Safety', 'Billing', 'Resources',
             'Transactions', 'Approvals', 'Settings'
         ];
@@ -211,8 +210,6 @@ const ProjectWorkspace = () => {
                 return <Dashboard {...props} />;
             case 'Tasks':
                 return <Tasks {...props} />;
-            case 'WIP':
-                return <WIP {...props} />;
             case 'Reports':
                 return <Reports {...props} />;
             case 'General Documents':

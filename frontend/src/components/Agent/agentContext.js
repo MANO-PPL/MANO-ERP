@@ -1,5 +1,5 @@
 // No ERP service imports: only router UI state and already available display metadata.
-const PROJECT_TABS = ['Dashboard', 'Tasks', 'WIP', 'Reports', 'General Documents', 'Spreadsheets', 'Drawings',
+const PROJECT_TABS = ['Dashboard', 'Tasks', 'Reports', 'General Documents', 'Spreadsheets', 'Drawings',
     'Planning', 'Phases', 'Contracts', 'Quality', 'Safety', 'Billing', 'Material Management', 'Transactions', 'Approvals', 'Settings'];
 const RESOURCE_TABS = { directory: 'Directory', recipes: 'Recipes', rates: 'Rates', conversions: 'Conversions' };
 const MODULES = { projects: 'Projects', vendors: 'Vendors', clients: 'Clients', resources: 'Resources',
@@ -99,8 +99,6 @@ export function categorizedStarterPrompts(context) {
             local = ['Show bills of this project', 'View billing breakdown by type', `View summary of ${projLabel}`];
         } else if (tab === 'Tasks') {
             local = ['Show tasks of this project', 'List all tasks', 'View tasks by status'];
-        } else if (tab === 'WIP') {
-            local = ['Show WIP progress of this project', 'List WIP items', 'View WIP milestone status'];
         } else if (tab === 'Reports') {
             local = ['Show project reports & logs', 'List all project documents', `View summary of ${projLabel}`];
         } else if (tab === 'General Documents') {

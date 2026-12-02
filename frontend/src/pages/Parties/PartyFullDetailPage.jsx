@@ -28,7 +28,7 @@ import { buildPartiesCrumb, buildPartyTypeCrumb } from '../../config/breadcrumbR
 import PartyChangeLogSection from '../../components/PartyChangeLogSection';
 import PartySection from '../../components/PartySection';
 import PartyReadOnlyField from '../../components/PartyReadOnlyField';
-import PartyTable from '../../components/PartyTable';
+import CustomTable from '../../components/CustomTable';
 import ManageMetadataModal from '../../components/ManageMetadataModal';
 import MetadataSearchSelect from '../../components/MetadataSearchSelect';
 
@@ -1139,7 +1139,7 @@ export default function PartyFullDetailPage({
                                 </form>
                             )}
 
-                            <PartyTable
+                            <CustomTable
                                 columns={[
                                     { label: 'S.No.', headerClassName: 'w-14 text-center' },
                                     { label: 'Name' },
@@ -1232,13 +1232,13 @@ export default function PartyFullDetailPage({
                                         </tr>
                                     );
                                 })}
-                            </PartyTable>
+                            </CustomTable>
                         </div>
                     )}
 
                     {/* TAB 2: INTERACTIONS */}
                     {activeTab === 'interactions' && (
-                        <PartyTable
+                        <CustomTable
                                 columns={[
                                     { label: 'S.No.', headerClassName: 'w-14 text-center' },
                                     { label: 'Type', headerClassName: 'w-28' },
@@ -1283,7 +1283,7 @@ export default function PartyFullDetailPage({
                                         </td>
                                     </tr>
                                 ))}
-                            </PartyTable>
+                            </CustomTable>
                     )}
 
                     {/* TAB 3: AUDIT LOGS */}

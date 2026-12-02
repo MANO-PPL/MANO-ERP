@@ -180,7 +180,7 @@ export default function SortableColumnHeader({
                 aria-haspopup={hasDropdownMenu ? 'menu' : undefined}
                 aria-expanded={hasDropdownMenu ? isOpen : undefined}
             >
-                <span className="truncate">{label}</span>
+                <span className="whitespace-normal break-words leading-tight">{label}</span>
                 {activeOption?.icon ? (
                     React.createElement(activeOption.icon, { size: 12, className: 'shrink-0' })
                 ) : activeDirection === 'asc' ? (

@@ -23,7 +23,7 @@ import ManageMetadataModal from '../../components/ManageMetadataModal';
 import MetadataSearchSelect from '../../components/MetadataSearchSelect';
 import PartyChangeLogSection from '../../components/PartyChangeLogSection';
 import PartySection from '../../components/PartySection';
-import PartyTable from '../../components/PartyTable';
+import CustomTable from '../../components/CustomTable';
 
 const INTERACTION_TYPES = ['Call', 'WhatsApp', 'Email', 'Site Visit', 'Meeting'];
 
@@ -983,7 +983,7 @@ export default function PartyFormPage({
                                 </form>
                             )}
 
-                            <PartyTable
+                            <CustomTable
                                 columns={[
                                     { label: 'S.No.', headerClassName: 'w-14 text-center' },
                                     { label: 'Name' },
@@ -1069,7 +1069,7 @@ export default function PartyFormPage({
                                         </tr>
                                     );
                                 })}
-                            </PartyTable>
+                            </CustomTable>
                         </div>
                     )}
 
@@ -1158,7 +1158,7 @@ export default function PartyFormPage({
                                 </form>
                             )}
 
-                            <PartyTable
+                            <CustomTable
                                 columns={[
                                     { label: 'S.No.', headerClassName: 'w-14 text-center' },
                                     { label: 'Type', headerClassName: 'w-28' },
@@ -1222,7 +1222,7 @@ export default function PartyFormPage({
                                         )}
                                     </tr>
                                 ))}
-                            </PartyTable>
+                            </CustomTable>
                         </div>
                     )}
 

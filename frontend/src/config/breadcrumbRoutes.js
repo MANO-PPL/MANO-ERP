@@ -118,6 +118,14 @@ export const buildRouteBreadcrumbs = ({ pathname = '/', search = '', hash = '', 
     if (pathname === '/projects/create' || pathname === '/projects/new') {
         return wrap([buildProjectsCrumb(hasPermission), { label: 'Create Project', to: pathname }]);
     }
+    if (/^\/projects\/[^/]+\/edit$/.test(pathname)) {
+        const projectId = pathname.split('/')[2];
+        return wrap([
+            buildProjectsCrumb(hasPermission),
+            { label: `Project ${projectId}`, to: `/projects/${projectId}` },
+            { label: 'Edit', to: pathname }
+        ]);
+    }
     if (pathname.startsWith('/projects/')) {
         const projectId = pathname.split('/')[2];
         return wrap([buildProjectsCrumb(hasPermission), { label: `Project ${projectId}`, to: `/projects/${projectId}` }]);

@@ -1,32 +1,66 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
-    ChevronDown, ChevronRight, Filter, Search, Plus, Pencil, Trash2, X, Check, GripVertical,
-    LayoutList, LayoutGrid, Clock, AlertCircle, CheckCircle2, UserPlus, Calendar, ArrowRight,
-    Tag, SlidersHorizontal, Layers, Sparkles, AlertTriangle, User, MoreVertical,
-    Copy, ClipboardPaste, Download, RotateCcw, ArrowDown, ArrowRight as ArrowRightIcon
+    ChevronDown, ChevronRight, Search, Plus, X, Check,
+    LayoutList, LayoutGrid, UserPlus, Copy, Download, RotateCcw,
+    Pencil, Trash2, Loader2
 } from 'lucide-react';
-import CustomDatePicker from '../../components/CustomDatePicker';
+import CustomTable from '../../components/CustomTable';
+import FilterPopover from '../../components/FilterPopover';
+import TaskBoard, { isTaskOverdue, getPriorityColor } from '../../components/TaskBoard';
 import { tasksApi } from '../../services/tasksApi';
 import { projectApi } from '../../services/projectApi';
 import { toast } from 'react-toastify';
-import PageSkeleton from '../../components/PageSkeleton';
 
-// Editable columns for Excel grid
-const TASK_GRID_COLS = ['task_code', 'name', 'status', 'priority', 'startDate', 'dueDate', 'duration'];
+const toDateInputValue = (val) => {
+    if (!val) return '';
+    if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)) {
+        return val.slice(0, 10);
+    }
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return '';
+    return d.toISOString().slice(0, 10);
+};
+
+const AutoSizeTextarea = ({ value, onChange, placeholder = '', disabled = false, className = '', onKeyDown }) => {
+    const ref = useRef(null);
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    }, [value]);
+
+    return (
+        <textarea
+            ref={ref}
+            rows={1}
+            value={value ?? ''}
+            disabled={disabled}
+            placeholder={placeholder}
+            onChange={onChange}
+            onKeyDown={onKeyDown}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full min-w-[160px] resize-none overflow-hidden bg-white dark:bg-[#0d1117] border border-gray-300 dark:border-gh-border focus:border-blue-500 rounded px-2 py-1 text-xs leading-snug outline-none transition-colors disabled:opacity-60 ${className}`}
+        />
+    );
+};
 
 const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
     const { id: projectId } = useParams();
     const canWrite = isAdmin || (projectPermissions && projectPermissions['Tasks'] >= 2);
 
-    useEffect(() => {
-        setExtraBreadcrumbs([]);
-    }, [setExtraBreadcrumbs]);
-
     const [searchParams, setSearchParams] = useSearchParams();
     const statusFilter = searchParams.get('status') || 'All';
     const priorityFilter = searchParams.get('priority') || 'All';
+    const assigneeFilter = searchParams.get('assignee') || 'All';
+    const groupBy = searchParams.get('groupBy') || 'status'; // 'status' or 'assignee'
     const viewMode = searchParams.get('view') || 'list'; // 'list' or 'board'
+
+    useEffect(() => {
+        setExtraBreadcrumbs([]);
+    }, [setExtraBreadcrumbs]);
 
     const setStatusFilter = (status) => {
         const newParams = new URLSearchParams(searchParams);
@@ -42,6 +76,30 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         setSearchParams(newParams);
     };
 
+    const setAssigneeFilter = (assignee) => {
+        const newParams = new URLSearchParams(searchParams);
+        if (!assignee || assignee === 'All') newParams.delete('assignee');
+        else newParams.set('assignee', String(assignee));
+        setSearchParams(newParams);
+    };
+
+    const setGroupBy = (mode) => {
+        const newParams = new URLSearchParams(searchParams);
+        if (!mode || mode === 'status') newParams.delete('groupBy');
+        else newParams.set('groupBy', mode);
+        setSearchParams(newParams);
+    };
+
+    const resetAllFilters = () => {
+        const newParams = new URLSearchParams(searchParams);
+        newParams.delete('status');
+        newParams.delete('priority');
+        newParams.delete('assignee');
+        newParams.delete('groupBy');
+        setSearchParams(newParams);
+        setSearchTerm('');
+    };
+
     const setViewMode = (view) => {
         const newParams = new URLSearchParams(searchParams);
         if (view === 'list') newParams.delete('view');
@@ -50,55 +108,37 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
     };
 
     const [searchTerm, setSearchTerm] = useState('');
-    const [quickStatFilter, setQuickStatFilter] = useState('all'); // 'all', 'completed', 'in_progress', 'high_priority', 'overdue'
 
     const [taskData, setTaskData] = useState([]);
     const [projectMembers, setProjectMembers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [expandedLists, setExpandedLists] = useState({});
 
-    const [addingTaskInList, setAddingTaskInList] = useState(null); // categoryName
-    const [editingCategory, setEditingCategory] = useState(null); // { id, name }
-    const [editingTaskName, setEditingTaskName] = useState(null); // { id, name }
-    const [activeToolbarDropdown, setActiveToolbarDropdown] = useState(null);
     const [activeDropdown, setActiveDropdown] = useState(null); // { taskId, field }
     const [assigneePopoverTaskId, setAssigneePopoverTaskId] = useState(null);
-    const [selectedTaskForDrawer, setSelectedTaskForDrawer] = useState(null);
+    const [editingTaskId, setEditingTaskId] = useState(null);
+    const [editDraft, setEditDraft] = useState(null);
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [expandedDetailTaskId, setExpandedDetailTaskId] = useState(null);
+    const [highlightedTaskId, setHighlightedTaskId] = useState(null);
+    const [renamingCategory, setRenamingCategory] = useState(null); // { id, name }
+    const [addingTaskCategoryId, setAddingTaskCategoryId] = useState(null);
+    const [newTaskName, setNewTaskName] = useState('');
+    const [creatingTask, setCreatingTask] = useState(false);
+    const [showAddListRow, setShowAddListRow] = useState(false);
+    const [newListName, setNewListName] = useState('');
+    const [creatingList, setCreatingList] = useState(false);
 
-    const [newTask, setNewTask] = useState({
-        name: '',
-        status: 'open',
-        startDate: '',
-        dueDate: '',
-        priority: 'Medium'
-    });
-
-    const [hoveredRow, setHoveredRow] = useState(null); // { groupIdx, taskIdx }
-    const [hoveredCategory, setHoveredCategory] = useState(null); // categoryId
-
-    // Drag and Drop State
-    const [draggedItem, setDraggedItem] = useState(null); // { groupIdx, taskIdx }
-    const [draggedBoardTaskId, setDraggedBoardTaskId] = useState(null);
-
-    // ── Excel Grid State ───────────────────────────────────────────────────────
-    const [selectionAnchor, setSelectionAnchor] = useState(null);  // { r: flatRowIndex, c: colIndex }
-    const [selectionFocus, setSelectionFocus] = useState(null);
-    const [isMouseDown, setIsMouseDown] = useState(false);
-    const [editingCell, setEditingCell] = useState(null);          // { flatRowIndex, colName }
-    const [contextMenu, setContextMenu] = useState(null);          // { x, y, r, c }
-    const [selectedRowIds, setSelectedRowIds] = useState(new Set());
-    const undoStackRef = useRef([]);
-    const clipboardRef = useRef(null);   // internal clipboard: { rows: string[][], colStart: number }
-    const tableContainerRef = useRef(null);
-    const taskDataRef = useRef(taskData);
-    useEffect(() => { taskDataRef.current = taskData; }, [taskData]);
+    const searchInputRef = useRef(null);
+    const rowRefs = useRef({});
+    const addListInputRef = useRef(null);
 
     const statusOptions = [
-        { label: 'open', color: 'bg-gray-100 text-gray-800 dark:bg-gray-800/60 dark:text-gray-400 border border-gray-200 dark:border-gray-700' },
-        { label: 'in progress', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50' },
-        { label: 'on hold', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300 border border-orange-200 dark:border-orange-800/50' },
-        { label: 'completed', color: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 border border-green-200 dark:border-green-800/50' },
-        { label: 'cancelled', color: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300 border border-red-200 dark:border-red-800/50' }
+        { label: 'open', color: 'text-gray-600 dark:text-gray-400' },
+        { label: 'in progress', color: 'text-blue-600 dark:text-blue-400' },
+        { label: 'on hold', color: 'text-orange-600 dark:text-orange-400' },
+        { label: 'completed', color: 'text-green-600 dark:text-green-400' },
+        { label: 'cancelled', color: 'text-red-600 dark:text-red-400' }
     ];
 
     const priorityOptions = [
@@ -108,235 +148,43 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         { label: 'None', color: 'text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-700' }
     ];
 
-    const boardColumns = [
-        { id: 'open', label: 'Open', color: 'text-gray-600 dark:text-gray-400', accent: 'bg-gray-400' },
-        { id: 'in progress', label: 'In Progress', color: 'text-blue-600 dark:text-blue-400', accent: 'bg-blue-500' },
-        { id: 'on hold', label: 'On Hold', color: 'text-orange-600 dark:text-orange-400', accent: 'bg-orange-500' },
-        { id: 'completed', label: 'Completed', color: 'text-green-600 dark:text-green-400', accent: 'bg-green-500' },
-        { id: 'cancelled', label: 'Cancelled', color: 'text-red-600 dark:text-red-400', accent: 'bg-red-500' }
-    ];
-
     // Global listener to close dropdowns on outer click
     useEffect(() => {
         const handleGlobalClick = () => {
             setActiveDropdown(null);
-            setActiveToolbarDropdown(null);
             setAssigneePopoverTaskId(null);
-            setContextMenu(null);
         };
         document.addEventListener('click', handleGlobalClick);
         return () => document.removeEventListener('click', handleGlobalClick);
     }, []);
 
-    // ── Excel: Build flat ordered task list for grid row indexing ───────────
-    // This maps flat row index → { task, groupIdx, taskIdx }
-    const flatGridRows = useMemo(() => {
-        const rows = [];
-        taskData.forEach((group, groupIdx) => {
-            if (expandedLists[group.listName]) {
-                (group.tasks || []).forEach((task, taskIdx) => {
-                    rows.push({ task, groupIdx, taskIdx, groupId: group.id });
-                });
-            }
-        });
-        return rows;
-    }, [taskData, expandedLists]);
-
-    useEffect(() => {
-        const selectedTask = selectedTaskForDrawer || (selectedRowIds.size === 1
-            ? flatGridRows.find(({ task }) => selectedRowIds.has(task.id))?.task
-            : null);
-        window.dispatchEvent(new CustomEvent('active-entity-updated', {
-            detail: selectedTask ? {
-                selectedEntityType: 'task', selectedEntityId: selectedTask.id,
-                selectedEntityName: selectedTask.name, activeTab: 'Tasks',
-            } : null,
-        }));
-        return () => window.dispatchEvent(new CustomEvent('active-entity-updated', { detail: null }));
-    }, [selectedTaskForDrawer, selectedRowIds, flatGridRows]);
-
-    const getSelectionBounds = useCallback(() => {
-        if (!selectionAnchor || !selectionFocus) return null;
-        return {
-            minRow: Math.min(selectionAnchor.r, selectionFocus.r),
-            maxRow: Math.max(selectionAnchor.r, selectionFocus.r),
-            minCol: Math.min(selectionAnchor.c, selectionFocus.c),
-            maxCol: Math.max(selectionAnchor.c, selectionFocus.c),
-        };
-    }, [selectionAnchor, selectionFocus]);
-
-    const isCellSelected = useCallback((r, c) => {
-        const bounds = getSelectionBounds();
-        if (!bounds) return false;
-        return r >= bounds.minRow && r <= bounds.maxRow && c >= bounds.minCol && c <= bounds.maxCol;
-    }, [getSelectionBounds]);
-
-    const isAnchorCell = useCallback((r, c) => {
-        return selectionAnchor?.r === r && selectionAnchor?.c === c;
-    }, [selectionAnchor]);
-
-    // Push undo snapshot
-    const pushUndoState = useCallback(() => {
-        undoStackRef.current.push(JSON.parse(JSON.stringify(taskDataRef.current)));
-        if (undoStackRef.current.length > 50) undoStackRef.current.shift();
-    }, []);
-
-    // ── Excel: Copy to clipboard (internal buffer + system clipboard best-effort) ──
-    const handleExcelCopy = useCallback((copyFullRows = false) => {
-        const activeEl = document.activeElement?.tagName?.toLowerCase();
-        if (activeEl === 'input' || activeEl === 'textarea') return;
-        const bounds = getSelectionBounds();
-        if (!bounds) return;
-        // If copying full rows (triggered from row-number click copy), use all columns
-        const colMin = copyFullRows ? 0 : bounds.minCol;
-        const colMax = copyFullRows ? TASK_GRID_COLS.length - 1 : bounds.maxCol;
-
-        const lines = [];
-        for (let r = bounds.minRow; r <= bounds.maxRow; r++) {
-            const row = flatGridRows[r];
-            if (!row) continue;
-            const cells = [];
-            for (let c = colMin; c <= colMax; c++) {
-                const col = TASK_GRID_COLS[c];
-                cells.push(String(row.task[col] ?? ''));
-            }
-            lines.push(cells);
-        }
-
-        // Store in internal buffer (works even without clipboard permission)
-        clipboardRef.current = { rows: lines, colStart: colMin };
-
-        // Also attempt writing to system clipboard (may fail on non-HTTPS / no permission)
-        const tsvText = lines.map(r => r.join('\t')).join('\n');
-        navigator.clipboard.writeText(tsvText).catch(() => { /* silently ignore */ });
-
-        const rowCount = bounds.maxRow - bounds.minRow + 1;
-        toast.info(`Copied ${rowCount} row${rowCount > 1 ? 's' : ''} (${colMax - colMin + 1} col${colMax - colMin > 0 ? 's' : ''}) to clipboard`);
-    }, [getSelectionBounds, flatGridRows]);
-
-    // ── Copy entire rows (cols 0..N) ────────────────────────────────────────
-    const handleCopyRows = useCallback(() => {
-        const bounds = getSelectionBounds();
-        if (!bounds) return;
-        const lines = [];
-        for (let r = bounds.minRow; r <= bounds.maxRow; r++) {
-            const row = flatGridRows[r];
-            if (!row) continue;
-            lines.push(TASK_GRID_COLS.map(col => String(row.task[col] ?? '')));
-        }
-        clipboardRef.current = { rows: lines, colStart: 0 };
-        const tsvText = lines.map(r => r.join('\t')).join('\n');
-        navigator.clipboard.writeText(tsvText).catch(() => { });
-        toast.info(`Copied ${lines.length} full row${lines.length > 1 ? 's' : ''} to clipboard`);
-    }, [getSelectionBounds, flatGridRows]);
-
-    // ── Shared paste logic (works from internal buffer or raw TSV text) ──────
-    const applyPasteData = useCallback((text, colStart) => {
-        if (!canWrite || !selectionAnchor) return;
-        const lines = text.split('\n').filter(l => l.trim() !== '');
-        if (lines.length === 0) return;
-        pushUndoState();
-        const startRow = selectionAnchor.r;
-        const updatedData = JSON.parse(JSON.stringify(taskDataRef.current));
-        let numCells = 0;
-        lines.forEach((line, ri) => {
-            const cells = line.split('\t');
-            const rowEntry = flatGridRows[startRow + ri];
-            if (!rowEntry) return;
-            const { groupIdx, taskIdx } = rowEntry;
-            cells.forEach((val, ci) => {
-                const col = TASK_GRID_COLS[colStart + ci];
-                if (!col || col === 'duration') return;
-                updatedData[groupIdx].tasks[taskIdx][col] = val.trim();
-                numCells++;
+    // Toolbar copy/fill/undo helpers (lightweight compatibility for shared toolbar buttons)
+    const handleExcelCopy = useCallback(() => {
+        const headers = ['Section', 'Task Code', 'Task Name', 'Status', 'Priority', 'Start Date', 'Due Date', 'Duration'];
+        const lines = [headers.join('\t')];
+        taskData.forEach(group => {
+            (group.tasks || []).forEach(task => {
+                lines.push([
+                    group.listName,
+                    task.task_code || task.id,
+                    task.name || '',
+                    task.status || '',
+                    task.priority || '',
+                    task.startDate || '',
+                    task.dueDate || '',
+                    task.duration || ''
+                ].join('\t'));
             });
-            // Recalc duration
-            const t = updatedData[groupIdx].tasks[taskIdx];
-            if (t.startDate && t.dueDate) {
-                const s = new Date(t.startDate), d = new Date(t.dueDate);
-                if (!isNaN(s) && !isNaN(d) && d >= s) {
-                    const days = Math.ceil((d - s) / 86400000) + 1;
-                    t.duration = `${days} day${days > 1 ? 's' : ''}`;
-                }
-            }
         });
-        setTaskData(updatedData);
-        toast.success(`Pasted ${numCells} cell${numCells !== 1 ? 's' : ''}`);
-    }, [canWrite, selectionAnchor, flatGridRows, pushUndoState]);
+        navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+        toast.info(`Copied ${lines.length - 1} tasks to clipboard`);
+    }, [taskData]);
 
-    // ── Excel: Paste — reads from internal buffer first, then falls back ─────
-    const handleExcelPaste = useCallback(() => {
-        if (!canWrite || !selectionAnchor) return;
-        const activeEl = document.activeElement?.tagName?.toLowerCase();
-        if (activeEl === 'input' || activeEl === 'textarea') return;
-        // Use internal buffer (avoids 'Read permission denied' error)
-        if (clipboardRef.current) {
-            const { rows, colStart } = clipboardRef.current;
-            applyPasteData(rows.map(r => r.join('\t')).join('\n'), colStart);
-            return;
-        }
-        // Fallback: try system clipboard
-        navigator.clipboard.readText()
-            .then(text => applyPasteData(text, selectionAnchor.c))
-            .catch(() => toast.warning('Paste: Use Ctrl+C first within this page, then Ctrl+V to paste.'));
-    }, [canWrite, selectionAnchor, applyPasteData]);
-
-    // ── Listen to browser native paste events (also handles external Excel pastes) ──
-    useEffect(() => {
-        const onNativePaste = (e) => {
-            const activeEl = document.activeElement?.tagName?.toLowerCase();
-            if (activeEl === 'input' || activeEl === 'textarea' || activeEl === 'select') return;
-            if (!selectionAnchor || !canWrite) return;
-            const text = e.clipboardData?.getData('text/plain');
-            if (!text) return;
-            e.preventDefault();
-            applyPasteData(text, selectionAnchor.c);
-        };
-        window.addEventListener('paste', onNativePaste);
-        return () => window.removeEventListener('paste', onNativePaste);
-    }, [selectionAnchor, canWrite, applyPasteData]);
-
-    // ── Excel: Fill Down ────────────────────────────────────────────────────
-    const handleFillDown = useCallback(() => {
-        if (!canWrite) return;
-        const bounds = getSelectionBounds();
-        if (!bounds || bounds.minRow === bounds.maxRow) return;
-        pushUndoState();
-        const updatedData = JSON.parse(JSON.stringify(taskDataRef.current));
-        const sourceRow = flatGridRows[bounds.minRow];
-        if (!sourceRow) return;
-        const sourceTask = updatedData[sourceRow.groupIdx].tasks[sourceRow.taskIdx];
-        for (let r = bounds.minRow + 1; r <= bounds.maxRow; r++) {
-            const rowEntry = flatGridRows[r];
-            if (!rowEntry) continue;
-            const t = updatedData[rowEntry.groupIdx].tasks[rowEntry.taskIdx];
-            for (let c = bounds.minCol; c <= bounds.maxCol; c++) {
-                const col = TASK_GRID_COLS[c];
-                if (col && col !== 'duration' && col !== 'task_code') {
-                    t[col] = sourceTask[col];
-                }
-            }
-            if (t.startDate && t.dueDate) {
-                const s = new Date(t.startDate), d = new Date(t.dueDate);
-                if (!isNaN(s) && !isNaN(d) && d >= s) {
-                    const days = Math.ceil((d - s) / 86400000) + 1;
-                    t.duration = `${days} day${days > 1 ? 's' : ''}`;
-                }
-            }
-        }
-        setTaskData(updatedData);
-        toast.success(`Filled down ${bounds.maxRow - bounds.minRow} row(s)`);
-    }, [canWrite, getSelectionBounds, flatGridRows, pushUndoState]);
-
-    // ── Excel: Undo ─────────────────────────────────────────────────────────
     const handleExcelUndo = useCallback(() => {
-        if (undoStackRef.current.length === 0) return;
-        const prev = undoStackRef.current.pop();
-        setTaskData(prev);
-        toast.info('Undo applied');
+        toast.info('Nothing to undo');
     }, []);
 
-    // ── Excel: CSV Export ───────────────────────────────────────────────────
+    // CSV Export
     const handleCSVExport = useCallback(() => {
         const headers = ['Section', 'Task Code', 'Task Name', 'Status', 'Priority', 'Start Date', 'Due Date', 'Duration'];
         const rows = [];
@@ -369,206 +217,9 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         toast.success(`Exported ${rows.length} tasks to CSV`);
     }, [taskData]);
 
-    const searchInputRef = useRef(null);
-    const [customColWidths, setCustomColWidths] = useState({});
-    const selectionAnchorRef = useRef(selectionAnchor);
-    selectionAnchorRef.current = selectionAnchor;
-    const selectionFocusRef = useRef(selectionFocus);
-    selectionFocusRef.current = selectionFocus;
-
-    const COLUMN_LABELS = {
-        task_code: 'Task ID',
-        name: 'Task Name',
-        assigneeIds: 'Assignee',
-        status: 'Status',
-        priority: 'Priority',
-        startDate: 'Start Date',
-        dueDate: 'Due Date',
-        duration: 'Duration'
-    };
-
-    const handleColumnHeaderDoubleClick = useCallback((colName) => {
-        let maxLen = (COLUMN_LABELS[colName] || colName).length;
-        flatGridRows.forEach(row => {
-            const val = String(row.task[colName] ?? '');
-            if (val.length > maxLen) maxLen = val.length;
-        });
-        const computedWidth = Math.max(100, Math.min(450, maxLen * 8.5 + 32));
-        setCustomColWidths(prev => {
-            if (prev[colName]) {
-                const next = { ...prev };
-                delete next[colName];
-                return next;
-            }
-            return { ...prev, [colName]: `${computedWidth}px` };
-        });
-        toast.info(`Adjusted width for "${COLUMN_LABELS[colName] || colName}"`);
-    }, [flatGridRows]);
-
-    // ── Excel: Fill Right ───────────────────────────────────────────────────
-    const handleFillRight = useCallback(() => {
-        if (!canWrite) return;
-        const bounds = getSelectionBounds();
-        if (!bounds || bounds.minCol === bounds.maxCol) return;
-        pushUndoState();
-        const updatedData = JSON.parse(JSON.stringify(taskDataRef.current));
-        for (let r = bounds.minRow; r <= bounds.maxRow; r++) {
-            const rowEntry = flatGridRows[r];
-            if (!rowEntry) continue;
-            const t = updatedData[rowEntry.groupIdx].tasks[rowEntry.taskIdx];
-            const sourceCol = TASK_GRID_COLS[bounds.minCol];
-            if (!sourceCol || sourceCol === 'duration' || sourceCol === 'task_code') continue;
-            const sourceVal = t[sourceCol];
-            for (let c = bounds.minCol + 1; c <= bounds.maxCol; c++) {
-                const col = TASK_GRID_COLS[c];
-                if (col && col !== 'duration' && col !== 'task_code') {
-                    t[col] = sourceVal;
-                }
-            }
-        }
-        setTaskData(updatedData);
-        toast.success(`Filled right across selected columns`);
-    }, [canWrite, getSelectionBounds, flatGridRows, pushUndoState]);
-
-    // Mouse up anywhere stops range selection
-    useEffect(() => {
-        const onMouseUp = () => setIsMouseDown(false);
-        window.addEventListener('mouseup', onMouseUp);
-        return () => window.removeEventListener('mouseup', onMouseUp);
-    }, []);
-
-    // Context menu handler
-    const handleContextMenu = useCallback((e, r, c) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const bounds = getSelectionBounds();
-        if (!bounds || r < bounds.minRow || r > bounds.maxRow || c < bounds.minCol || c > bounds.maxCol) {
-            setSelectionAnchor({ r, c });
-            setSelectionFocus({ r, c });
-        }
-        setContextMenu({
-            x: Math.min(e.clientX, window.innerWidth - 220),
-            y: Math.min(e.clientY, window.innerHeight - 260),
-            r, c
-        });
-    }, [getSelectionBounds]);
-
-    const handleCellMouseDown = useCallback((e, r, c) => {
-        if (e.button !== 0) return;
-        e.stopPropagation();
-        e.preventDefault();
-        setEditingCell(null);
-        setContextMenu(null);
-        if (e.shiftKey && selectionAnchor) {
-            setSelectionFocus({ r, c });
-        } else {
-            setSelectionAnchor({ r, c });
-            setSelectionFocus({ r, c });
-        }
-        setIsMouseDown(true);
-    }, [selectionAnchor]);
-
-    const handleCellMouseOver = useCallback((r, c) => {
-        if (isMouseDown) setSelectionFocus({ r, c });
-    }, [isMouseDown]);
-
-    const handleCellDoubleClick = useCallback((r, c, colName) => {
-        if (!canWrite || colName === 'duration') return;
-        setEditingCell({ r, c, colName });
-    }, [canWrite]);
-
-    // Delete selected cells
-    const handleDeleteSelected = useCallback(() => {
-        if (!canWrite) return;
-        const bounds = getSelectionBounds();
-        if (!bounds) return;
-        pushUndoState();
-        const updatedData = JSON.parse(JSON.stringify(taskDataRef.current));
-        for (let r = bounds.minRow; r <= bounds.maxRow; r++) {
-            const rowEntry = flatGridRows[r];
-            if (!rowEntry) continue;
-            for (let c = bounds.minCol; c <= bounds.maxCol; c++) {
-                const col = TASK_GRID_COLS[c];
-                if (!col || col === 'duration' || col === 'task_code') continue;
-                updatedData[rowEntry.groupIdx].tasks[rowEntry.taskIdx][col] = '';
-            }
-        }
-        setTaskData(updatedData);
-        toast.info('Cleared selected cells');
-    }, [canWrite, getSelectionBounds, flatGridRows, pushUndoState]);
-
-    // Select all rows
-    const handleSelectAll = useCallback(() => {
-        if (flatGridRows.length === 0) return;
-        setSelectionAnchor({ r: 0, c: 0 });
-        setSelectionFocus({ r: flatGridRows.length - 1, c: TASK_GRID_COLS.length - 1 });
-        setSelectedRowIds(new Set(flatGridRows.map(row => row.task.id)));
-    }, [flatGridRows]);
-
-    // Click on row number to select full row
-    const handleRowNumberClick = useCallback((e, r) => {
-        e.stopPropagation();
-        const row = flatGridRows[r];
-        if (!row) return;
-        if (e.shiftKey && selectionAnchor) {
-            setSelectionFocus({ r, c: TASK_GRID_COLS.length - 1 });
-            setSelectionAnchor(prev => ({ ...prev, c: 0 }));
-        } else if (e.ctrlKey || e.metaKey) {
-            setSelectedRowIds(prev => {
-                const next = new Set(prev);
-                if (next.has(row.task.id)) next.delete(row.task.id);
-                else next.add(row.task.id);
-                return next;
-            });
-        } else {
-            setSelectionAnchor({ r, c: 0 });
-            setSelectionFocus({ r, c: TASK_GRID_COLS.length - 1 });
-            setSelectedRowIds(new Set([row.task.id]));
-        }
-    }, [flatGridRows, selectionAnchor]);
-
-    // Delete selected rows
-    const handleDeleteSelectedRows = useCallback(async () => {
-        if (!canWrite || selectedRowIds.size === 0) return;
-        if (!window.confirm(`Delete ${selectedRowIds.size} selected task(s)?`)) return;
-        const ids = Array.from(selectedRowIds);
-        pushUndoState();
-        setTaskData(prev => prev.map(g => ({ ...g, tasks: g.tasks.filter(t => !ids.includes(t.id)) })));
-        setSelectedRowIds(new Set());
-        setSelectionAnchor(null);
-        setSelectionFocus(null);
-        try {
-            await Promise.all(ids.map(id => tasksApi.deleteTask(projectId, id)));
-            toast.success(`Deleted ${ids.length} task(s)`);
-        } catch (e) {
-            toast.error('Some deletions failed');
-        }
-    }, [canWrite, selectedRowIds, projectId, pushUndoState]);
-
-    // Inline cell value update commit
-    const handleCellCommit = useCallback((r, colName, value) => {
-        const rowEntry = flatGridRows[r];
-        if (!rowEntry) return;
-        setEditingCell(null);
-        handleSaveTaskField(rowEntry.task.id, colName, value);
-    }, [flatGridRows]);
-
     const getStatusColor = (status) => {
         const found = statusOptions.find(opt => opt.label.toLowerCase() === status?.toLowerCase());
-        return found ? found.color : 'bg-gray-100 text-gray-800 dark:bg-gray-800/60 dark:text-gray-400';
-    };
-
-    const getPriorityColor = (priority) => {
-        const found = priorityOptions.find(opt => opt.label.toLowerCase() === priority?.toLowerCase());
-        return found ? found.color : 'text-gray-400 dark:text-gray-500';
-    };
-
-    const isTaskOverdue = (task) => {
-        if (!task.dueDate || task.status?.toLowerCase() === 'completed' || task.status?.toLowerCase() === 'cancelled') return false;
-        const due = new Date(task.dueDate);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        return due < today;
+        return found ? found.color : 'text-gray-600 dark:text-gray-400';
     };
 
     const getDurationText = (startStr, endStr) => {
@@ -628,100 +279,19 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
     const toggleList = (listName) => {
         setExpandedLists(prev => ({
             ...prev,
-            [listName]: !prev[listName]
+            [listName]: prev[listName] === false
         }));
-    };
-
-    const handleAddTaskClick = (listName) => {
-        setAddingTaskInList(listName);
-        setNewTask({
-            name: '',
-            status: 'open',
-            startDate: new Date().toISOString().split('T')[0],
-            dueDate: new Date().toISOString().split('T')[0],
-            priority: 'Medium'
-        });
-    };
-
-    // OPTIMISTIC TASK CREATION
-    const handleSaveTask = async (categoryId) => {
-        if (!newTask.name.trim()) {
-            return toast.error('Task name is required');
-        }
-
-        const previousTaskData = JSON.parse(JSON.stringify(taskData));
-        const tempId = `temp-${Date.now()}`;
-
-        let calculatedDurationVal = null;
-        if (newTask.startDate && newTask.dueDate) {
-            const start = new Date(newTask.startDate);
-            const end = new Date(newTask.dueDate);
-            if (end >= start) {
-                calculatedDurationVal = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
-            }
-        }
-
-        const tempTask = {
-            id: tempId,
-            task_code: 'T-New',
-            name: newTask.name,
-            owner: 'Nice Bike',
-            status: newTask.status,
-            startDate: newTask.startDate || '',
-            dueDate: newTask.dueDate || '',
-            duration: calculatedDurationVal ? `${calculatedDurationVal} days` : 'Auto',
-            priority: newTask.priority,
-            assigneeIds: []
-        };
-
-        setTaskData(currentData => currentData.map(group => {
-            if (group.id === categoryId) {
-                return {
-                    ...group,
-                    tasks: [...group.tasks, tempTask]
-                };
-            }
-            return group;
-        }));
-        setAddingTaskInList(null);
-
-        try {
-            const res = await tasksApi.createTask(projectId, {
-                category_id: categoryId,
-                name: newTask.name,
-                status: newTask.status,
-                priority: newTask.priority,
-                start_date: newTask.startDate || null,
-                due_date: newTask.dueDate || null,
-                duration: calculatedDurationVal
-            });
-
-            if (res.success) {
-                setTaskData(currentData => currentData.map(group => {
-                    if (group.id === categoryId) {
-                        return {
-                            ...group,
-                            tasks: group.tasks.map(t => t.id === tempId ? res.task : t)
-                        };
-                    }
-                    return group;
-                }));
-                toast.success('Task created successfully');
-            }
-        } catch (err) {
-            console.error("Failed to create task:", err);
-            toast.error("Failed to create task. Reverting changes.");
-            setTaskData(previousTaskData);
-        }
     };
 
     const handleOptionSelect = (taskId, type, value) => {
+        if (!canWrite) return;
         handleSaveTaskField(taskId, type, value);
         setActiveDropdown(null);
     };
 
-    // OPTIMISTIC TASK UPDATE (INLINE AUTO-SAVE)
+    // OPTIMISTIC TASK UPDATE (Board / Direct)
     const handleSaveTaskField = async (taskId, field, value) => {
+        if (!canWrite) return;
         let foundTask = null;
         let categoryIdx = -1;
         let taskIdx = -1;
@@ -736,7 +306,11 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         });
 
         if (!foundTask) return;
-        if (foundTask[field] === value) return;
+        const normalizedExisting = (field === 'startDate' || field === 'dueDate')
+            ? toDateInputValue(foundTask[field])
+            : (foundTask[field] ?? '');
+        const normalizedNext = value ?? '';
+        if (normalizedExisting === normalizedNext) return;
 
         const previousTaskData = JSON.parse(JSON.stringify(taskData));
 
@@ -751,10 +325,6 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         updatedData[categoryIdx].tasks[taskIdx] = taskToUpdate;
         setTaskData(updatedData);
 
-        if (selectedTaskForDrawer?.id === taskId) {
-            setSelectedTaskForDrawer(prev => prev ? { ...prev, [field]: value } : null);
-        }
-
         try {
             let payloadField = field;
             if (field === 'startDate') payloadField = 'start_date';
@@ -765,14 +335,14 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                 if (taskToUpdate.startDate && taskToUpdate.dueDate) {
                     const s = new Date(taskToUpdate.startDate);
                     const d = new Date(taskToUpdate.dueDate);
-                    if (d >= s) {
+                    if (!isNaN(s.getTime()) && !isNaN(d.getTime()) && d >= s) {
                         durationVal = Math.ceil((d - s) / (1000 * 60 * 60 * 24)) + 1;
                     }
                 }
             }
 
             const apiPayload = {
-                [payloadField]: value || null
+                [payloadField]: value === '' ? null : value
             };
             if (durationVal !== undefined) {
                 apiPayload.duration = durationVal;
@@ -786,155 +356,129 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         }
     };
 
-    // ── Excel: Global keyboard shortcuts ────────────────────────────────────
-    useEffect(() => {
-        const handler = (e) => {
-            const activeEl = document.activeElement?.tagName?.toLowerCase();
-            const isTyping = activeEl === 'input' || activeEl === 'textarea' || activeEl === 'select';
+    const startEditingTask = (task) => {
+        if (!canWrite || savingEdit) return;
+        setExpandedDetailTaskId(null);
+        setEditingTaskId(task.id);
+        setEditDraft({
+            name: task.name || '',
+            description: task.description || '',
+            status: task.status || 'open',
+            priority: task.priority || 'None',
+            startDate: toDateInputValue(task.startDate),
+            dueDate: toDateInputValue(task.dueDate),
+            assigneeIds: [...(task.assigneeIds || [])]
+        });
+        setActiveDropdown(null);
+        setAssigneePopoverTaskId(null);
+    };
 
-            if (e.key === 'Escape') {
-                setEditingCell(null);
-                setSelectionAnchor(null);
-                setSelectionFocus(null);
-                setSelectedRowIds(new Set());
-                return;
-            }
+    const handleDiscardEdit = () => {
+        if (savingEdit) return;
+        setEditingTaskId(null);
+        setEditDraft(null);
+        setActiveDropdown(null);
+        setAssigneePopoverTaskId(null);
+    };
 
-            const isMac = navigator.platform.toUpperCase().includes('MAC');
-            const mod = isMac ? e.metaKey : e.ctrlKey;
+    const toggleDraftAssignee = (memberUserId) => {
+        if (!editDraft) return;
+        if ((editDraft.status || '').toLowerCase() === 'completed') {
+            return toast.warning('Cannot add or change assignees on a completed task');
+        }
+        setEditDraft(prev => {
+            const cur = prev.assigneeIds || [];
+            const exists = cur.includes(memberUserId);
+            return {
+                ...prev,
+                assigneeIds: exists ? cur.filter(id => id !== memberUserId) : [...cur, memberUserId]
+            };
+        });
+    };
 
-            // Ctrl+F Search
-            if (mod && (e.key === 'f' || e.key === 'F')) {
-                e.preventDefault();
-                if (searchInputRef.current) {
-                    searchInputRef.current.focus();
-                    searchInputRef.current.select();
-                }
-                return;
-            }
+    const handleCommitEdit = async (task) => {
+        if (!canWrite || !editDraft || savingEdit) return;
+        const trimmedName = (editDraft.name || '').trim();
+        if (!trimmedName) {
+            toast.warning('Task name is required');
+            return;
+        }
 
-            // Ctrl+S Save
-            if (mod && (e.key === 's' || e.key === 'S')) {
-                e.preventDefault();
-                toast.success('Tasks saved and synced');
-                return;
-            }
+        const origStart = toDateInputValue(task.startDate);
+        const origDue = toDateInputValue(task.dueDate);
+        const taskPayload = {};
 
-            // Ctrl+; Date Stamp
-            if (mod && (e.key === ';' || e.key === ':')) {
-                e.preventDefault();
-                if (selectionAnchor && canWrite) {
-                    const todayStr = new Date().toISOString().split('T')[0];
-                    const rowEntry = flatGridRows[selectionAnchor.r];
-                    if (rowEntry) {
-                        const col = TASK_GRID_COLS[selectionAnchor.c];
-                        if (col === 'startDate' || col === 'dueDate') {
-                            handleSaveTaskField(rowEntry.task.id, col, todayStr);
-                            toast.success(`Set date to ${todayStr}`);
-                        }
-                    }
-                }
-                return;
-            }
+        if (trimmedName !== (task.name || '')) taskPayload.name = trimmedName;
+        if ((editDraft.description || '') !== (task.description || '')) taskPayload.description = editDraft.description;
+        if (editDraft.status !== (task.status || 'open')) taskPayload.status = editDraft.status;
+        if (editDraft.priority !== (task.priority || 'None')) taskPayload.priority = editDraft.priority;
+        if (editDraft.startDate !== origStart) taskPayload.start_date = editDraft.startDate || null;
+        if (editDraft.dueDate !== origDue) taskPayload.due_date = editDraft.dueDate || null;
 
-            // Shift+F10 / ContextMenu
-            if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') {
-                e.preventDefault();
-                const anchor = selectionAnchor || { r: 0, c: 0 };
-                setContextMenu({
-                    x: window.innerWidth / 2,
-                    y: window.innerHeight / 2,
-                    r: anchor.r,
-                    c: anchor.c
-                });
-                return;
-            }
-
-            // Insert / Ctrl++ Add Task
-            if (e.key === 'Insert' || (mod && (e.key === '+' || e.key === '='))) {
-                e.preventDefault();
-                if (taskData.length > 0 && canWrite) {
-                    const group = taskData[0];
-                    setAddingTaskInList(group.listName);
-                    toast.info(`Add task in ${group.listName}`);
-                }
-                return;
-            }
-
-            // Ctrl+- Delete Task Rows
-            if (mod && (e.key === '-' || e.key === '_')) {
-                e.preventDefault();
-                if (selectedRowIds.size > 0 && canWrite) {
-                    handleDeleteSelectedRows();
-                }
-                return;
-            }
-
-            // Ctrl+A Select All
-            if (mod && (e.key === 'a' || e.key === 'A') && !isTyping) {
-                e.preventDefault();
-                handleSelectAll();
-                return;
-            }
-
-            // Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+R, Ctrl+Z
-            if (mod && (e.key === 'c' || e.key === 'C') && !isTyping) { e.preventDefault(); handleExcelCopy(); return; }
-            if (mod && (e.key === 'v' || e.key === 'V') && !isTyping) { e.preventDefault(); handleExcelPaste(); return; }
-            if (mod && (e.key === 'd' || e.key === 'D') && !isTyping) { e.preventDefault(); handleFillDown(); return; }
-            if (mod && (e.key === 'r' || e.key === 'R') && !isTyping) { e.preventDefault(); handleFillRight(); return; }
-            if (mod && (e.key === 'z' || e.key === 'Z') && !e.shiftKey && !isTyping) { e.preventDefault(); handleExcelUndo(); return; }
-
-            if (isTyping) return;
-
-            // Arrow key navigation & shortcuts
-            if (!selectionAnchor) return;
-            const totalRows = flatGridRows.length;
-            const totalCols = TASK_GRID_COLS.length;
-            let { r, c } = selectionFocus || selectionAnchor;
-            if (e.key === 'ArrowDown') { e.preventDefault(); r = mod ? totalRows - 1 : Math.min(r + 1, totalRows - 1); }
-            if (e.key === 'ArrowUp') { e.preventDefault(); r = mod ? 0 : Math.max(r - 1, 0); }
-            if (e.key === 'ArrowRight') { e.preventDefault(); c = mod ? totalCols - 1 : Math.min(c + 1, totalCols - 1); }
-            if (e.key === 'ArrowLeft') { e.preventDefault(); c = mod ? 0 : Math.max(c - 1, 0); }
-            if (e.key === 'Tab') { e.preventDefault(); c = e.shiftKey ? Math.max(c - 1, 0) : Math.min(c + 1, totalCols - 1); }
-            if (e.key === 'Enter') { e.preventDefault(); r = e.shiftKey ? Math.max(r - 1, 0) : Math.min(r + 1, totalRows - 1); }
-            if (e.key === 'Home') { e.preventDefault(); c = 0; if (mod) r = 0; }
-            if (e.key === 'End') { e.preventDefault(); c = totalCols - 1; if (mod) r = totalRows - 1; }
-            if (e.key === 'PageUp') { e.preventDefault(); r = Math.max(0, r - 10); }
-            if (e.key === 'PageDown') { e.preventDefault(); r = Math.min(totalRows - 1, r + 10); }
-
-            // Space selection
-            if (e.key === ' ' || e.key === 'Spacebar') {
-                if (e.shiftKey && !mod) {
-                    e.preventDefault();
-                    setSelectionAnchor({ r, c: 0 });
-                    setSelectionFocus({ r, c: totalCols - 1 });
-                    const row = flatGridRows[r];
-                    if (row) setSelectedRowIds(new Set([row.task.id]));
-                    return;
-                }
-                if (mod && !e.shiftKey) {
-                    e.preventDefault();
-                    setSelectionAnchor({ r: 0, c });
-                    setSelectionFocus({ r: totalRows - 1, c });
-                    return;
+        if (editDraft.startDate !== origStart || editDraft.dueDate !== origDue) {
+            if (editDraft.startDate && editDraft.dueDate) {
+                const s = new Date(editDraft.startDate);
+                const d = new Date(editDraft.dueDate);
+                if (!isNaN(s.getTime()) && !isNaN(d.getTime()) && d >= s) {
+                    taskPayload.duration = Math.ceil((d - s) / (1000 * 60 * 60 * 24)) + 1;
                 }
             }
+        }
 
-            if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Tab', 'Enter', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
-                if (e.shiftKey && e.key !== 'Tab' && e.key !== 'Enter') {
-                    setSelectionFocus({ r, c });
-                } else {
-                    setSelectionAnchor({ r, c });
-                    setSelectionFocus({ r, c });
-                }
+        const origAssignees = [...(task.assigneeIds || [])].map(Number).sort((a, b) => a - b);
+        const nextAssignees = [...(editDraft.assigneeIds || [])].map(Number).sort((a, b) => a - b);
+        const assigneesChanged = JSON.stringify(origAssignees) !== JSON.stringify(nextAssignees);
+
+        if (Object.keys(taskPayload).length === 0 && !assigneesChanged) {
+            handleDiscardEdit();
+            return;
+        }
+
+        const previousTaskData = JSON.parse(JSON.stringify(taskData));
+        const nextDurationText = getDurationText(editDraft.startDate, editDraft.dueDate);
+
+        setTaskData(curr => curr.map(group => ({
+            ...group,
+            tasks: group.tasks.map(t => t.id === task.id ? {
+                ...t,
+                name: trimmedName,
+                description: editDraft.description,
+                status: editDraft.status,
+                priority: editDraft.priority,
+                startDate: editDraft.startDate,
+                dueDate: editDraft.dueDate,
+                duration: nextDurationText,
+                assigneeIds: editDraft.assigneeIds
+            } : t)
+        })));
+
+        setSavingEdit(true);
+        try {
+            const requests = [];
+            if (Object.keys(taskPayload).length > 0) {
+                requests.push(tasksApi.updateTask(projectId, task.id, taskPayload));
             }
-        };
-        window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
-    }, [selectionAnchor, selectionFocus, flatGridRows, canWrite, taskData, selectedRowIds, handleExcelCopy, handleExcelPaste, handleFillDown, handleFillRight, handleExcelUndo, handleSelectAll, handleDeleteSelectedRows, handleSaveTaskField]);
+            if (assigneesChanged) {
+                requests.push(tasksApi.updateTaskAssignees(projectId, task.id, { assigneeIds: editDraft.assigneeIds }));
+            }
+            await Promise.all(requests);
+            toast.success('Task updated');
+            setEditingTaskId(null);
+            setEditDraft(null);
+            setActiveDropdown(null);
+            setAssigneePopoverTaskId(null);
+        } catch (err) {
+            console.error('Failed to update task:', err);
+            toast.error('Failed to save changes. Reverting.');
+            setTaskData(previousTaskData);
+        } finally {
+            setSavingEdit(false);
+        }
+    };
 
     // OPTIMISTIC ASSIGNEE TOGGLE
     const handleToggleAssignee = async (taskId, memberUserId) => {
+        if (!canWrite) return;
         let foundTask = null;
         let categoryIdx = -1;
         let taskIdx = -1;
@@ -969,10 +513,6 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         };
         setTaskData(updatedData);
 
-        if (selectedTaskForDrawer?.id === taskId) {
-            setSelectedTaskForDrawer(prev => prev ? { ...prev, assigneeIds: updatedAssigneeIds } : null);
-        }
-
         try {
             await tasksApi.updateTaskAssignees(projectId, taskId, { assigneeIds: updatedAssigneeIds });
         } catch (err) {
@@ -982,9 +522,10 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         }
     };
 
-    // OPTIMISTIC TASK DELETE
+    // TASK DELETE
     const handleDeleteTask = async (taskId) => {
-        if (!window.confirm('Are you sure you want to delete this task?')) return;
+        if (!canWrite) return;
+        if (!window.confirm('Are you sure you want to delete this task? This cannot be undone.')) return;
 
         const previousTaskData = JSON.parse(JSON.stringify(taskData));
 
@@ -992,194 +533,195 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
             ...group,
             tasks: group.tasks.filter(t => t.id !== taskId)
         })));
-
-        if (selectedTaskForDrawer?.id === taskId) {
-            setSelectedTaskForDrawer(null);
+        if (editingTaskId === taskId) {
+            setEditingTaskId(null);
         }
 
         try {
             await tasksApi.deleteTask(projectId, taskId);
             toast.success('Task deleted successfully');
+            await fetchTasks();
         } catch (err) {
-            toast.error('Failed to delete task. Reverting.');
+            toast.error(err.response?.data?.message || 'Failed to delete task. Reverting.');
             setTaskData(previousTaskData);
         }
     };
 
-    // OPTIMISTIC CATEGORY CREATION
-    const handleAddHeading = async () => {
-        const previousTaskData = JSON.parse(JSON.stringify(taskData));
-        const tempId = `temp-${Date.now()}`;
-        const defaultName = `New Category List`;
-
-        const newCategory = {
-            id: tempId,
-            listName: defaultName,
-            tasks: []
-        };
-
-        setTaskData(prev => [newCategory, ...prev]);
-        setExpandedLists(prev => ({ ...prev, [defaultName]: true }));
-        setEditingCategory({ id: tempId, name: defaultName });
-
+    const handleCreateTaskInline = async (categoryId) => {
+        if (!canWrite || creatingTask) return;
+        const trimmed = newTaskName.trim();
+        if (!trimmed) return;
+        setCreatingTask(true);
         try {
-            const res = await tasksApi.createCategory(projectId, { name: defaultName });
+            const res = await tasksApi.createTask(projectId, {
+                category_id: categoryId,
+                name: trimmed
+            });
             if (res.success) {
-                setTaskData(currentData => currentData.map(c => c.id === tempId ? { ...c, id: res.category.id } : c));
-                setEditingCategory({ id: res.category.id, name: defaultName });
-                toast.success('Category created');
+                setNewTaskName('');
+                setAddingTaskCategoryId(null);
+                await fetchTasks();
+                toast.success('Task created');
             }
         } catch (err) {
-            toast.error('Failed to create category. Reverting.');
-            setTaskData(previousTaskData);
+            toast.error(err.response?.data?.message || 'Failed to create task');
+        } finally {
+            setCreatingTask(false);
         }
     };
 
-    // OPTIMISTIC CATEGORY RENAME
-    const handleSaveCategoryName = async () => {
-        if (!editingCategory || !editingCategory.name.trim()) {
-            setEditingCategory(null);
-            return;
-        }
-
-        const previousTaskData = JSON.parse(JSON.stringify(taskData));
-        const categoryId = editingCategory.id;
-        const newName = editingCategory.name;
-
-        setTaskData(currentData => currentData.map(c => c.id === categoryId ? { ...c, listName: newName } : c));
-        setEditingCategory(null);
-
+    const handleCreateCategoryInline = async (e) => {
+        if (e) e.preventDefault();
+        if (!canWrite || creatingList) return;
+        const trimmed = newListName.trim();
+        if (!trimmed) return;
+        setCreatingList(true);
         try {
-            await tasksApi.updateCategory(projectId, categoryId, { name: newName });
+            const res = await tasksApi.createCategory(projectId, { name: trimmed });
+            if (res.success) {
+                setNewListName('');
+                setShowAddListRow(false);
+                await fetchTasks();
+                toast.success('List created');
+            }
         } catch (err) {
-            toast.error('Failed to rename category. Reverting.');
+            toast.error(err.response?.data?.message || 'Failed to create list');
+        } finally {
+            setCreatingList(false);
+        }
+    };
+
+    const handleRenameCategoryInline = async () => {
+        if (!canWrite || !renamingCategory) return;
+        const trimmed = renamingCategory.name.trim();
+        const original = taskData.find(c => c.id === renamingCategory.id)?.listName || '';
+        const targetId = renamingCategory.id;
+        setRenamingCategory(null);
+        if (!trimmed || trimmed === original) return;
+
+        const previousTaskData = JSON.parse(JSON.stringify(taskData));
+        setTaskData(curr => curr.map(c => c.id === targetId ? { ...c, listName: trimmed } : c));
+        try {
+            await tasksApi.updateCategory(projectId, targetId, { name: trimmed });
+            await fetchTasks();
+            toast.success('List renamed');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Failed to rename list. Reverting.');
             setTaskData(previousTaskData);
         }
     };
 
-    // OPTIMISTIC CATEGORY DELETE
-    const handleDeleteCategoryClick = async (group) => {
-        if (group.tasks && group.tasks.length > 0) {
-            const confirm = window.confirm(`This category contains ${group.tasks.length} tasks. Deleting it will delete all tasks inside it. Are you sure you want to proceed?`);
-            if (!confirm) return;
-        }
+    const handleDeleteCategoryInline = async (group) => {
+        if (!canWrite) return;
+        const taskCount = group.tasks?.length || 0;
+        const msg = taskCount > 0
+            ? `Delete "${group.listName}"? Deleting this list will permanently delete all ${taskCount} task${taskCount === 1 ? '' : 's'} inside it.`
+            : `Delete list "${group.listName}"?`;
+        if (!window.confirm(msg)) return;
 
         const previousTaskData = JSON.parse(JSON.stringify(taskData));
-
-        setTaskData(currentData => currentData.filter(c => c.id !== group.id));
-
+        setTaskData(curr => curr.filter(c => c.id !== group.id));
         try {
             await tasksApi.deleteCategory(projectId, group.id);
-            toast.success('Category deleted successfully');
+            await fetchTasks();
+            toast.success('List deleted');
         } catch (err) {
-            toast.error('Failed to delete category. Reverting.');
+            toast.error(err.response?.data?.message || 'Failed to delete list. Reverting.');
             setTaskData(previousTaskData);
         }
     };
 
-    // LIST VIEW DRAG AND DROP HANDLERS
-    const handleDragStart = (e, groupIdx, taskIdx) => {
-        setDraggedItem({ groupIdx, taskIdx });
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', '');
+    const handleAddHeading = () => {
+        if (viewMode !== 'list' || groupBy !== 'status') {
+            const newParams = new URLSearchParams(searchParams);
+            newParams.delete('view');
+            newParams.delete('groupBy');
+            setSearchParams(newParams);
+        }
+        setShowAddListRow(true);
+        setTimeout(() => {
+            addListInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            addListInputRef.current?.focus();
+        }, 60);
     };
 
-    const handleDragOver = (e, groupIdx, taskIdx) => {
-        e.preventDefault();
+    const formatDateDisplay = (dateStr) => {
+        if (!dateStr) return '—';
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return dateStr;
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     };
 
-    const handleDrop = async (e, targetGroupIdx, targetTaskIdx) => {
-        e.preventDefault();
-        if (!draggedItem) return;
-
-        const { groupIdx: sourceGroupIdx, taskIdx: sourceTaskIdx } = draggedItem;
-
-        if (sourceGroupIdx === targetGroupIdx && sourceTaskIdx === targetTaskIdx) {
-            setDraggedItem(null);
-            return;
+    const handleReassignTaskDrop = async (task, targetColId) => {
+        if (!canWrite || !task) return;
+        if (task.status?.toLowerCase() === 'completed') {
+            return toast.warning('Cannot add or change assignees on a completed task');
         }
 
+        const nextAssigneeIds = targetColId === 'unassigned' ? [] : [Number(targetColId)];
         const previousTaskData = JSON.parse(JSON.stringify(taskData));
-        const updatedData = [...taskData];
 
-        const [taskToMove] = updatedData[sourceGroupIdx].tasks.splice(sourceTaskIdx, 1);
-        updatedData[targetGroupIdx].tasks.splice(targetTaskIdx, 0, taskToMove);
-
-        updatedData[targetGroupIdx].tasks = updatedData[targetGroupIdx].tasks.map((t, idx) => ({
-            ...t,
-            sort_order: (idx + 1) * 10
-        }));
-
-        if (sourceGroupIdx !== targetGroupIdx) {
-            updatedData[sourceGroupIdx].tasks = updatedData[sourceGroupIdx].tasks.map((t, idx) => ({
-                ...t,
-                sort_order: (idx + 1) * 10
-            }));
-        }
-
-        setTaskData(updatedData);
-        setDraggedItem(null);
+        setTaskData(currentData => currentData.map(group => ({
+            ...group,
+            tasks: group.tasks.map(t => t.id === task.id ? { ...t, assigneeIds: nextAssigneeIds } : t)
+        })));
 
         try {
-            const reorderItems = [];
-            updatedData[targetGroupIdx].tasks.forEach(t => {
-                if (t.id && !t.id.toString().startsWith('temp-')) {
-                    reorderItems.push({ id: t.id, sort_order: t.sort_order });
-                }
-            });
-
-            if (sourceGroupIdx !== targetGroupIdx) {
-                updatedData[sourceGroupIdx].tasks.forEach(t => {
-                    if (t.id && !t.id.toString().startsWith('temp-')) {
-                        reorderItems.push({ id: t.id, sort_order: t.sort_order });
-                    }
-                });
-
-                const targetCategoryId = updatedData[targetGroupIdx].id;
-                await tasksApi.updateTask(projectId, taskToMove.id, { category_id: targetCategoryId });
-            }
-
-            await tasksApi.reorder(projectId, {
-                type: 'task',
-                items: reorderItems
-            });
+            await tasksApi.updateTaskAssignees(projectId, task.id, { assigneeIds: nextAssigneeIds });
         } catch (err) {
-            console.error("Failed to reorder tasks:", err);
-            toast.error("Failed to save drag reordering. Reverting.");
+            console.error('Failed to reassign task:', err);
+            toast.error('Failed to reassign task. Reverting.');
             setTaskData(previousTaskData);
         }
     };
 
-    const handleDragEnd = () => {
-        setDraggedItem(null);
-        setDraggedBoardTaskId(null);
-    };
+    const assigneeColumns = useMemo(() => ([
+        ...projectMembers.map((member) => ({
+            id: String(member.id),
+            label: member.user_name || `Member #${member.id}`,
+            accent: 'bg-blue-500'
+        })),
+        { id: 'unassigned', label: 'Unassigned', accent: 'bg-gray-400' }
+    ]), [projectMembers]);
 
-    // KANBAN BOARD DRAG & DROP
-    const handleBoardCardDragStart = (e, taskId) => {
-        setDraggedBoardTaskId(taskId);
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', taskId);
-    };
+    const taskColumns = useMemo(() => ([
+        { key: 'sno', label: 'S.No.', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
+        { key: 'task_code', label: 'ID', width: 95, minWidth: 70 },
+        { key: 'name', label: 'Task Name', width: 220, minWidth: 200 },
+        { key: 'description', label: 'Description', width: 240, minWidth: 200 },
+        { key: 'assigneeIds', label: 'Assignee', width: 150, minWidth: 120 },
+        { key: 'status', label: 'Status', width: 135, minWidth: 110 },
+        { key: 'priority', label: 'Priority', width: 105, minWidth: 90 },
+        { key: 'startDate', label: 'Start Date', width: 125, minWidth: 100 },
+        { key: 'dueDate', label: 'Due Date', width: 135, minWidth: 115 },
+        { key: 'duration', label: 'Duration', width: 95, minWidth: 80 },
+        ...(canWrite ? [{
+            key: 'actions',
+            label: 'Actions',
+            width: 116,
+            minWidth: 116,
+            resizable: false,
+            headerClassName:
+                'w-28 text-center sticky right-0 z-20 bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]'
+        }] : [])
+    ]), [canWrite]);
 
-    const handleBoardColumnDrop = (e, newStatus) => {
-        e.preventDefault();
-        if (draggedBoardTaskId) {
-            handleSaveTaskField(draggedBoardTaskId, 'status', newStatus);
-            setDraggedBoardTaskId(null);
-        }
-    };
-
-    const renderTaskAssignees = (taskId, assigneeIds) => {
+    const renderTaskAssignees = (taskId, assigneeIds, interactive = true, customToggleFn = null, compact = false) => {
         const assignedUsers = projectMembers.filter(m => (assigneeIds || []).includes(m.id));
-        const isOpen = assigneePopoverTaskId === taskId;
+        const allowEdit = interactive && canWrite;
+        const isOpen = allowEdit && assigneePopoverTaskId === taskId;
+        const avatarSize = compact ? 'w-5 h-5' : 'w-6 h-6';
+
+        if (compact && assignedUsers.length === 0 && !allowEdit) {
+            return null;
+        }
 
         return (
-            <div className="relative inline-block" onClick={(e) => e.stopPropagation()}>
+            <div className="relative inline-block shrink-0" onClick={(e) => e.stopPropagation()}>
                 <div
-                    className="flex items-center space-x-1 cursor-pointer group/assignee px-1 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
-                    onClick={() => setAssigneePopoverTaskId(isOpen ? null : taskId)}
-                    title="Click to assign members"
+                    className={`flex items-center space-x-1 rounded transition-colors ${compact ? 'p-0.5' : 'px-1 py-0.5'} ${allowEdit ? 'cursor-pointer group/assignee hover:bg-gray-100 dark:hover:bg-white/5' : ''}`}
+                    onClick={() => allowEdit && setAssigneePopoverTaskId(isOpen ? null : taskId)}
+                    title={allowEdit ? 'Click to assign members' : 'Assigned members'}
                 >
                     {assignedUsers.length > 0 ? (
                         <div className="flex -space-x-1.5 overflow-hidden">
@@ -1193,12 +735,12 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                                         src={user.profile_image_url}
                                         alt={user.user_name}
                                         title={user.user_name}
-                                        className="w-6 h-6 rounded-full object-cover border border-white dark:border-[#0d1117] shadow-xs"
+                                        className={`${avatarSize} rounded-full object-cover border border-white dark:border-[#161b22] shadow-xs`}
                                     />
                                 ) : (
                                     <div
                                         key={user.id}
-                                        className="w-6 h-6 rounded-full bg-blue-600 border border-white dark:border-[#0d1117] flex items-center justify-center text-[9px] font-bold text-white shadow-xs"
+                                        className={`${avatarSize} rounded-full bg-blue-600 border border-white dark:border-[#161b22] flex items-center justify-center text-[8px] font-bold text-white shadow-xs`}
                                         title={user.user_name}
                                     >
                                         {initials}
@@ -1206,13 +748,17 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                                 );
                             })}
                             {assignedUsers.length > 3 && (
-                                <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-800 border border-white dark:border-[#0d1117] flex items-center justify-center text-[9px] font-bold text-gray-600 dark:text-gray-400 shadow-xs">
+                                <div className={`${avatarSize} rounded-full bg-gray-200 dark:bg-gray-800 border border-white dark:border-[#161b22] flex items-center justify-center text-[8px] font-bold text-gray-600 dark:text-gray-400 shadow-xs`}>
                                     +{assignedUsers.length - 3}
                                 </div>
                             )}
                         </div>
+                    ) : compact ? (
+                        <div className={`text-gray-400 hover:text-blue-500 transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                            <UserPlus size={12} />
+                        </div>
                     ) : (
-                        <div className="flex items-center space-x-1 text-gray-400 hover:text-blue-500 text-[11px] italic">
+                        <div className={`flex items-center space-x-1 text-gray-400 text-[11px] italic ${allowEdit ? 'hover:text-blue-500' : ''}`}>
                             <UserPlus size={13} />
                             <span>Unassigned</span>
                         </div>
@@ -1222,7 +768,7 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                 {/* Assignee Popover Dropdown */}
                 {isOpen && (
                     <div
-                        className="absolute top-full left-0 mt-1.5 w-60 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-2 z-[130] anim-fade-in text-left divide-y divide-gray-100 dark:divide-gray-800"
+                        className={`absolute top-full ${compact ? 'right-0' : 'left-0'} mt-1.5 w-60 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-2 z-[130] anim-fade-in text-left divide-y divide-gray-100 dark:divide-gray-800`}
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="px-3 py-1.5 text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex justify-between items-center">
@@ -1244,7 +790,7 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                                         <div
                                             key={member.id}
                                             className={`px-3 py-1.5 text-xs flex items-center justify-between cursor-pointer transition-colors ${isAssigned ? 'bg-blue-50/70 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-semibold' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5'}`}
-                                            onClick={() => handleToggleAssignee(taskId, member.id)}
+                                            onClick={() => customToggleFn ? customToggleFn(member.id) : handleToggleAssignee(taskId, member.id)}
                                         >
                                             <div className="flex items-center space-x-2 truncate">
                                                 {member.profile_image_url ? (
@@ -1272,24 +818,30 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
         );
     };
 
-    if (loading) {
-        return <PageSkeleton variant="table" />;
-    }
+    useEffect(() => {
+        if (viewMode !== 'list' || !highlightedTaskId) return;
+        const timer = setTimeout(() => {
+            const el = rowRefs.current[highlightedTaskId];
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 60);
+        return () => clearTimeout(timer);
+    }, [viewMode, highlightedTaskId, taskData.length]);
 
-    // STATS CALCULATION
+    // TOTAL TASK COUNT
     const allTasks = taskData.flatMap(group => group.tasks || []);
     const totalTasksCount = allTasks.length;
-    const completedTasksCount = allTasks.filter(t => t.status?.toLowerCase() === 'completed').length;
-    const inProgressCount = allTasks.filter(t => t.status?.toLowerCase() === 'in progress').length;
-    const highPriorityCount = allTasks.filter(t => t.priority === 'High').length;
-    const overdueCount = allTasks.filter(isTaskOverdue).length;
-    const completionPercentage = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
 
     // FILTERING LOGIC
     const filteredTaskData = taskData.map(group => {
         const matchingTasks = (group.tasks || []).filter(task => {
             const matchesStatus = statusFilter === 'All' || task.status?.toLowerCase() === statusFilter.toLowerCase();
             const matchesPriority = priorityFilter === 'All' || task.priority === priorityFilter;
+            const matchesAssignee = assigneeFilter === 'All'
+                || (assigneeFilter === 'unassigned'
+                    ? (!task.assigneeIds || task.assigneeIds.length === 0)
+                    : (task.assigneeIds || []).map(String).includes(String(assigneeFilter)));
 
             let matchesSearch = true;
             if (searchTerm.trim()) {
@@ -1302,13 +854,7 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                 matchesSearch = taskName.includes(query) || taskCode.includes(query) || catName.includes(query) || assigneeNames.includes(query);
             }
 
-            let matchesQuickStat = true;
-            if (quickStatFilter === 'completed') matchesQuickStat = task.status?.toLowerCase() === 'completed';
-            else if (quickStatFilter === 'in_progress') matchesQuickStat = task.status?.toLowerCase() === 'in progress';
-            else if (quickStatFilter === 'high_priority') matchesQuickStat = task.priority === 'High';
-            else if (quickStatFilter === 'overdue') matchesQuickStat = isTaskOverdue(task);
-
-            return matchesStatus && matchesPriority && matchesSearch && matchesQuickStat;
+            return matchesStatus && matchesPriority && matchesAssignee && matchesSearch;
         });
 
         return {
@@ -1319,95 +865,26 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
 
     const flattenedFilteredTasks = filteredTaskData.flatMap(g => g.tasks.map(t => ({ ...t, categoryName: g.listName, categoryId: g.id })));
 
+    const displayedGroups = groupBy === 'assignee'
+        ? assigneeColumns
+            .filter(col => assigneeFilter === 'All' || String(col.id) === String(assigneeFilter))
+            .map(col => ({
+                id: col.id,
+                expandKey: `assignee:${col.id}`,
+                listName: col.label,
+                isAssigneeGroup: true,
+                tasks: col.id === 'unassigned'
+                    ? flattenedFilteredTasks.filter(t => !t.assigneeIds || t.assigneeIds.length === 0)
+                    : flattenedFilteredTasks.filter(t => (t.assigneeIds || []).map(String).includes(String(col.id)))
+            }))
+        : filteredTaskData.map(group => ({
+            ...group,
+            expandKey: group.listName,
+            isAssigneeGroup: false
+        }));
+
     return (
         <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-[#0d1117] transition-colors h-full text-left font-sans">
-
-            {/* STATS OVERVIEW BAR */}
-            <div className="px-5 py-3 border-b border-gray-200 dark:border-gh-border bg-[#f9fafb] dark:bg-gh-bg">
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-
-                    {/* Total Tasks Card */}
-                    <div
-                        onClick={() => { setQuickStatFilter('all'); setStatusFilter('All'); setPriorityFilter('All'); }}
-                        className={`p-3 rounded-lg border transition-all cursor-pointer ${quickStatFilter === 'all' ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-900/20 shadow-xs ring-1 ring-blue-500/20' : 'border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] hover:border-gray-300 dark:hover:border-gray-700'}`}
-                    >
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            <span>Total Tasks</span>
-                            <Layers size={14} className="text-blue-500" />
-                        </div>
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                            <span className="text-xl font-bold text-gray-900 dark:text-white">{totalTasksCount}</span>
-                            <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">{taskData.length} Lists</span>
-                        </div>
-                    </div>
-
-                    {/* Completed Tasks Card */}
-                    <div
-                        onClick={() => setQuickStatFilter(quickStatFilter === 'completed' ? 'all' : 'completed')}
-                        className={`p-3 rounded-lg border transition-all cursor-pointer ${quickStatFilter === 'completed' ? 'border-green-500 bg-green-50/50 dark:bg-green-900/20 shadow-xs ring-1 ring-green-500/20' : 'border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] hover:border-gray-300 dark:hover:border-gray-700'}`}
-                    >
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            <span>Completed</span>
-                            <CheckCircle2 size={14} className="text-green-500" />
-                        </div>
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                            <span className="text-xl font-bold text-green-600 dark:text-green-400">{completedTasksCount}</span>
-                            <span className="text-[11px] font-bold text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-950/60 px-1.5 py-0.5 rounded">
-                                {completionPercentage}%
-                            </span>
-                        </div>
-                        <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1 mt-2 overflow-hidden">
-                            <div className="bg-green-500 h-1 rounded-full transition-all duration-500" style={{ width: `${completionPercentage}%` }}></div>
-                        </div>
-                    </div>
-
-                    {/* In Progress Card */}
-                    <div
-                        onClick={() => setQuickStatFilter(quickStatFilter === 'in_progress' ? 'all' : 'in_progress')}
-                        className={`p-3 rounded-lg border transition-all cursor-pointer ${quickStatFilter === 'in_progress' ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-900/20 shadow-xs ring-1 ring-blue-500/20' : 'border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] hover:border-gray-300 dark:hover:border-gray-700'}`}
-                    >
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            <span>In Progress</span>
-                            <Clock size={14} className="text-blue-500" />
-                        </div>
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                            <span className="text-xl font-bold text-blue-600 dark:text-blue-400">{inProgressCount}</span>
-                            <span className="text-[10px] text-gray-400">Active</span>
-                        </div>
-                    </div>
-
-                    {/* High Priority Card */}
-                    <div
-                        onClick={() => setQuickStatFilter(quickStatFilter === 'high_priority' ? 'all' : 'high_priority')}
-                        className={`p-3 rounded-lg border transition-all cursor-pointer ${quickStatFilter === 'high_priority' ? 'border-red-500 bg-red-50/50 dark:bg-red-900/20 shadow-xs ring-1 ring-red-500/20' : 'border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] hover:border-gray-300 dark:hover:border-gray-700'}`}
-                    >
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            <span>High Priority</span>
-                            <AlertCircle size={14} className="text-red-500" />
-                        </div>
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                            <span className="text-xl font-bold text-red-600 dark:text-red-400">{highPriorityCount}</span>
-                            <span className="text-[10px] text-red-500 font-medium">Urgent</span>
-                        </div>
-                    </div>
-
-                    {/* Overdue Card */}
-                    <div
-                        onClick={() => setQuickStatFilter(quickStatFilter === 'overdue' ? 'all' : 'overdue')}
-                        className={`p-3 rounded-lg border transition-all cursor-pointer col-span-2 sm:col-span-1 ${quickStatFilter === 'overdue' ? 'border-amber-500 bg-amber-50/50 dark:bg-amber-900/20 shadow-xs ring-1 ring-amber-500/20' : 'border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] hover:border-gray-300 dark:hover:border-gray-700'}`}
-                    >
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 font-medium">
-                            <span>Overdue</span>
-                            <AlertTriangle size={14} className="text-amber-500" />
-                        </div>
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                            <span className={`text-xl font-bold ${overdueCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500'}`}>{overdueCount}</span>
-                            {overdueCount > 0 && <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold bg-amber-100 dark:bg-amber-950 px-1 rounded">Attention</span>}
-                        </div>
-                    </div>
-
-                </div>
-            </div>
 
             {/* CONTROL TOOLBAR */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-2.5 border-b border-gray-200 dark:border-gh-border bg-white dark:bg-[#0d1117] gap-3">
@@ -1452,62 +929,88 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                     </div>
                 </div>
 
-                {/* Right: Filters & Action Buttons */}
+                {/* Right: Single Filter Section & Action Buttons */}
                 <div className="flex flex-wrap items-center gap-3">
-
-                    {/* Status Filter */}
-                    <div className="relative">
-                        <div
-                            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border ${activeToolbarDropdown === 'statusFilter' ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-gray-200 dark:border-gh-border'} bg-white dark:bg-[#161b22] text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer hover:border-gray-300 dark:hover:border-gray-700 transition-all`}
-                            onClick={(e) => { e.stopPropagation(); setActiveToolbarDropdown(activeToolbarDropdown === 'statusFilter' ? null : 'statusFilter'); }}
-                        >
-                            <span className="text-gray-400">Status:</span>
-                            <span className="text-blue-600 dark:text-blue-400 capitalize">{statusFilter}</span>
-                            <ChevronDown size={14} className={`text-gray-400 transition-transform ${activeToolbarDropdown === 'statusFilter' ? 'rotate-180 text-blue-500' : ''}`} />
-                        </div>
-                        {activeToolbarDropdown === 'statusFilter' && (
-                            <div className="absolute top-full right-0 mt-1 w-44 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-1 z-[110] anim-fade-in flex flex-col overflow-hidden divide-y divide-gray-100 dark:divide-gray-800" onClick={(e) => e.stopPropagation()}>
-                                <div className={`px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${statusFilter === 'All' ? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5'}`} onClick={() => setStatusFilter('All')}>All Statuses</div>
-                                {statusOptions.map(opt => (
-                                    <div key={opt.label} className={`px-3 py-2 text-xs font-semibold cursor-pointer transition-colors capitalize ${statusFilter === opt.label ? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5'}`} onClick={() => setStatusFilter(opt.label)}>
-                                        {opt.label}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Priority Filter */}
-                    <div className="relative">
-                        <div
-                            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border ${activeToolbarDropdown === 'priorityFilter' ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-gray-200 dark:border-gh-border'} bg-white dark:bg-[#161b22] text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer hover:border-gray-300 dark:hover:border-gray-700 transition-all`}
-                            onClick={(e) => { e.stopPropagation(); setActiveToolbarDropdown(activeToolbarDropdown === 'priorityFilter' ? null : 'priorityFilter'); }}
-                        >
-                            <span className="text-gray-400">Priority:</span>
-                            <span className="text-blue-600 dark:text-blue-400">{priorityFilter}</span>
-                            <ChevronDown size={14} className={`text-gray-400 transition-transform ${activeToolbarDropdown === 'priorityFilter' ? 'rotate-180 text-blue-500' : ''}`} />
-                        </div>
-                        {activeToolbarDropdown === 'priorityFilter' && (
-                            <div className="absolute top-full right-0 mt-1 w-40 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-1 z-[110] anim-fade-in flex flex-col overflow-hidden divide-y divide-gray-100 dark:divide-gray-800" onClick={(e) => e.stopPropagation()}>
-                                <div className={`px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${priorityFilter === 'All' ? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5'}`} onClick={() => setPriorityFilter('All')}>All Priorities</div>
-                                {priorityOptions.map(opt => (
-                                    <div key={opt.label} className={`px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${priorityFilter === opt.label ? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5'}`} onClick={() => setPriorityFilter(opt.label)}>
-                                        {opt.label}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Clear Filters indicator */}
-                    {(statusFilter !== 'All' || priorityFilter !== 'All' || searchTerm || quickStatFilter !== 'all') && (
-                        <button
-                            onClick={() => { setStatusFilter('All'); setPriorityFilter('All'); setSearchTerm(''); setQuickStatFilter('all'); }}
-                            className="text-xs text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 font-medium underline cursor-pointer"
-                        >
-                            Reset Filters
-                        </button>
-                    )}
+                    <FilterPopover
+                        label={groupBy === 'assignee' ? 'Filter · By Assignee' : 'Filter'}
+                        title="Filter and group tasks"
+                        align="right"
+                        activeCount={(statusFilter !== 'All' ? 1 : 0) + (priorityFilter !== 'All' ? 1 : 0) + (assigneeFilter !== 'All' ? 1 : 0) + (groupBy !== 'status' ? 1 : 0)}
+                        onReset={resetAllFilters}
+                        fields={[
+                            {
+                                key: 'groupBy',
+                                label: 'Group by',
+                                multiple: false,
+                                searchable: false,
+                                defaultValue: 'status',
+                                options: [
+                                    { value: 'status', label: 'Status' },
+                                    { value: 'assignee', label: 'Assignee' }
+                                ],
+                                selected: groupBy,
+                                onSelect: setGroupBy,
+                                onClear: () => setGroupBy('status'),
+                                placeholder: 'Status'
+                            },
+                            {
+                                key: 'assignee',
+                                label: 'Assignee',
+                                multiple: false,
+                                searchable: true,
+                                defaultValue: 'All',
+                                options: [
+                                    { value: 'All', label: 'All Assignees' },
+                                    { value: 'unassigned', label: 'Unassigned' },
+                                    ...projectMembers.map(member => ({
+                                        value: String(member.id),
+                                        label: member.user_name || `Member #${member.id}`
+                                    }))
+                                ],
+                                selected: assigneeFilter,
+                                onSelect: setAssigneeFilter,
+                                onClear: () => setAssigneeFilter('All'),
+                                placeholder: 'All Assignees',
+                                searchPlaceholder: 'Search assignee...'
+                            },
+                            {
+                                key: 'status',
+                                label: 'Status',
+                                multiple: false,
+                                searchable: false,
+                                defaultValue: 'All',
+                                options: [
+                                    { value: 'All', label: 'All Statuses' },
+                                    ...statusOptions.map(opt => ({
+                                        value: opt.label,
+                                        label: opt.label.replace(/\b\w/g, c => c.toUpperCase())
+                                    }))
+                                ],
+                                selected: statusFilter,
+                                onSelect: setStatusFilter,
+                                onClear: () => setStatusFilter('All'),
+                                placeholder: 'All Statuses'
+                            },
+                            {
+                                key: 'priority',
+                                label: 'Priority',
+                                multiple: false,
+                                searchable: false,
+                                defaultValue: 'All',
+                                options: [
+                                    { value: 'All', label: 'All Priorities' },
+                                    ...priorityOptions.map(opt => ({
+                                        value: opt.label,
+                                        label: opt.label
+                                    }))
+                                ],
+                                selected: priorityFilter,
+                                onSelect: setPriorityFilter,
+                                onClear: () => setPriorityFilter('All'),
+                                placeholder: 'All Priorities'
+                            }
+                        ]}
+                    />
 
                     {/* Excel Actions */}
                     <div className="flex items-center gap-1.5">
@@ -1516,26 +1019,18 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                                 <button
                                     onClick={handleExcelCopy}
                                     title="Copy selection (Ctrl+C)"
-                                    className="flex items-center space-x-1 px-2 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-lg hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-900 dark:hover:text-white transition-all"
+                                    aria-label="Copy"
+                                    className="flex items-center justify-center p-1.5 text-gray-600 dark:text-gray-400 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-lg hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-900 dark:hover:text-white transition-all cursor-pointer"
                                 >
-                                    <Copy size={12} />
-                                    <span className="hidden sm:inline">Copy</span>
-                                </button>
-                                <button
-                                    onClick={handleFillDown}
-                                    title="Fill Down (Ctrl+D)"
-                                    className="flex items-center space-x-1 px-2 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-lg hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-900 dark:hover:text-white transition-all"
-                                >
-                                    <ArrowDown size={12} />
-                                    <span className="hidden sm:inline">Fill ↓</span>
+                                    <Copy size={14} />
                                 </button>
                                 <button
                                     onClick={handleExcelUndo}
                                     title="Undo (Ctrl+Z)"
-                                    className="flex items-center space-x-1 px-2 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-lg hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-900 dark:hover:text-white transition-all"
+                                    aria-label="Undo"
+                                    className="flex items-center justify-center p-1.5 text-gray-600 dark:text-gray-400 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-lg hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-900 dark:hover:text-white transition-all cursor-pointer"
                                 >
-                                    <RotateCcw size={12} />
-                                    <span className="hidden sm:inline">Undo</span>
+                                    <RotateCcw size={14} />
                                 </button>
                                 <button
                                     onClick={handleCSVExport}
@@ -1549,889 +1044,679 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                         )}
                     </div>
 
-                    {/* Add Category Button */}
+                    {/* Add List & Add Task Buttons */}
                     {canWrite && (
-                        <button
-                            onClick={handleAddHeading}
-                            className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center shadow-xs active:scale-95 cursor-pointer"
-                        >
-                            <Plus size={14} className="mr-1" /> Add Category
-                        </button>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={handleAddHeading}
+                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 text-xs font-medium transition-colors cursor-pointer"
+                            >
+                                Add list
+                            </button>
+                            {taskData.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (viewMode !== 'list' || groupBy !== 'status') {
+                                            const newParams = new URLSearchParams(searchParams);
+                                            newParams.delete('view');
+                                            newParams.delete('groupBy');
+                                            setSearchParams(newParams);
+                                        }
+                                        const firstGroup = taskData[0];
+                                        setExpandedLists(prev => ({ ...prev, [firstGroup.listName]: true }));
+                                        setAddingTaskCategoryId(firstGroup.id);
+                                        setNewTaskName('');
+                                    }}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer"
+                                >
+                                    <Plus size={14} />
+                                    <span>Add task</span>
+                                </button>
+                            )}
+                        </div>
                     )}
                 </div>
             </div>
 
             {/* MAIN CONTENT AREA */}
-            <div
-                ref={tableContainerRef}
-                className="flex-1 overflow-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-            >
+            <div className={`flex-1 min-h-0 ${viewMode === 'list' ? 'flex flex-col overflow-hidden' : 'overflow-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'}`}>
                 {viewMode === 'list' ? (
-
-                    /* LIST / TABLE VIEW */
-                    <>
-                        {/* Excel Context Menu */}
-                        {contextMenu && (
-                            <div
-                                className="fixed z-[200] w-56 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl py-1.5 text-xs anim-fade-in"
-                                style={{ left: contextMenu.x, top: contextMenu.y }}
-                                onClick={e => e.stopPropagation()}
-                            >
-                                <div className="px-3 py-1.5 font-semibold text-[10px] uppercase tracking-wider text-gray-400 border-b border-gray-100 dark:border-gray-800 mb-1">Cell Actions</div>
-                                <button onClick={() => { handleExcelCopy(); setContextMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center space-x-2 text-gray-700 dark:text-gray-300">
-                                    <Copy size={12} /><span>Copy Cells</span><span className="ml-auto text-gray-400 font-mono text-[10px]">Ctrl+C</span>
-                                </button>
-                                <button onClick={() => { handleCopyRows(); setContextMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/20 flex items-center space-x-2 text-blue-700 dark:text-blue-300">
-                                    <Copy size={12} /><span>Copy Full Row(s)</span>
-                                </button>
-                                <button onClick={() => { handleExcelPaste(); setContextMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center space-x-2 text-gray-700 dark:text-gray-300">
-                                    <ClipboardPaste size={12} /><span>Paste</span><span className="ml-auto text-gray-400 font-mono text-[10px]">Ctrl+V</span>
-                                </button>
-                                <button onClick={() => { handleFillDown(); setContextMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center space-x-2 text-gray-700 dark:text-gray-300">
-                                    <ArrowDown size={12} /><span>Fill Down</span><span className="ml-auto text-gray-400 font-mono text-[10px]">Ctrl+D</span>
-                                </button>
-                                <div className="border-t border-gray-100 dark:border-gray-800 mt-1 pt-1"></div>
-                                <button onClick={() => { handleDeleteSelected(); setContextMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-950/20 flex items-center space-x-2 text-red-600 dark:text-red-400">
-                                    <Trash2 size={12} /><span>Clear Cells</span><span className="ml-auto text-gray-400 font-mono text-[10px]">Del</span>
-                                </button>
-                                <button onClick={() => { handleExcelUndo(); setContextMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center space-x-2 text-gray-700 dark:text-gray-300">
-                                    <RotateCcw size={12} /><span>Undo</span><span className="ml-auto text-gray-400 font-mono text-[10px]">Ctrl+Z</span>
-                                </button>
-                                <div className="border-t border-gray-100 dark:border-gray-800 mt-1 pt-1"></div>
-                                <button onClick={() => { handleCSVExport(); setContextMenu(null); }} className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 flex items-center space-x-2 text-emerald-700 dark:text-emerald-400">
-                                    <Download size={12} /><span>Export CSV</span>
-                                </button>
-                            </div>
-                        )}
-
-                        {/* Excel Floating Bulk Actions Toolbar */}
-                        {selectedRowIds.size > 0 && (
-                            <div className="sticky bottom-4 left-0 right-0 z-[120] flex justify-center pointer-events-none">
-                                <div className="pointer-events-auto inline-flex items-center gap-3 bg-gray-900 dark:bg-gray-950 text-white px-5 py-3 rounded-2xl shadow-2xl border border-gray-700/60 backdrop-blur-sm">
-                                    <span className="text-xs font-semibold text-gray-300">{selectedRowIds.size} row{selectedRowIds.size > 1 ? 's' : ''} selected</span>
-                                    <div className="w-px h-4 bg-gray-700"></div>
-                                    <button onClick={handleDeleteSelectedRows} className="flex items-center space-x-1.5 text-xs font-semibold text-red-400 hover:text-red-300 transition-colors">
-                                        <Trash2 size={13} /><span>Delete</span>
-                                    </button>
-                                    <button onClick={handleCopyRows} title="Copy full rows to clipboard" className="flex items-center space-x-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 transition-colors">
-                                        <Copy size={13} /><span>Copy Rows</span>
-                                    </button>
-                                    <button onClick={handleExcelPaste} title="Paste copied rows below selection" className="flex items-center space-x-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors">
-                                        <ClipboardPaste size={13} /><span>Paste</span>
-                                    </button>
-                                    <button onClick={() => { setSelectedRowIds(new Set()); setSelectionAnchor(null); setSelectionFocus(null); }} className="flex items-center space-x-1 text-xs font-semibold text-gray-400 hover:text-white transition-colors">
-                                        <X size={13} /><span>Clear</span>
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        <table
-                            className="w-full text-left text-xs border-collapse bg-white dark:bg-[#0d1117]"
-                            style={{ tableLayout: 'auto' }}
-                            onMouseLeave={() => isMouseDown && setIsMouseDown(false)}
+                    <div className="flex-1 min-h-0 flex flex-col">
+                        <CustomTable
+                            columns={taskColumns}
+                            storageKey="mano_project_tasks_widths_v1"
+                            stickyHeader={true}
+                            density="compact"
+                            bordered={false}
+                            minWidth={1472}
+                            isLoading={loading}
+                            loadingText="Loading tasks..."
+                            skeletonRows={8}
+                            emptyColSpan={taskColumns.length}
+                            isEmpty={displayedGroups.length === 0 && !showAddListRow}
+                            emptyText={groupBy === 'assignee' ? 'No team members found.' : 'No task lists found.'}
+                            containerClassName="flex-1 min-h-0 overflow-auto border-0 rounded-none shadow-none"
                         >
-                            <thead className="bg-[#f9fafb] dark:bg-[#161b22] text-gray-500 dark:text-gray-400 sticky top-0 z-10 border-b-2 border-gray-200 dark:border-gh-border tracking-wide font-semibold select-none">
-                                <tr>
-                                    {/* Row Number Header */}
-                                    <th
-                                        className="px-2 py-2.5 w-8 text-center cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors border-r border-gray-200 dark:border-gray-700/60"
-                                        onClick={handleSelectAll}
-                                        title="Select All (click)"
-                                    >
-                                        <div className="w-4 h-4 border border-gray-300 dark:border-gray-600 rounded-sm mx-auto bg-white dark:bg-transparent flex items-center justify-center">
-                                            {selectionAnchor && <div className="w-2 h-2 bg-blue-500 rounded-xs" />}
-                                        </div>
-                                    </th>
-                                    <th className="px-3 py-2.5 w-6 border-r border-gray-200 dark:border-gray-700/60"></th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('task_code'); }}
-                                        style={customColWidths['task_code'] ? { width: customColWidths['task_code'], minWidth: customColWidths['task_code'] } : {}}
-                                        title="Task ID - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >ID</th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('name'); }}
-                                        style={customColWidths['name'] ? { width: customColWidths['name'], minWidth: customColWidths['name'] } : {}}
-                                        title="Task Name - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider min-w-[220px] border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >Task Name</th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('assigneeIds'); }}
-                                        style={customColWidths['assigneeIds'] ? { width: customColWidths['assigneeIds'], minWidth: customColWidths['assigneeIds'] } : {}}
-                                        title="Assignee - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider min-w-[130px] border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >Assignee</th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('status'); }}
-                                        style={customColWidths['status'] ? { width: customColWidths['status'], minWidth: customColWidths['status'] } : {}}
-                                        title="Status - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >Status</th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('priority'); }}
-                                        style={customColWidths['priority'] ? { width: customColWidths['priority'], minWidth: customColWidths['priority'] } : {}}
-                                        title="Priority - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >Priority</th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('startDate'); }}
-                                        style={customColWidths['startDate'] ? { width: customColWidths['startDate'], minWidth: customColWidths['startDate'] } : {}}
-                                        title="Start Date - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider min-w-[110px] border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >Start Date</th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('dueDate'); }}
-                                        style={customColWidths['dueDate'] ? { width: customColWidths['dueDate'], minWidth: customColWidths['dueDate'] } : {}}
-                                        title="Due Date - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider min-w-[160px] border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >Due Date</th>
-                                    <th
-                                        onDoubleClick={(e) => { e.stopPropagation(); handleColumnHeaderDoubleClick('duration'); }}
-                                        style={customColWidths['duration'] ? { width: customColWidths['duration'], minWidth: customColWidths['duration'] } : {}}
-                                        title="Duration - Double-click to Auto-Fit"
-                                        className="px-4 py-2.5 uppercase text-[10px] tracking-wider border-r border-gray-200 dark:border-gray-700/60 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/5 transition"
-                                    >Duration</th>
-                                    <th className="px-4 py-2.5 uppercase text-[10px] tracking-wider text-center">Actions</th>
+                            {/* Add List Inline Row at the Top (shown only when clicked) */}
+                            {canWrite && groupBy === 'status' && showAddListRow && (
+                                <tr className="bg-[#f9fafb]/80 dark:bg-[#161b22]/50 border-b border-gray-200 dark:border-gh-border">
+                                    <td colSpan={taskColumns.length} className="px-4 py-2">
+                                        <form onSubmit={handleCreateCategoryInline} className="sticky left-4 flex items-center gap-2 max-w-md">
+                                            <input
+                                                ref={addListInputRef}
+                                                type="text"
+                                                autoFocus
+                                                value={newListName}
+                                                disabled={creatingList}
+                                                onChange={(e) => setNewListName(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Escape') {
+                                                        e.preventDefault();
+                                                        setShowAddListRow(false);
+                                                        setNewListName('');
+                                                    }
+                                                }}
+                                                placeholder="Add new list..."
+                                                className="flex-1 bg-white dark:bg-[#0d1117] border border-gray-200 dark:border-gh-border focus:border-blue-500 rounded px-2.5 py-1 text-xs text-gray-900 dark:text-white outline-none"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={creatingList || !newListName.trim()}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                                            >
+                                                {creatingList ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
+                                                <span>Add list</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowAddListRow(false);
+                                                    setNewListName('');
+                                                }}
+                                                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded cursor-pointer"
+                                                title="Cancel"
+                                                aria-label="Cancel add list"
+                                            >
+                                                <X size={13} />
+                                            </button>
+                                        </form>
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-200 dark:divide-gray-700/60">
-                                {(() => {
-                                    // Build a flat row counter to properly assign Excel row indices
-                                    let flatRowCounter = 0;
-                                    return filteredTaskData.map((group, groupIdx) => {
-                                        const totalGroupTasks = group.tasks.length;
-                                        const completedGroupTasks = group.tasks.filter(t => t.status?.toLowerCase() === 'completed').length;
-                                        const isExpanded = expandedLists[group.listName];
+                            )}
 
-                                        return (
-                                            <React.Fragment key={groupIdx}>
-                                                {/* Group Header Row - Section divider (not selectable in Excel grid) */}
-                                                <tr
-                                                    className={`border-b border-gray-200 dark:border-gh-border transition-colors ${isExpanded ? 'bg-gradient-to-r from-blue-50/40 to-transparent dark:from-[#161b22]/70' : 'bg-[#fcfcfc] dark:bg-[#161b22]/30'} group/cat`}
-                                                    onMouseEnter={() => setHoveredCategory(group.id)}
-                                                    onMouseLeave={() => setHoveredCategory(null)}
-                                                >
-                                                    <td colSpan={12} className="py-2.5 px-4">
-                                                        <div className="flex items-center justify-between">
-                                                            <div className="flex items-center space-x-3">
-                                                                <div
-                                                                    className="flex items-center space-x-2 cursor-pointer text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
-                                                                    onClick={() => toggleList(group.listName)}
-                                                                >
-                                                                    {isExpanded ? (
-                                                                        <ChevronDown size={15} className="text-blue-600 dark:text-blue-400" />
-                                                                    ) : (
-                                                                        <ChevronRight size={15} className="text-gray-400" />
-                                                                    )}
-                                                                </div>
+                            {(() => {
+                                let serialCounter = 0;
+                                return displayedGroups.map((group) => {
+                                    const totalGroupTasks = group.tasks.length;
+                                    const completedGroupTasks = group.tasks.filter(t => t.status?.toLowerCase() === 'completed').length;
+                                    const isExpanded = expandedLists[group.expandKey] !== false;
+                                    const isRenaming = canWrite && !group.isAssigneeGroup && renamingCategory?.id === group.id;
 
-                                                                {editingCategory && editingCategory.id === group.id ? (
-                                                                    <input
-                                                                        type="text"
-                                                                        autoFocus
-                                                                        className="bg-white dark:bg-[#161b22] border border-blue-500 rounded px-2 py-0.5 text-xs outline-none dark:text-white focus:ring-2 focus:ring-blue-500/20"
-                                                                        value={editingCategory.name}
-                                                                        onChange={(e) => setEditingCategory({ ...editingCategory, name: e.target.value })}
-                                                                        onKeyDown={(e) => {
-                                                                            if (e.key === 'Enter') handleSaveCategoryName();
-                                                                            else if (e.key === 'Escape') setEditingCategory(null);
-                                                                        }}
-                                                                        onBlur={handleSaveCategoryName}
-                                                                    />
-                                                                ) : (
-                                                                    <div className="flex items-center space-x-3">
-                                                                        <span
-                                                                            className={`font-semibold text-xs cursor-pointer ${isExpanded ? 'text-blue-600 dark:text-blue-400' : 'text-gray-900 dark:text-gray-100'}`}
-                                                                            onClick={() => toggleList(group.listName)}
-                                                                        >
-                                                                            {group.listName}
-                                                                        </span>
-
-                                                                        {/* Section progress pill */}
-                                                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full border border-gray-200 dark:border-gray-700">
-                                                                            {completedGroupTasks}/{totalGroupTasks} Completed
-                                                                        </span>
-
-                                                                        {/* Section completion bar */}
-                                                                        {totalGroupTasks > 0 && (
-                                                                            <div className="w-20 bg-gray-200 dark:bg-gray-800 rounded-full h-1 overflow-hidden">
-                                                                                <div
-                                                                                    className="bg-green-500 h-1 rounded-full transition-all duration-500"
-                                                                                    style={{ width: `${Math.round((completedGroupTasks / totalGroupTasks) * 100)}%` }}
-                                                                                />
-                                                                            </div>
-                                                                        )}
-
-                                                                        {canWrite && hoveredCategory === group.id && (
-                                                                            <div className="flex items-center space-x-1">
-                                                                                <button
-                                                                                    onClick={(e) => { e.stopPropagation(); setEditingCategory({ id: group.id, name: group.listName }); }}
-                                                                                    className="p-1 text-gray-400 hover:text-blue-500 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                                                                                    title="Rename Section"
-                                                                                >
-                                                                                    <Pencil size={12} />
-                                                                                </button>
-                                                                                <button
-                                                                                    onClick={(e) => { e.stopPropagation(); handleDeleteCategoryClick(group); }}
-                                                                                    className="p-1 text-gray-400 hover:text-red-500 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                                                                                    title="Delete Section"
-                                                                                >
-                                                                                    <Trash2 size={12} />
-                                                                                </button>
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-
-                                                            {/* Right Add Task Inline */}
-                                                            {isExpanded && canWrite && (
-                                                                <button
-                                                                    onClick={() => handleAddTaskClick(group.listName)}
-                                                                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 flex items-center space-x-1 px-2 py-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all cursor-pointer"
-                                                                >
-                                                                    <Plus size={13} />
-                                                                    <span>Add Task</span>
-                                                                </button>
+                                    return (
+                                        <React.Fragment key={group.expandKey}>
+                                        {/* Group Header Row (Sticky below thead) */}
+                                        <tr
+                                            onClick={() => !isRenaming && toggleList(group.expandKey)}
+                                            className="cursor-pointer group/list"
+                                        >
+                                            <td
+                                                colSpan={taskColumns.length}
+                                                className={`sticky top-[36px] z-[9] py-2 px-4 transition-colors shadow-[inset_0_-1px_0_0_rgba(229,231,235,1)] dark:shadow-[inset_0_-1px_0_0_rgba(48,54,61,1)] ${
+                                                    isExpanded
+                                                        ? 'bg-[#f4f7fc] dark:bg-[#161b22] group-hover/list:bg-[#ebf1fb] dark:group-hover/list:bg-[#1b222c]'
+                                                        : 'bg-[#f9fafb] dark:bg-[#131820] group-hover/list:bg-[#f3f4f6] dark:group-hover/list:bg-[#19202a]'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <div className="sticky left-4 flex items-center space-x-2.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                toggleList(group.expandKey);
+                                                            }}
+                                                            className="p-0.5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded cursor-pointer"
+                                                            title={isExpanded ? 'Collapse section' : 'Expand section'}
+                                                        >
+                                                            {isExpanded ? (
+                                                                <ChevronDown size={15} className="text-blue-600 dark:text-blue-400" />
+                                                            ) : (
+                                                                <ChevronRight size={15} className="text-gray-400" />
                                                             )}
-                                                        </div>
-                                                    </td>
-                                                </tr>
+                                                        </button>
 
-                                                {/* Inline Add Task Inputs */}
-                                                {isExpanded && addingTaskInList === group.listName && (
-                                                    <tr
-                                                        className="bg-blue-50/30 dark:bg-blue-950/20 border-b border-blue-200 dark:border-blue-900/40 anim-fade-in relative z-[60]"
-                                                        onKeyDown={(e) => {
-                                                            if (e.key === 'Enter') {
-                                                                e.preventDefault();
-                                                                handleSaveTask(group.id);
-                                                            } else if (e.key === 'Escape') {
-                                                                setAddingTaskInList(null);
-                                                            }
-                                                        }}
-                                                    >
-                                                        <td className="px-2 py-2.5 text-center text-gray-300 dark:text-gray-700 text-[10px] font-mono">—</td>
-                                                        <td className="px-3 py-2.5 text-center">
-                                                            <GripVertical size={14} className="text-gray-400 dark:text-gray-600 mx-auto" />
-                                                        </td>
-                                                        <td className="px-4 py-2.5 text-gray-400 font-mono text-[11px]">NEW</td>
-                                                        <td className="px-4 py-2.5">
+                                                        {isRenaming ? (
                                                             <input
                                                                 type="text"
                                                                 autoFocus
-                                                                placeholder="Task description..."
-                                                                className="w-full bg-white dark:bg-[#161b22] border border-blue-400 dark:border-blue-700 rounded-md px-2.5 py-1 text-xs focus:ring-2 focus:ring-blue-500 outline-none shadow-xs dark:text-white transition-all placeholder:text-gray-400"
-                                                                value={newTask.name}
-                                                                onChange={(e) => setNewTask({ ...newTask, name: e.target.value })}
+                                                                value={renamingCategory.name}
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                onChange={(e) => setRenamingCategory({ ...renamingCategory, name: e.target.value })}
+                                                                onBlur={handleRenameCategoryInline}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter') {
+                                                                        e.preventDefault();
+                                                                        handleRenameCategoryInline();
+                                                                    } else if (e.key === 'Escape') {
+                                                                        e.preventDefault();
+                                                                        setRenamingCategory(null);
+                                                                    }
+                                                                }}
+                                                                className="bg-white dark:bg-[#0d1117] border border-blue-500 rounded px-2 py-0.5 text-xs font-semibold text-gray-900 dark:text-white outline-none"
                                                             />
-                                                        </td>
-                                                        <td className="px-4 py-2.5 text-gray-400 italic text-[11px]">Unassigned</td>
-                                                        <td className="px-4 py-2.5">
-                                                            <select
-                                                                value={newTask.status}
-                                                                onChange={(e) => setNewTask({ ...newTask, status: e.target.value })}
-                                                                className="bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-md px-2 py-1 text-xs capitalize text-gray-900 dark:text-white outline-none"
+                                                        ) : (
+                                                            <span className={`font-semibold text-xs ${isExpanded ? 'text-blue-600 dark:text-blue-400' : 'text-gray-900 dark:text-gray-100'}`}>
+                                                                {group.listName}
+                                                            </span>
+                                                        )}
+
+                                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full border border-gray-200 dark:border-gray-700">
+                                                            {completedGroupTasks}/{totalGroupTasks} Completed
+                                                        </span>
+
+                                                        {totalGroupTasks > 0 && (
+                                                            <div className="w-20 bg-gray-200 dark:bg-gray-800 rounded-full h-1 overflow-hidden">
+                                                                <div
+                                                                    className="bg-green-500 h-1 rounded-full transition-all duration-500"
+                                                                    style={{ width: `${Math.round((completedGroupTasks / totalGroupTasks) * 100)}%` }}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {canWrite && !group.isAssigneeGroup && (
+                                                        <div className="sticky right-4 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setExpandedLists(prev => ({ ...prev, [group.expandKey]: true }));
+                                                                    setAddingTaskCategoryId(group.id);
+                                                                    setNewTaskName('');
+                                                                }}
+                                                                title="Add task"
+                                                                aria-label="Add task"
+                                                                className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
                                                             >
+                                                                <Plus size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setRenamingCategory({ id: group.id, name: group.listName })}
+                                                                title="Rename list"
+                                                                aria-label="Rename list"
+                                                                className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
+                                                            >
+                                                                <Pencil size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteCategoryInline(group)}
+                                                                title="Delete list"
+                                                                aria-label="Delete list"
+                                                                className="text-gray-400 hover:text-red-500 p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+
+                                        {/* Per-Category Inline Add Task Row (shown only when clicked) */}
+                                        {isExpanded && canWrite && !group.isAssigneeGroup && addingTaskCategoryId === group.id && (
+                                            <tr className="bg-white dark:bg-[#0d1117] border-b border-gray-100 dark:border-gh-border/50">
+                                                <td colSpan={taskColumns.length} className="px-4 py-1.5">
+                                                    <form
+                                                        onSubmit={(e) => {
+                                                            e.preventDefault();
+                                                            handleCreateTaskInline(group.id);
+                                                        }}
+                                                        className="sticky left-4 flex items-center gap-2 max-w-xl"
+                                                    >
+                                                        <input
+                                                            type="text"
+                                                            autoFocus
+                                                            value={newTaskName}
+                                                            disabled={creatingTask}
+                                                            onChange={(e) => setNewTaskName(e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Escape') {
+                                                                    e.preventDefault();
+                                                                    setAddingTaskCategoryId(null);
+                                                                    setNewTaskName('');
+                                                                }
+                                                            }}
+                                                            placeholder={`New task in ${group.listName}...`}
+                                                            className="flex-1 bg-gray-50 dark:bg-[#161b22] border border-blue-400 dark:border-blue-700 rounded px-2.5 py-1 text-xs text-gray-900 dark:text-white outline-none"
+                                                        />
+                                                        <button
+                                                            type="submit"
+                                                            disabled={creatingTask || !newTaskName.trim()}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            {creatingTask ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                                                            <span>Add</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setAddingTaskCategoryId(null);
+                                                                setNewTaskName('');
+                                                            }}
+                                                            className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded cursor-pointer"
+                                                            title="Cancel"
+                                                            aria-label="Cancel add task"
+                                                        >
+                                                            <X size={13} />
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        )}
+
+                                        {/* Task Rows */}
+                                        {isExpanded && group.tasks.map((task) => {
+                                            const serialNumber = ++serialCounter;
+                                            const overdue = isTaskOverdue(task);
+                                            const isEditing = canWrite && editingTaskId === task.id && Boolean(editDraft);
+                                            const isDetailExpanded = !isEditing && expandedDetailTaskId === task.id;
+                                            const isHighlighted = highlightedTaskId === task.id;
+                                            const isStatusMenuOpen = isEditing && activeDropdown?.taskId === task.id && activeDropdown?.field === 'status';
+                                            const activeStatus = isEditing ? editDraft.status : task.status;
+                                            const activeAssignees = isEditing ? editDraft.assigneeIds : task.assigneeIds;
+                                            const activeDuration = isEditing
+                                                ? getDurationText(editDraft.startDate, editDraft.dueDate)
+                                                : task.duration;
+
+                                            const stickyActionsBg = isEditing
+                                                ? 'bg-[#eff6ff] dark:bg-[#131c2e]'
+                                                : isHighlighted
+                                                    ? 'bg-[#eff6ff] dark:bg-[#142038]'
+                                                    : 'bg-white dark:bg-[#0d1117] group-hover/row:bg-[#f4f8ff] dark:group-hover/row:bg-[#161b22]';
+
+                                            return (
+                                                <React.Fragment key={task.id}>
+                                                <tr
+                                                    ref={(el) => {
+                                                        if (el) rowRefs.current[task.id] = el;
+                                                    }}
+                                                    onClick={() => {
+                                                        if (isHighlighted) setHighlightedTaskId(null);
+                                                        if (isEditing) return;
+                                                        if (window.getSelection?.()?.toString().trim()) return;
+                                                        setExpandedDetailTaskId(prev => prev === task.id ? null : task.id);
+                                                    }}
+                                                    className={`group/row border-b border-gray-100 dark:border-gh-border/40 transition-colors align-top ${
+                                                        isEditing
+                                                            ? 'bg-blue-50/30 dark:bg-blue-950/15'
+                                                            : isHighlighted
+                                                                ? 'bg-blue-50/60 dark:bg-blue-900/25 cursor-pointer'
+                                                                : 'hover:bg-blue-50/20 dark:hover:bg-gh-hover/40 cursor-pointer'
+                                                    }`}
+                                                >
+                                                    {/* S.No. */}
+                                                    <td className="px-2 py-2 text-center font-mono text-[11px] text-gray-400 dark:text-gray-500">
+                                                        {serialNumber}
+                                                    </td>
+
+                                                    {/* Task ID (read-only) */}
+                                                    <td className="px-4 py-2 font-mono text-[11px] text-gray-500 dark:text-gray-400">
+                                                        {task.task_code || task.id}
+                                                    </td>
+
+                                                    {/* Task Name (2-line limit in view mode, auto-sizing textbox when editing) */}
+                                                    <td className="px-3 py-1.5">
+                                                        {isEditing ? (
+                                                            <AutoSizeTextarea
+                                                                value={editDraft.name}
+                                                                disabled={savingEdit}
+                                                                placeholder="Task name..."
+                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, name: e.target.value }))}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Escape') {
+                                                                        e.preventDefault();
+                                                                        handleDiscardEdit();
+                                                                    } else if (e.key === 'Enter' && !e.shiftKey) {
+                                                                        e.preventDefault();
+                                                                        handleCommitEdit(task);
+                                                                    }
+                                                                }}
+                                                                className="font-medium text-gray-900 dark:text-gray-100"
+                                                            />
+                                                        ) : (
+                                                            <span className={`font-medium text-xs text-gray-900 dark:text-gray-200 line-clamp-2 break-words ${task.status?.toLowerCase() === 'completed' ? 'line-through opacity-60' : ''}`}>
+                                                                {task.name}
+                                                            </span>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Description (2-line limit in view mode, auto-sizing textbox when editing) */}
+                                                    <td className="px-3 py-1.5">
+                                                        {isEditing ? (
+                                                            <AutoSizeTextarea
+                                                                value={editDraft.description}
+                                                                disabled={savingEdit}
+                                                                placeholder="Add description..."
+                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, description: e.target.value }))}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Escape') {
+                                                                        e.preventDefault();
+                                                                        handleDiscardEdit();
+                                                                    }
+                                                                }}
+                                                                className="text-gray-700 dark:text-gray-300"
+                                                            />
+                                                        ) : (
+                                                            <span className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2 break-words whitespace-pre-wrap">
+                                                                {task.description || '—'}
+                                                            </span>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Assignees (editable only in edit mode) */}
+                                                    <td className="px-4 py-2">
+                                                        {renderTaskAssignees(task.id, activeAssignees, isEditing, isEditing ? toggleDraftAssignee : null)}
+                                                    </td>
+
+                                                    {/* Status (font color only, editable in edit mode) */}
+                                                    <td className="px-4 py-2 relative" onClick={(e) => e.stopPropagation()}>
+                                                        <div
+                                                            className={`inline-flex items-center gap-1 ${isEditing ? 'cursor-pointer px-1.5 py-0.5 rounded border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117]' : ''}`}
+                                                            onClick={() => {
+                                                                if (!isEditing) return;
+                                                                setActiveDropdown(isStatusMenuOpen ? null : { taskId: task.id, field: 'status' });
+                                                            }}
+                                                        >
+                                                            <span className={`text-xs font-semibold capitalize ${getStatusColor(activeStatus)}`}>
+                                                                {activeStatus}
+                                                            </span>
+                                                            {isEditing && <ChevronDown size={11} className="text-gray-400" />}
+                                                        </div>
+
+                                                        {isStatusMenuOpen && (
+                                                            <div className="absolute top-full left-0 mt-1 w-36 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-1 z-[100] anim-fade-in flex flex-col overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
                                                                 {statusOptions.map(opt => (
-                                                                    <option key={opt.label} value={opt.label}>{opt.label}</option>
+                                                                    <div
+                                                                        key={opt.label}
+                                                                        className={`px-3 py-1.5 text-xs font-semibold capitalize hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer flex items-center justify-between transition-colors ${opt.color}`}
+                                                                        onClick={() => {
+                                                                            setEditDraft(prev => ({ ...prev, status: opt.label }));
+                                                                            setActiveDropdown(null);
+                                                                        }}
+                                                                    >
+                                                                        <span>{opt.label}</span>
+                                                                        {activeStatus?.toLowerCase() === opt.label && <Check size={13} className="text-blue-500" />}
+                                                                    </div>
                                                                 ))}
-                                                            </select>
-                                                        </td>
-                                                        <td className="px-4 py-2.5">
+                                                            </div>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Priority */}
+                                                    <td className="px-3 py-1.5" onClick={(e) => isEditing && e.stopPropagation()}>
+                                                        {isEditing ? (
                                                             <select
-                                                                value={newTask.priority}
-                                                                onChange={(e) => setNewTask({ ...newTask, priority: e.target.value })}
-                                                                className="bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-md px-2 py-1 text-xs text-gray-900 dark:text-white outline-none"
+                                                                value={editDraft.priority}
+                                                                disabled={savingEdit}
+                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, priority: e.target.value }))}
+                                                                className={`px-2 py-1 rounded text-[11px] font-semibold outline-none cursor-pointer disabled:opacity-60 ${getPriorityColor(editDraft.priority)}`}
                                                             >
                                                                 {priorityOptions.map(opt => (
-                                                                    <option key={opt.label} value={opt.label}>{opt.label}</option>
+                                                                    <option key={opt.label} value={opt.label} className="bg-white dark:bg-[#161b22] text-gray-900 dark:text-white">
+                                                                        {opt.label}
+                                                                    </option>
                                                                 ))}
                                                             </select>
-                                                        </td>
-                                                        <td className="px-4 py-2.5">
-                                                            <div className="w-[135px]">
-                                                                <CustomDatePicker
-                                                                    value={newTask.startDate}
-                                                                    onChange={(e) => setNewTask({ ...newTask, startDate: e.target.value })}
-                                                                />
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-4 py-2.5">
-                                                            <div className="w-[135px]">
-                                                                <CustomDatePicker
-                                                                    value={newTask.dueDate}
-                                                                    onChange={(e) => setNewTask({ ...newTask, dueDate: e.target.value })}
-                                                                />
-                                                            </div>
-                                                        </td>
-                                                        <td className="px-4 py-2.5 text-gray-500 font-medium">
-                                                            {getDurationText(newTask.startDate, newTask.dueDate)}
-                                                        </td>
-                                                        <td className="px-4 py-2.5 text-center">
-                                                            <div className="flex items-center justify-center space-x-1.5">
-                                                                <button
-                                                                    onClick={() => handleSaveTask(group.id)}
-                                                                    className="px-2.5 py-1 bg-blue-600 text-white rounded text-[11px] font-bold hover:bg-blue-700 transition-all cursor-pointer"
-                                                                >
-                                                                    Save
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => setAddingTaskInList(null)}
-                                                                    className="px-2 py-1 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 rounded text-[11px] font-medium hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer"
-                                                                >
-                                                                    Cancel
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                )}
-
-                                                {/* Tasks in List (Excel rows) */}
-                                                {isExpanded && group.tasks.map((task, taskIdx) => {
-                                                    // Get flat row index for this task in the Excel grid
-                                                    const flatRowIndex = flatGridRows.findIndex(r => r.task.id === task.id);
-                                                    const isDragged = draggedItem?.groupIdx === groupIdx && draggedItem?.taskIdx === taskIdx;
-                                                    const overdue = isTaskOverdue(task);
-                                                    const isRowSelected = selectedRowIds.has(task.id);
-
-                                                    return (
-                                                        <tr
-                                                            key={task.id || taskIdx}
-                                                            className={`transition-colors group/row border-b border-gray-100 dark:border-gh-border/30 select-none
-                                                        ${isDragged ? 'opacity-40' : ''}
-                                                        ${isRowSelected ? 'bg-blue-50 dark:bg-blue-900/20' : 'hover:bg-blue-50/20 dark:hover:bg-gh-hover/40'}
-                                                    `}
-                                                            onMouseEnter={() => setHoveredRow({ groupIdx, taskIdx })}
-                                                            onMouseLeave={() => setHoveredRow(null)}
-                                                        >
-                                                            {/* Row number (click to select row) */}
-                                                            <td
-                                                                className={`px-2 py-2 text-center w-8 cursor-pointer select-none text-[10px] font-mono border-r border-gray-100 dark:border-gray-800 transition-colors
-                                                            ${isRowSelected ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300' : 'text-gray-300 dark:text-gray-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-500'}
-                                                        `}
-                                                                onClick={(e) => handleRowNumberClick(e, flatRowIndex)}
-                                                                title="Click to select row, Ctrl+click for multi-select"
-                                                            >
-                                                                {flatRowIndex + 1}
-                                                            </td>
-
-                                                            {/* Drag handle */}
-                                                            <td
-                                                                className="px-3 py-2 text-center w-8 cursor-grab active:cursor-grabbing border-r border-gray-200 dark:border-gray-700/40 select-none"
-                                                                draggable={canWrite && !editingCell}
-                                                                onDragStart={(e) => handleDragStart(e, groupIdx, taskIdx)}
-                                                                onDragOver={(e) => handleDragOver(e, groupIdx, taskIdx)}
-                                                                onDragEnd={handleDragEnd}
-                                                                onDrop={(e) => handleDrop(e, groupIdx, taskIdx)}
-                                                            >
-                                                                <GripVertical size={14} className="text-gray-300 dark:text-gray-600 group-hover/row:text-blue-500 transition-colors mx-auto" />
-                                                            </td>
-
-                                                            {/* Task Code (Excel col 0) */}
-                                                            <td
-                                                                className={`px-4 py-2 font-mono text-[11px] w-20 cursor-cell select-none transition-colors border-r border-gray-200 dark:border-gray-700/40
-                                                            ${isCellSelected(flatRowIndex, 0) ? 'bg-blue-100/70 dark:bg-blue-900/30 outline outline-1 outline-blue-400' : 'text-gray-500 dark:text-gray-400'}
-                                                            ${isAnchorCell(flatRowIndex, 0) ? 'outline outline-2 outline-blue-500' : ''}
-                                                        `}
-                                                                onMouseDown={(e) => handleCellMouseDown(e, flatRowIndex, 0)}
-                                                                onMouseOver={() => handleCellMouseOver(flatRowIndex, 0)}
-                                                                onDoubleClick={() => handleCellDoubleClick(flatRowIndex, 0, 'task_code')}
-                                                                onContextMenu={(e) => handleContextMenu(e, flatRowIndex, 0)}
-                                                            >
-                                                                {task.task_code || task.id}
-                                                            </td>
-
-                                                            {/* Task Name (Excel col 1) */}
-                                                            <td
-                                                                className={`px-4 py-2 max-w-[320px] cursor-cell select-none transition-colors border-r border-gray-200 dark:border-gray-700/40
-                                                            ${isCellSelected(flatRowIndex, 1) ? 'bg-blue-100/70 dark:bg-blue-900/30 outline outline-1 outline-blue-400' : ''}
-                                                            ${isAnchorCell(flatRowIndex, 1) ? 'outline outline-2 outline-blue-500' : ''}
-                                                        `}
-                                                                onMouseDown={(e) => handleCellMouseDown(e, flatRowIndex, 1)}
-                                                                onMouseOver={() => handleCellMouseOver(flatRowIndex, 1)}
-                                                                onDoubleClick={() => handleCellDoubleClick(flatRowIndex, 1, 'name')}
-                                                                onContextMenu={(e) => handleContextMenu(e, flatRowIndex, 1)}
-                                                            >
-                                                                {editingCell?.r === flatRowIndex && editingCell?.colName === 'name' ? (
-                                                                    <input
-                                                                        type="text"
-                                                                        autoFocus
-                                                                        className="bg-white dark:bg-[#0d1117] border border-blue-500 rounded px-2 py-0.5 text-xs outline-none w-full font-medium dark:text-white ring-2 ring-blue-500/30"
-                                                                        defaultValue={task.name}
-                                                                        onBlur={(e) => handleCellCommit(flatRowIndex, 'name', e.target.value)}
-                                                                        onKeyDown={(e) => {
-                                                                            if (e.key === 'Enter') handleCellCommit(flatRowIndex, 'name', e.target.value);
-                                                                            else if (e.key === 'Escape') setEditingCell(null);
-                                                                        }}
-                                                                    />
-                                                                ) : (
-                                                                    <span
-                                                                        className={`font-medium text-xs text-gray-900 dark:text-gray-200 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 truncate ${task.status?.toLowerCase() === 'completed' ? 'line-through opacity-60' : ''}`}
-                                                                        onPointerDown={(e) => e.stopPropagation()}
-                                                                        onClick={(e) => { e.stopPropagation(); setSelectedTaskForDrawer(task); }}
-                                                                    >
-                                                                        {task.name}
-                                                                    </span>
-                                                                )}
-                                                            </td>
-
-                                                            {/* Assignees Column (not in Excel grid) */}
-                                                            <td className="px-4 py-2 border-r border-gray-200 dark:border-gray-700/40">
-                                                                {renderTaskAssignees(task.id, task.assigneeIds)}
-                                                            </td>
-
-                                                            {/* Status (Excel col 2) */}
-                                                            <td
-                                                                className={`px-4 py-2 relative cursor-cell select-none transition-colors border-r border-gray-200 dark:border-gray-700/40
-                                                            ${isCellSelected(flatRowIndex, 2) ? 'bg-blue-100/70 dark:bg-blue-900/30 outline outline-1 outline-blue-400' : ''}
-                                                            ${isAnchorCell(flatRowIndex, 2) ? 'outline outline-2 outline-blue-500' : ''}
-                                                        `}
-                                                                onMouseDown={(e) => handleCellMouseDown(e, flatRowIndex, 2)}
-                                                                onMouseOver={() => handleCellMouseOver(flatRowIndex, 2)}
-                                                                onDoubleClick={() => setActiveDropdown({ taskId: task.id, field: 'status' })}
-                                                                onContextMenu={(e) => handleContextMenu(e, flatRowIndex, 2)}
-                                                            >
-                                                                <div
-                                                                    className="cursor-pointer inline-block"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        setActiveDropdown(activeDropdown?.taskId === task.id && activeDropdown?.field === 'status' ? null : { taskId: task.id, field: 'status' });
-                                                                    }}
-                                                                >
-                                                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold inline-block capitalize ${getStatusColor(task.status)}`}>
-                                                                        {task.status}
-                                                                    </span>
-                                                                </div>
-
-                                                                {activeDropdown?.taskId === task.id && activeDropdown?.field === 'status' && (
-                                                                    <div className="absolute top-full left-0 mt-1 w-36 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-1 z-[100] anim-fade-in flex flex-col overflow-hidden divide-y divide-gray-100 dark:divide-gray-800" onClick={(e) => e.stopPropagation()}>
-                                                                        {statusOptions.map(opt => (
-                                                                            <div
-                                                                                key={opt.label}
-                                                                                className="px-3 py-1.5 text-xs font-semibold capitalize text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer flex items-center justify-between transition-colors"
-                                                                                onClick={() => handleOptionSelect(task.id, 'status', opt.label)}
-                                                                            >
-                                                                                <span>{opt.label}</span>
-                                                                                {task.status?.toLowerCase() === opt.label && <Check size={13} className="text-blue-500" />}
-                                                                            </div>
-                                                                        ))}
-                                                                    </div>
-                                                                )}
-                                                            </td>
-
-                                                            {/* Priority (Excel col 3) */}
-                                                            <td
-                                                                className={`px-4 py-2 relative cursor-cell select-none transition-colors border-r border-gray-200 dark:border-gray-700/40
-                                                            ${isCellSelected(flatRowIndex, 3) ? 'bg-blue-100/70 dark:bg-blue-900/30 outline outline-1 outline-blue-400' : ''}
-                                                            ${isAnchorCell(flatRowIndex, 3) ? 'outline outline-2 outline-blue-500' : ''}
-                                                        `}
-                                                                onMouseDown={(e) => handleCellMouseDown(e, flatRowIndex, 3)}
-                                                                onMouseOver={() => handleCellMouseOver(flatRowIndex, 3)}
-                                                                onDoubleClick={() => setActiveDropdown({ taskId: task.id, field: 'priority' })}
-                                                                onContextMenu={(e) => handleContextMenu(e, flatRowIndex, 3)}
-                                                            >
-                                                                <div
-                                                                    className="cursor-pointer inline-block"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        setActiveDropdown(activeDropdown?.taskId === task.id && activeDropdown?.field === 'priority' ? null : { taskId: task.id, field: 'priority' });
-                                                                    }}
-                                                                >
-                                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${getPriorityColor(task.priority)}`}>
-                                                                        {task.priority}
-                                                                    </span>
-                                                                </div>
-
-                                                                {activeDropdown?.taskId === task.id && activeDropdown?.field === 'priority' && (
-                                                                    <div className="absolute top-full left-0 mt-1 w-32 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-1 z-[100] anim-fade-in flex flex-col overflow-hidden divide-y divide-gray-100 dark:divide-gray-800" onClick={(e) => e.stopPropagation()}>
-                                                                        {priorityOptions.map(opt => (
-                                                                            <div
-                                                                                key={opt.label}
-                                                                                className={`px-3 py-1.5 text-xs font-semibold ${opt.color} hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer flex items-center justify-between transition-colors`}
-                                                                                onClick={() => handleOptionSelect(task.id, 'priority', opt.label)}
-                                                                            >
-                                                                                <span>{opt.label}</span>
-                                                                                {task.priority === opt.label && <Check size={13} className="text-blue-500" />}
-                                                                            </div>
-                                                                        ))}
-                                                                    </div>
-                                                                )}
-                                                            </td>
-
-                                                            {/* Start Date (Excel col 4) */}
-                                                            <td
-                                                                className={`px-4 py-1 cursor-cell select-none transition-colors border-r border-gray-200 dark:border-gray-700/40
-                                                            ${isCellSelected(flatRowIndex, 4) ? 'bg-blue-100/70 dark:bg-blue-900/30 outline outline-1 outline-blue-400' : ''}
-                                                            ${isAnchorCell(flatRowIndex, 4) ? 'outline outline-2 outline-blue-500' : ''}
-                                                        `}
-                                                                onMouseDown={(e) => handleCellMouseDown(e, flatRowIndex, 4)}
-                                                                onMouseOver={() => handleCellMouseOver(flatRowIndex, 4)}
-                                                                onContextMenu={(e) => handleContextMenu(e, flatRowIndex, 4)}
-                                                            >
-                                                                <div className="w-[135px]" onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
-                                                                    <CustomDatePicker
-                                                                        value={task.startDate}
-                                                                        onChange={(e) => handleSaveTaskField(task.id, 'startDate', e.target.value)}
-                                                                    />
-                                                                </div>
-                                                            </td>
-
-                                                            {/* Due Date (Excel col 5) */}
-                                                            <td
-                                                                className={`px-4 py-1 cursor-cell select-none transition-colors border-r border-gray-200 dark:border-gray-700/40
-                                                            ${isCellSelected(flatRowIndex, 5) ? 'bg-blue-100/70 dark:bg-blue-900/30 outline outline-1 outline-blue-400' : ''}
-                                                            ${isAnchorCell(flatRowIndex, 5) ? 'outline outline-2 outline-blue-500' : ''}
-                                                        `}
-                                                                onMouseDown={(e) => handleCellMouseDown(e, flatRowIndex, 5)}
-                                                                onMouseOver={() => handleCellMouseOver(flatRowIndex, 5)}
-                                                                onDoubleClick={() => handleCellDoubleClick(flatRowIndex, 5, 'dueDate')}
-                                                                onContextMenu={(e) => handleContextMenu(e, flatRowIndex, 5)}
-                                                            >
-                                                                <div className="flex items-center space-x-1.5">
-                                                                    <div className="w-[135px]" onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
-                                                                        <CustomDatePicker
-                                                                            value={task.dueDate}
-                                                                            onChange={(e) => handleSaveTaskField(task.id, 'dueDate', e.target.value)}
-                                                                        />
-                                                                    </div>
-                                                                    {overdue && (
-                                                                        <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-800 px-1.5 py-0.5 rounded-full flex items-center shrink-0">
-                                                                            Overdue
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-
-                                                            {/* Duration (Excel col 6 - read-only) */}
-                                                            <td
-                                                                className={`px-4 py-2 text-gray-500 font-medium text-[11px] cursor-default select-none border-r border-gray-200 dark:border-gray-700/40
-                                                            ${isCellSelected(flatRowIndex, 6) ? 'bg-blue-100/70 dark:bg-blue-900/30 outline outline-1 outline-blue-400' : ''}
-                                                        `}
-                                                                onMouseDown={(e) => handleCellMouseDown(e, flatRowIndex, 6)}
-                                                                onMouseOver={() => handleCellMouseOver(flatRowIndex, 6)}
-                                                                onContextMenu={(e) => handleContextMenu(e, flatRowIndex, 6)}
-                                                            >
-                                                                {task.duration}
-                                                            </td>
-
-                                                            {/* Actions */}
-                                                            <td className="px-4 py-2 text-center">
-                                                                <div className="flex items-center justify-center space-x-1 transition-opacity">
-                                                                    <button
-                                                                        onClick={() => setSelectedTaskForDrawer(task)}
-                                                                        className="p-1 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-all cursor-pointer"
-                                                                        title="View Task Details"
-                                                                    >
-                                                                        <SlidersHorizontal size={13} />
-                                                                    </button>
-                                                                    {canWrite && (
-                                                                        <button
-                                                                            onClick={() => handleDeleteTask(task.id)}
-                                                                            className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-all cursor-pointer"
-                                                                            title="Delete Task"
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-
-                                                {/* Empty State within Group */}
-                                                {isExpanded && group.tasks.length === 0 && (
-                                                    <tr className="bg-white dark:bg-[#0d1117]">
-                                                        <td colSpan={12} className="py-6 text-center text-gray-400 dark:text-gray-500 text-xs italic">
-                                                            No tasks in this section. Click 'Add Task' above to add one.
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </React.Fragment>
-                                        );
-                                    });
-                                })()}
-                            </tbody>
-                        </table>
-                    </>
-                ) : (
-
-                    /* KANBAN BOARD VIEW */
-                    <div className="p-5 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 h-full items-start min-w-[1000px]">
-                        {boardColumns.map(col => {
-                            const columnTasks = flattenedFilteredTasks.filter(t => t.status?.toLowerCase() === col.id);
-
-                            return (
-                                <div
-                                    key={col.id}
-                                    onDragOver={(e) => e.preventDefault()}
-                                    onDrop={(e) => handleBoardColumnDrop(e, col.id)}
-                                    className="bg-gray-50/70 dark:bg-[#161b22]/60 border border-gray-200 dark:border-gh-border rounded-xl flex flex-col max-h-full overflow-hidden shadow-2xs"
-                                >
-                                    {/* Column Header */}
-                                    <div className="px-3.5 py-3 border-b border-gray-200 dark:border-gh-border/60 flex items-center justify-between bg-white/50 dark:bg-[#161b22]/90">
-                                        <div className="flex items-center space-x-2">
-                                            <span className={`w-2.5 h-2.5 rounded-full ${col.accent}`}></span>
-                                            <span className="font-bold text-xs text-gray-800 dark:text-gray-200">{col.label}</span>
-                                            <span className="text-[10px] font-bold text-gray-500 bg-gray-200 dark:bg-gray-800 px-1.5 py-0.5 rounded-full">
-                                                {columnTasks.length}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Cards Container */}
-                                    <div className="p-3 flex-1 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden space-y-3 min-h-[300px]">
-                                        {columnTasks.length === 0 ? (
-                                            <div className="h-32 flex items-center justify-center border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-lg text-xs text-gray-400 italic">
-                                                Drop tasks here
-                                            </div>
-                                        ) : (
-                                            columnTasks.map(task => {
-                                                const overdue = isTaskOverdue(task);
-
-                                                return (
-                                                    <div
-                                                        key={task.id}
-                                                        draggable={canWrite}
-                                                        onDragStart={(e) => handleBoardCardDragStart(e, task.id)}
-                                                        onDragEnd={handleDragEnd}
-                                                        onClick={() => setSelectedTaskForDrawer(task)}
-                                                        className="p-3.5 bg-white dark:bg-[#0d1117] border border-gray-200 dark:border-gh-border rounded-lg shadow-xs hover:shadow-md hover:border-blue-400 dark:hover:border-blue-600 transition-all cursor-pointer group relative"
-                                                    >
-                                                        {/* Top Row: Category Tag & Task Code */}
-                                                        <div className="flex items-center justify-between text-[10px] text-gray-400 mb-2">
-                                                            <span className="font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded truncate max-w-[120px]">
-                                                                {task.categoryName}
+                                                        ) : (
+                                                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold inline-block ${getPriorityColor(task.priority)}`}>
+                                                                {task.priority || 'None'}
                                                             </span>
-                                                            <span className="font-mono">{task.task_code || task.id}</span>
-                                                        </div>
+                                                        )}
+                                                    </td>
 
-                                                        {/* Task Name */}
-                                                        <h4 className="font-semibold text-xs text-gray-900 dark:text-gray-100 leading-snug mb-3 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                                                            {task.name}
-                                                        </h4>
+                                                    {/* Start Date */}
+                                                    <td className="px-3 py-1.5 text-xs text-gray-600 dark:text-gray-400" onClick={(e) => isEditing && e.stopPropagation()}>
+                                                        {isEditing ? (
+                                                            <input
+                                                                type="date"
+                                                                value={editDraft.startDate}
+                                                                disabled={savingEdit}
+                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, startDate: e.target.value }))}
+                                                                className="bg-white dark:bg-[#0d1117] border border-gray-300 dark:border-gh-border focus:border-blue-500 rounded px-1.5 py-0.5 text-[11px] text-gray-700 dark:text-gray-300 outline-none disabled:opacity-60"
+                                                            />
+                                                        ) : (
+                                                            formatDateDisplay(task.startDate)
+                                                        )}
+                                                    </td>
 
-                                                        {/* Bottom Row: Priority, Due Date, Assignees */}
-                                                        <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gh-border/40 text-[11px]">
-                                                            <div className="flex items-center space-x-1.5">
-                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${getPriorityColor(task.priority)}`}>
-                                                                    {task.priority}
-                                                                </span>
-                                                                {overdue && (
-                                                                    <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-950/80 px-1 rounded">
-                                                                        Overdue
-                                                                    </span>
+                                                    {/* Due Date (turns orange when overdue, no "Overdue" text) */}
+                                                    <td className="px-3 py-1.5 text-xs" onClick={(e) => isEditing && e.stopPropagation()}>
+                                                        {isEditing ? (
+                                                            <input
+                                                                type="date"
+                                                                value={editDraft.dueDate}
+                                                                disabled={savingEdit}
+                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, dueDate: e.target.value }))}
+                                                                className={`bg-white dark:bg-[#0d1117] border focus:border-blue-500 rounded px-1.5 py-0.5 text-[11px] outline-none disabled:opacity-60 ${
+                                                                    overdue
+                                                                        ? 'border-orange-400 dark:border-orange-500/70 text-orange-600 dark:text-orange-400 font-semibold'
+                                                                        : 'border-gray-300 dark:border-gh-border text-gray-700 dark:text-gray-300'
+                                                                }`}
+                                                            />
+                                                        ) : (
+                                                            <span className={overdue ? 'text-orange-600 dark:text-orange-400 font-semibold' : 'text-gray-600 dark:text-gray-400'}>
+                                                                {formatDateDisplay(task.dueDate)}
+                                                            </span>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Duration (derived read-only) */}
+                                                    <td className="px-4 py-2 text-gray-500 font-medium text-[11px]">
+                                                        {activeDuration}
+                                                    </td>
+
+                                                    {/* Actions (sticky right) */}
+                                                    {canWrite && (
+                                                        <td
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            className={`sticky right-0 z-[1] px-3 py-2 text-center align-top transition-colors shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)] ${stickyActionsBg}`}
+                                                        >
+                                                            <div className="flex items-center justify-center space-x-1">
+                                                                {isEditing ? (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={savingEdit}
+                                                                            onClick={() => handleCommitEdit(task)}
+                                                                            className="p-1 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 rounded transition-all cursor-pointer disabled:opacity-50"
+                                                                            title="Save changes"
+                                                                            aria-label="Save changes"
+                                                                        >
+                                                                            {savingEdit ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={savingEdit}
+                                                                            onClick={handleDiscardEdit}
+                                                                            className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-all cursor-pointer disabled:opacity-50"
+                                                                            title="Discard changes"
+                                                                            aria-label="Discard changes"
+                                                                        >
+                                                                            <X size={14} />
+                                                                        </button>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setExpandedDetailTaskId(prev => prev === task.id ? null : task.id)}
+                                                                            className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded transition-all cursor-pointer"
+                                                                            title={isDetailExpanded ? 'Collapse details' : 'Expand details'}
+                                                                            aria-label={isDetailExpanded ? 'Collapse details' : 'Expand details'}
+                                                                        >
+                                                                            {isDetailExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => startEditingTask(task)}
+                                                                            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-all cursor-pointer"
+                                                                            title="Edit Task"
+                                                                            aria-label="Edit Task"
+                                                                        >
+                                                                            <Pencil size={13} />
+                                                                        </button>
+                                                                    </>
                                                                 )}
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={savingEdit}
+                                                                    onClick={() => handleDeleteTask(task.id)}
+                                                                    className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-all cursor-pointer disabled:opacity-50"
+                                                                    title="Delete Task"
+                                                                    aria-label="Delete Task"
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
                                                             </div>
+                                                        </td>
+                                                    )}
+                                                </tr>
 
-                                                            {/* Assignee Avatar Stack */}
-                                                            {renderTaskAssignees(task.id, task.assigneeIds)}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })
+                                                {/* Slide-down Full Detail Row */}
+                                                {isDetailExpanded && (
+                                                    <tr className="bg-gray-50/80 dark:bg-[#161b22]/60 border-b border-gray-200 dark:border-gh-border/70 anim-fade-in">
+                                                        <td colSpan={taskColumns.length} className="px-6 py-3">
+                                                            <div className="sticky left-0 max-w-4xl space-y-2 text-xs">
+                                                                <div className="flex items-start justify-between gap-4">
+                                                                    <div className="space-y-1 min-w-0">
+                                                                        <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                                                            Task Name · <span className="font-mono">{task.task_code || task.id}</span>
+                                                                        </div>
+                                                                        <p className="text-xs font-semibold text-gray-900 dark:text-gray-100 whitespace-pre-wrap break-words leading-relaxed">
+                                                                            {task.name}
+                                                                        </p>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setExpandedDetailTaskId(null)}
+                                                                        className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white rounded hover:bg-gray-200/60 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                                                                        title="Close details"
+                                                                        aria-label="Close details"
+                                                                    >
+                                                                        <X size={13} />
+                                                                    </button>
+                                                                </div>
+                                                                <div className="space-y-1">
+                                                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                                                        Description
+                                                                    </div>
+                                                                    <p className={`text-xs whitespace-pre-wrap break-words leading-relaxed ${
+                                                                        task.description
+                                                                            ? 'text-gray-700 dark:text-gray-300'
+                                                                            : 'text-gray-400 dark:text-gray-500 italic'
+                                                                    }`}>
+                                                                        {task.description || 'No description provided.'}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                                </React.Fragment>
+                                            );
+                                        })}
+
+                                        {/* Empty Section Row */}
+                                        {isExpanded && group.tasks.length === 0 && (
+                                            <tr className="bg-white dark:bg-[#0d1117]">
+                                                <td colSpan={taskColumns.length} className="py-4 text-center text-gray-400 dark:text-gray-500 text-xs italic">
+                                                    No tasks in this {group.isAssigneeGroup ? 'group' : 'list'}.
+                                                </td>
+                                            </tr>
                                         )}
-                                    </div>
-                                </div>
-                            );
-                        })}
+                                    </React.Fragment>
+                                );
+                            });
+                            })()}
+                        </CustomTable>
                     </div>
+                ) : loading ? (
+                    <div className="flex gap-3 h-full overflow-x-auto p-4">
+                        {Array.from({ length: 5 }).map((_, colIdx) => (
+                            <div
+                                key={`board-sk-col-${colIdx}`}
+                                className="flex-1 min-w-[250px] rounded-lg bg-gray-50/70 dark:bg-[#010409] border border-gray-200 dark:border-[#21262d] p-3 space-y-2.5"
+                            >
+                                <div className="flex items-center gap-2">
+                                    <div className="w-3.5 h-3.5 rounded-full animate-pulse bg-gray-200 dark:bg-white/[0.08]" />
+                                    <div className="h-3.5 w-24 animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]" />
+                                    <div className="h-4 w-6 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.06]" />
+                                </div>
+                                <div className="h-2.5 w-36 animate-pulse rounded bg-gray-200 dark:bg-white/[0.04]" />
+                                {Array.from({ length: 3 }).map((__, cardIdx) => (
+                                    <div
+                                        key={`board-sk-card-${colIdx}-${cardIdx}`}
+                                        className="rounded-md bg-white dark:bg-[#161b22] border border-gray-200 dark:border-[#30363d] p-3 space-y-2.5"
+                                    >
+                                        <div className="h-2.5 w-24 animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]" />
+                                        <div className="h-3.5 w-4/5 animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]" />
+                                        <div className="h-4 w-14 animate-pulse rounded-full bg-gray-200 dark:bg-white/[0.06]" />
+                                    </div>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                ) : groupBy === 'assignee' ? (
+                    /* KANBAN BOARD VIEW — GROUPED BY ASSIGNEE */
+                    <TaskBoard
+                        tasks={flattenedFilteredTasks}
+                        columns={assigneeColumns.filter(col => assigneeFilter === 'All' || String(col.id) === String(assigneeFilter))}
+                        canDrag={canWrite}
+                        onCardClick={(task) => {
+                            setViewMode('list');
+                            setHighlightedTaskId(task.id);
+                            setExpandedDetailTaskId(task.id);
+                            if (task.categoryName) {
+                                setExpandedLists(prev => ({ ...prev, [task.categoryName]: true }));
+                            }
+                        }}
+                        onDropStatus={handleReassignTaskDrop}
+                        filterColumnTasks={(task, col) => (
+                            col.id === 'unassigned'
+                                ? (!task.assigneeIds || task.assigneeIds.length === 0)
+                                : (task.assigneeIds || []).map(String).includes(String(col.id))
+                        )}
+                        renderCardFooter={(task) => (
+                            <span className={`text-[11px] font-medium capitalize ${getStatusColor(task.status)}`}>
+                                {task.status}
+                            </span>
+                        )}
+                        emptyText={(col) => `No tasks for ${col.label}`}
+                        className="p-4"
+                    />
+                ) : (
+                    /* KANBAN BOARD VIEW — GROUPED BY STATUS */
+                    <TaskBoard
+                        tasks={flattenedFilteredTasks}
+                        canDrag={canWrite}
+                        onCardClick={(task) => {
+                            setViewMode('list');
+                            setHighlightedTaskId(task.id);
+                            setExpandedDetailTaskId(task.id);
+                            if (task.categoryName) {
+                                setExpandedLists(prev => ({ ...prev, [task.categoryName]: true }));
+                            }
+                        }}
+                        onDropStatus={(task, status) => handleSaveTaskField(task.id, 'status', status)}
+                        renderCardTopRight={(task) => renderTaskAssignees(task.id, task.assigneeIds, canWrite, null, true)}
+                        emptyText={() => 'Drop tasks here'}
+                        className="p-4"
+                    />
                 )}
             </div>
-
-            {/* TASK DETAILS SLIDE-OVER DRAWER */}
-            {selectedTaskForDrawer && (
-                <div className="fixed inset-0 z-[150] overflow-hidden">
-                    {/* Backdrop */}
-                    <div
-                        className="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity anim-fade-in"
-                        onClick={() => setSelectedTaskForDrawer(null)}
-                    ></div>
-
-                    <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
-                        <div className="w-screen max-w-md bg-white dark:bg-[#161b22] shadow-2xl border-l border-gray-200 dark:border-gh-border flex flex-col text-left">
-
-                            {/* Drawer Header */}
-                            <div className="px-5 py-4 border-b border-gray-200 dark:border-gh-border flex items-center justify-between bg-gray-50 dark:bg-[#0d1117]">
-                                <div className="flex items-center space-x-2">
-                                    <span className="font-mono text-xs text-gray-500 dark:text-gray-400">
-                                        {selectedTaskForDrawer.task_code || selectedTaskForDrawer.id}
-                                    </span>
-                                    <span className="text-gray-300 dark:text-gray-600">|</span>
-                                    <span className="text-xs font-semibold text-blue-600 dark:text-blue-400">
-                                        {selectedTaskForDrawer.categoryName || 'Task Details'}
-                                    </span>
-                                </div>
-                                <button
-                                    onClick={() => setSelectedTaskForDrawer(null)}
-                                    className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-gray-800 transition-colors cursor-pointer"
-                                >
-                                    <X size={16} />
-                                </button>
-                            </div>
-
-                            {/* Drawer Body */}
-                            <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
-
-                                {/* Task Name Input */}
-                                <div>
-                                    <label className="block text-gray-500 dark:text-gray-400 font-semibold mb-1 uppercase text-[10px] tracking-wider">
-                                        Task Title
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={selectedTaskForDrawer.name || ''}
-                                        onChange={(e) => {
-                                            const updatedName = e.target.value;
-                                            setSelectedTaskForDrawer(prev => ({ ...prev, name: updatedName }));
-                                            handleSaveTaskField(selectedTaskForDrawer.id, 'name', updatedName);
-                                        }}
-                                        className="w-full bg-gray-50 dark:bg-[#0d1117] border border-gray-200 dark:border-gh-border rounded-lg px-3 py-2 text-sm font-semibold text-gray-900 dark:text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20"
-                                    />
-                                </div>
-
-                                {/* Status & Priority Grid */}
-                                <div className="grid grid-cols-2 gap-4">
-
-                                    {/* Status Selector */}
-                                    <div>
-                                        <label className="block text-gray-500 dark:text-gray-400 font-semibold mb-1 uppercase text-[10px] tracking-wider">
-                                            Status
-                                        </label>
-                                        <select
-                                            value={selectedTaskForDrawer.status || 'open'}
-                                            onChange={(e) => {
-                                                const updatedStatus = e.target.value;
-                                                setSelectedTaskForDrawer(prev => ({ ...prev, status: updatedStatus }));
-                                                handleSaveTaskField(selectedTaskForDrawer.id, 'status', updatedStatus);
-                                            }}
-                                            className="w-full bg-gray-50 dark:bg-[#0d1117] border border-gray-200 dark:border-gh-border rounded-lg px-3 py-2 text-xs font-semibold capitalize text-gray-900 dark:text-white outline-none"
-                                        >
-                                            {statusOptions.map(opt => (
-                                                <option key={opt.label} value={opt.label}>{opt.label}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-
-                                    {/* Priority Selector */}
-                                    <div>
-                                        <label className="block text-gray-500 dark:text-gray-400 font-semibold mb-1 uppercase text-[10px] tracking-wider">
-                                            Priority
-                                        </label>
-                                        <select
-                                            value={selectedTaskForDrawer.priority || 'Medium'}
-                                            onChange={(e) => {
-                                                const updatedPriority = e.target.value;
-                                                setSelectedTaskForDrawer(prev => ({ ...prev, priority: updatedPriority }));
-                                                handleSaveTaskField(selectedTaskForDrawer.id, 'priority', updatedPriority);
-                                            }}
-                                            className="w-full bg-gray-50 dark:bg-[#0d1117] border border-gray-200 dark:border-gh-border rounded-lg px-3 py-2 text-xs font-semibold text-gray-900 dark:text-white outline-none"
-                                        >
-                                            {priorityOptions.map(opt => (
-                                                <option key={opt.label} value={opt.label}>{opt.label}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                </div>
-
-                                {/* Assignees Multi-Select */}
-                                <div>
-                                    <label className="block text-gray-500 dark:text-gray-400 font-semibold mb-1.5 uppercase text-[10px] tracking-wider">
-                                        Assigned Team Members
-                                    </label>
-                                    <div className="bg-gray-50 dark:bg-[#0d1117] border border-gray-200 dark:border-gh-border rounded-lg p-3 space-y-2 max-h-40 overflow-y-auto">
-                                        {projectMembers.length === 0 ? (
-                                            <p className="text-gray-400 italic">No members assigned to project</p>
-                                        ) : (
-                                            projectMembers.map(member => {
-                                                const isAssigned = (selectedTaskForDrawer.assigneeIds || []).includes(member.id);
-                                                return (
-                                                    <div
-                                                        key={member.id}
-                                                        onClick={() => handleToggleAssignee(selectedTaskForDrawer.id, member.id)}
-                                                        className={`flex items-center justify-between p-2 rounded-md cursor-pointer transition-colors ${isAssigned ? 'bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800' : 'hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-                                                    >
-                                                        <div className="flex items-center space-x-2">
-                                                            <div className="w-6 h-6 rounded-full bg-blue-500 flex items-center justify-center text-[10px] font-bold text-white">
-                                                                {member.user_name ? member.user_name.slice(0, 2).toUpperCase() : 'U'}
-                                                            </div>
-                                                            <span className="font-medium text-gray-900 dark:text-gray-200">{member.user_name}</span>
-                                                        </div>
-                                                        {isAssigned && <Check size={14} className="text-blue-500" />}
-                                                    </div>
-                                                );
-                                            })
-                                        )}
-                                    </div>
-                                </div>
-
-                                {/* Dates & Duration */}
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-gray-500 dark:text-gray-400 font-semibold mb-1 uppercase text-[10px] tracking-wider">
-                                            Start Date
-                                        </label>
-                                        <CustomDatePicker
-                                            value={selectedTaskForDrawer.startDate || ''}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
-                                                setSelectedTaskForDrawer(prev => ({ ...prev, startDate: val }));
-                                                handleSaveTaskField(selectedTaskForDrawer.id, 'startDate', val);
-                                            }}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-gray-500 dark:text-gray-400 font-semibold mb-1 uppercase text-[10px] tracking-wider">
-                                            Due Date
-                                        </label>
-                                        <CustomDatePicker
-                                            value={selectedTaskForDrawer.dueDate || ''}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
-                                                setSelectedTaskForDrawer(prev => ({ ...prev, dueDate: val }));
-                                                handleSaveTaskField(selectedTaskForDrawer.id, 'dueDate', val);
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-
-                                {/* Duration Display */}
-                                <div>
-                                    <label className="block text-gray-500 dark:text-gray-400 font-semibold mb-1 uppercase text-[10px] tracking-wider">
-                                        Estimated Duration
-                                    </label>
-                                    <div className="p-2.5 bg-gray-50 dark:bg-[#0d1117] border border-gray-200 dark:border-gh-border rounded-lg text-gray-700 dark:text-gray-300 font-semibold">
-                                        {getDurationText(selectedTaskForDrawer.startDate, selectedTaskForDrawer.dueDate)}
-                                    </div>
-                                </div>
-
-                            </div>
-
-                            {/* Drawer Footer */}
-                            <div className="p-4 border-t border-gray-200 dark:border-gh-border bg-gray-50 dark:bg-[#0d1117] flex items-center justify-between">
-                                {canWrite && (
-                                    <button
-                                        onClick={() => handleDeleteTask(selectedTaskForDrawer.id)}
-                                        className="text-xs font-semibold text-red-600 hover:text-red-700 dark:text-red-400 flex items-center space-x-1 px-3 py-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                                    >
-                                        <Trash2 size={14} />
-                                        <span>Delete Task</span>
-                                    </button>
-                                )}
-                                <button
-                                    onClick={() => setSelectedTaskForDrawer(null)}
-                                    className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs ml-auto cursor-pointer"
-                                >
-                                    Done
-                                </button>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-            )}
 
         </div>
     );

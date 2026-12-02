@@ -36,6 +36,7 @@ import {
     downloadExcelTemplate
 } from '../../components/ExcelGrid/excelUtils';
 import PartyViewToggle from '../../components/PartyViewToggle';
+import CustomTable from '../../components/CustomTable';
 import SortableColumnHeader from '../../components/SortableColumnHeader';
 import PartyFullDetailPage from './PartyFullDetailPage';
 import PartyFormPage from './PartyFormPage';
@@ -223,10 +224,10 @@ const getPartyCellValue = (key, row, isVendor) => {
         case 'created_at':
             return row.created_at
                 ? new Date(row.created_at).toLocaleDateString('en-GB', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric'
-                  })
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                })
                 : '';
         default:
             return '';
@@ -309,11 +310,10 @@ const PartyTableRow = React.memo(function PartyTableRow({
     return (
         <tr
             onClick={handleRowClick}
-            className={`group transition-colors cursor-pointer ${
-                isSelected && bulkSelectionMode
-                    ? 'bg-blue-50/60 dark:bg-blue-900/15'
-                    : 'hover:bg-gray-50/80 dark:hover:bg-white/[0.02]'
-            }`}
+            className={`group transition-colors cursor-pointer ${isSelected && bulkSelectionMode
+                ? 'bg-blue-50/60 dark:bg-blue-900/15'
+                : 'hover:bg-gray-50/80 dark:hover:bg-white/[0.02]'
+                }`}
         >
             {bulkSelectionMode && (
                 <td className="px-3 py-2.5 text-center align-top" onClick={(e) => e.stopPropagation()}>
@@ -334,9 +334,15 @@ const PartyTableRow = React.memo(function PartyTableRow({
             {visibleColumns.map((col) => {
                 if (col.key === 'name') {
                     return (
-                        <td key={col.key} className="px-3 py-2.5 align-top font-semibold text-gray-900 dark:text-white">
-                            <div className="flex items-start gap-1.5 min-w-0">
-                                <span className="whitespace-normal break-words leading-snug" title={row.name}>
+                        <td
+                            key={col.key}
+                            className="px-3 py-2.5 align-top font-semibold text-gray-900 dark:text-white"
+                        >
+                            <div className="flex items-start gap-1.5 min-w-0 w-full overflow-hidden">
+                                <span
+                                    className="min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere] leading-snug"
+                                    title={row.name}
+                                >
                                     {row.name}
                                 </span>
                                 {row.status === 'archived' && (
@@ -352,26 +358,28 @@ const PartyTableRow = React.memo(function PartyTableRow({
                 if (col.key === 'contact_person') {
                     return (
                         <td key={col.key} className="px-3 py-2.5 align-top">
-                            {row.contact_person ? (
-                                <div className="min-w-0">
-                                    <p
-                                        className="font-medium text-gray-800 dark:text-gray-200 leading-snug whitespace-normal break-words"
-                                        title={row.contact_person}
-                                    >
-                                        {row.contact_person}
-                                    </p>
-                                    {!showDesignationColumn && row.designation && (
+                            <div className="min-w-0 w-full overflow-hidden">
+                                {row.contact_person ? (
+                                    <div className="min-w-0">
                                         <p
-                                            className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug mt-0.5 whitespace-normal break-words"
-                                            title={row.designation}
+                                            className="font-medium text-gray-800 dark:text-gray-200 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]"
+                                            title={row.contact_person}
                                         >
-                                            {row.designation}
+                                            {row.contact_person}
                                         </p>
-                                    )}
-                                </div>
-                            ) : (
-                                <span className="text-gray-400">—</span>
-                            )}
+                                        {!showDesignationColumn && row.designation && (
+                                            <p
+                                                className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug mt-0.5 whitespace-normal break-words [overflow-wrap:anywhere]"
+                                                title={row.designation}
+                                            >
+                                                {row.designation}
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <span className="text-gray-400">—</span>
+                                )}
+                            </div>
                         </td>
                     );
                 }
@@ -380,20 +388,21 @@ const PartyTableRow = React.memo(function PartyTableRow({
                 return (
                     <td
                         key={col.key}
-                        className="px-3 py-2.5 align-top text-gray-700 dark:text-gray-300 whitespace-normal break-words leading-snug"
+                        className="px-3 py-2.5 align-top text-gray-700 dark:text-gray-300"
                         title={cellValue}
                     >
-                        {cellValue || <span className="text-gray-400">—</span>}
+                        <div className="min-w-0 w-full overflow-hidden whitespace-normal break-words [overflow-wrap:anywhere] leading-snug">
+                            {cellValue || <span className="text-gray-400">—</span>}
+                        </div>
                     </td>
                 );
             })}
 
             <td
-                className={`sticky right-0 z-[1] px-3 py-2.5 text-center align-top transition-colors shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)] ${
-                    isSelected && bulkSelectionMode
-                        ? 'bg-blue-50 dark:bg-[#121e33]'
-                        : 'bg-white dark:bg-[#0d1117] group-hover:bg-gray-50 dark:group-hover:bg-[#131820]'
-                }`}
+                className={`sticky right-0 z-[1] px-3 py-2.5 text-center align-top transition-colors shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)] ${isSelected && bulkSelectionMode
+                    ? 'bg-blue-50 dark:bg-[#121e33]'
+                    : 'bg-white dark:bg-[#0d1117] group-hover:bg-gray-50 dark:group-hover:bg-[#131820]'
+                    }`}
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="inline-flex items-center justify-center gap-1">
@@ -665,14 +674,14 @@ const VendorClientListPage = () => {
         requestedTab === 'vendor' && canReadVendors
             ? 'vendor'
             : requestedTab === 'client' && canReadClients
-            ? 'client'
-            : rememberedMode === 'vendor' && canReadVendors
-            ? 'vendor'
-            : rememberedMode === 'client' && canReadClients
-            ? 'client'
-            : canReadClients
-            ? 'client'
-            : 'vendor';
+                ? 'client'
+                : rememberedMode === 'vendor' && canReadVendors
+                    ? 'vendor'
+                    : rememberedMode === 'client' && canReadClients
+                        ? 'client'
+                        : canReadClients
+                            ? 'client'
+                            : 'vendor';
     const initialSavedView = sessionPartyStore.byMode[initialMode] || createDefaultPartyModeView(initialMode);
     const initialCacheKey = `${buildPartyQuerySignature({
         orgScope,
@@ -899,7 +908,7 @@ const VendorClientListPage = () => {
                         const serverTotal = Number(res?.total ?? rows.length);
                         setCachedPartyPage(adjKey, { rows, total: serverTotal });
                     })
-                    .catch(() => {});
+                    .catch(() => { });
             });
         },
         [activeApi, buildListParams, pageSize]
@@ -1377,7 +1386,7 @@ const VendorClientListPage = () => {
                 label: 'Filter',
                 title: `Filter ${mode}s`,
                 activeCount: quickFilterActiveCount,
-                onReset: () => {},
+                onReset: () => { },
                 fields: []
             };
         }
@@ -1476,6 +1485,83 @@ const VendorClientListPage = () => {
             return next;
         });
     }, []);
+
+    const partyTableColumns = [
+        ...(bulkSelectionMode
+            ? [
+                  {
+                      key: 'select',
+                      resizable: false,
+                      width: 40,
+                      minWidth: 40,
+                      headerClassName: 'w-10 text-center',
+                      headerStyle: { width: '40px' },
+                      label: (
+                          <input
+                              type="checkbox"
+                              checked={allVisibleSelected}
+                              onChange={toggleSelectAll}
+                              className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
+                              aria-label={`Select all ${entityPlural.toLowerCase()}`}
+                          />
+                      )
+                  }
+              ]
+            : []),
+        {
+            key: 'sno',
+            label: 'S.No.',
+            resizable: false,
+            width: 56,
+            minWidth: 56,
+            headerClassName: 'w-14 text-center',
+            headerStyle: { width: '56px' }
+        },
+        ...visibleColumns.map((col) => {
+            const colWidth = columnWidthsByKey[col.key] || col.width || 160;
+            const widthRatio =
+                totalColumnWeight > 0
+                    ? colWidth / totalColumnWeight
+                    : 1 / Math.max(1, visibleColumns.length);
+            return {
+                key: col.key,
+                width: colWidth,
+                minWidth: 90,
+                headerStyle: {
+                    width: `calc((100% - ${fixedUtilityWidth}px) * ${widthRatio.toFixed(6)})`
+                },
+                label: col.sortKey ? (
+                    <SortableColumnHeader
+                        label={col.label}
+                        sortKey={col.sortKey}
+                        sortConfig={sortConfig}
+                        onSortChange={handleSortChange}
+                        defaultSort={DEFAULT_PARTY_SORT}
+                        options={
+                            col.key === 'name'
+                                ? COMPANY_NAME_SORT_OPTIONS
+                                : col.key === 'created_at'
+                                  ? CREATED_AT_SORT_OPTIONS
+                                  : null
+                        }
+                        menuWidth={col.key === 'name' ? 176 : 168}
+                    />
+                ) : (
+                    col.label
+                )
+            };
+        }),
+        {
+            key: 'actions',
+            label: 'Actions',
+            resizable: false,
+            width: 112,
+            minWidth: 112,
+            headerStyle: { width: '112px' },
+            headerClassName:
+                'w-28 sticky right-0 z-20 text-center bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]'
+        }
+    ];
 
     const handleSaveBatchFromPage = async (payloads) => {
         try {
@@ -1648,21 +1734,20 @@ const VendorClientListPage = () => {
                 type="button"
                 onClick={() => handleBulkActionButton(actionMode)}
                 disabled={isBusy || isAwaitingSelection}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${
-                    isBusy
-                        ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 cursor-wait'
-                        : hasSelection
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${isBusy
+                    ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 cursor-wait'
+                    : hasSelection
                         ? `${activeCls} active:scale-[0.98] cursor-pointer`
                         : isAwaitingSelection
-                        ? 'bg-gray-100 dark:bg-white/5 text-gray-400 dark:text-gray-500 cursor-not-allowed border border-gray-200 dark:border-white/10'
-                        : `${idleCls} cursor-pointer`
-                }`}
+                            ? 'bg-gray-100 dark:bg-white/5 text-gray-400 dark:text-gray-500 cursor-not-allowed border border-gray-200 dark:border-white/10'
+                            : `${idleCls} cursor-pointer`
+                    }`}
                 title={
                     !isCurrentMode
                         ? `Select rows to ${actionMode}`
                         : hasSelection
-                        ? `Click to ${actionMode} ${selectedIds.size} selected item(s)`
-                        : `Check rows to enable ${actionMode}`
+                            ? `Click to ${actionMode} ${selectedIds.size} selected item(s)`
+                            : `Check rows to enable ${actionMode}`
                 }
             >
                 {isBusy ? (
@@ -1744,393 +1829,334 @@ const VendorClientListPage = () => {
             ) : (
                 <>
                     {/* Main Page Toolbar */}
-            <div className="px-4 py-2.5 border-b border-gray-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 bg-white dark:bg-[#0d1117]">
-                {/* Left: Clients/Vendors/Interactions Toggle Switch + Search Bar */}
-                <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-                    <PartyViewToggle
-                        activeTab={mode}
-                        onSelectMode={handleToggleMode}
-                        canReadClients={canReadClients}
-                        canReadVendors={canReadVendors}
-                    />
-
-                    {/* Search Bar */}
-                    <div className="relative w-72 sm:w-[340px]">
-                        <Search
-                            size={13}
-                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
-                        />
-                        <input
-                            type="text"
-                            placeholder={`Search ${entityPlural.toLowerCase()}...`}
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-8 pr-7 py-1.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-xs text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                        />
-                        {searchTerm && (
-                            <button
-                                type="button"
-                                onClick={handleClearSearch}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
-                            >
-                                <X size={12} />
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Right: Filters, Add Client/Vendor, Import & Export, Archive/Delete */}
-                <div className="flex flex-wrap items-center gap-2">
-                    <FilterPopover
-                        {...filterPopoverProps}
-                        align="center"
-                        onOpen={handleFilterOpen}
-                        onOpenChange={setIsFilterOpen}
-                        columnOptions={columnOptions}
-                        visibleColumnKeys={visibleColumnKeys}
-                        onToggleColumn={handleToggleColumn}
-                        onResetColumns={handleResetColumns}
-                    />
-
-                    {canWrite && (
-                        <button
-                            type="button"
-                            onClick={handleOpenAddPage}
-                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
-                        >
-                            <Plus size={13} className="stroke-[3]" />
-                            <span>Add {entityLabel}</span>
-                        </button>
-                    )}
-
-                    {/* Import & Export Dropdown */}
-                    <div className="relative" ref={importExportRef}>
-                        <button
-                            type="button"
-                            onClick={() => setIsImportExportOpen((prev) => !prev)}
-                            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
-                        >
-                            <ArrowUpDown size={13} className="text-blue-500" />
-                            <span>Import &amp; Export</span>
-                            <ChevronDown
-                                size={11}
-                                className={`transition-transform duration-200 ${isImportExportOpen ? 'rotate-180' : ''}`}
+                    <div className="px-4 py-2.5 border-b border-gray-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 bg-white dark:bg-[#0d1117]">
+                        {/* Left: Clients/Vendors/Interactions Toggle Switch + Search Bar */}
+                        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+                            <PartyViewToggle
+                                activeTab={mode}
+                                onSelectMode={handleToggleMode}
+                                canReadClients={canReadClients}
+                                canReadVendors={canReadVendors}
                             />
-                        </button>
 
-                        {isImportExportOpen && (
-                            <div className="absolute right-0 top-full mt-1 w-56 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/10 rounded-lg shadow-xl z-50 py-1 text-xs text-gray-700 dark:text-gray-200 animate-in fade-in zoom-in-95">
-                                {canWrite && (
+                            {/* Search Bar */}
+                            <div className="relative w-72 sm:w-[340px]">
+                                <Search
+                                    size={13}
+                                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder={`Search ${entityPlural.toLowerCase()}...`}
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    className="w-full pl-8 pr-7 py-1.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-xs text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                />
+                                {searchTerm && (
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            setIsImportExportOpen(false);
-                                            setIsImportModalOpen(true);
-                                        }}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold cursor-pointer"
+                                        onClick={handleClearSearch}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
                                     >
-                                        <UploadCloud size={13} className="text-blue-500" />
-                                        <span>Import Spreadsheet (.xlsx, .csv)</span>
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        exportToExcelFile(records, activeColumns, entityPlural);
-                                        setIsImportExportOpen(false);
-                                    }}
-                                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400 cursor-pointer"
-                                >
-                                    <FileSpreadsheet size={13} />
-                                    <span>Export Excel (.xlsx)</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        exportToCSVFile(records, activeColumns, entityPlural);
-                                        setIsImportExportOpen(false);
-                                    }}
-                                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
-                                >
-                                    <FileText size={13} className="text-blue-500" />
-                                    <span>Export CSV (.csv)</span>
-                                </button>
-                                {totalRecords > records.length && (
-                                    <>
-                                        <button
-                                            type="button"
-                                            disabled={isExportingAll}
-                                            onClick={() => handleExportAll('xlsx')}
-                                            className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 border-t border-gray-100 dark:border-white/5 mt-1 pt-1.5 cursor-pointer disabled:opacity-50"
-                                        >
-                                            <FileSpreadsheet size={13} />
-                                            <span>{isExportingAll ? 'Exporting All...' : `Export All (${totalRecords}) (.xlsx)`}</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={isExportingAll}
-                                            onClick={() => handleExportAll('csv')}
-                                            className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-blue-600 dark:text-blue-400 cursor-pointer disabled:opacity-50"
-                                        >
-                                            <FileText size={13} />
-                                            <span>{isExportingAll ? 'Exporting All...' : `Export All (${totalRecords}) (.csv)`}</span>
-                                        </button>
-                                    </>
-                                )}
-                                {canWrite && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            downloadExcelTemplate(activeColumns, entityPlural);
-                                            setIsImportExportOpen(false);
-                                        }}
-                                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-gray-500 dark:text-gray-400 border-t border-gray-100 dark:border-white/5 mt-1 pt-1.5 cursor-pointer"
-                                    >
-                                        <Download size={13} className="text-emerald-500" />
-                                        <span>Download Template (.xlsx)</span>
+                                        <X size={12} />
                                     </button>
                                 )}
                             </div>
-                        )}
-                    </div>
+                        </div>
 
-                    {/* Archive / Restore & Delete Buttons (Save Changes style, right of Import & Export) */}
-                    {canWrite && (
-                        <div className="flex items-center gap-1.5">
-                            {[statusFilter === 'archived' ? 'restore' : 'archive', 'delete'].map(renderBulkActionButton)}
+                        {/* Right: Filters, Add Client/Vendor, Import & Export, Archive/Delete */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <FilterPopover
+                                {...filterPopoverProps}
+                                align="center"
+                                onOpen={handleFilterOpen}
+                                onOpenChange={setIsFilterOpen}
+                                columnOptions={columnOptions}
+                                visibleColumnKeys={visibleColumnKeys}
+                                onToggleColumn={handleToggleColumn}
+                                onResetColumns={handleResetColumns}
+                            />
 
-                            {bulkSelectionMode && (
+                            {canWrite && (
                                 <button
                                     type="button"
-                                    onClick={resetBulkSelection}
-                                    disabled={isConfirmLoading}
-                                    className="p-1.5 text-gray-500 hover:text-rose-600 dark:text-gray-400 dark:hover:text-rose-400 disabled:opacity-30 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 border border-gray-200 dark:border-white/10 transition-colors cursor-pointer"
-                                    title="Cancel selection"
-                                    aria-label="Cancel selection"
+                                    onClick={handleOpenAddPage}
+                                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
                                 >
-                                    <RotateCcw size={13} />
+                                    <Plus size={13} className="stroke-[3]" />
+                                    <span>Add {entityLabel}</span>
                                 </button>
                             )}
+
+                            {/* Import & Export Dropdown */}
+                            <div className="relative" ref={importExportRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsImportExportOpen((prev) => !prev)}
+                                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
+                                >
+                                    <ArrowUpDown size={13} className="text-blue-500" />
+                                    <span>Import &amp; Export</span>
+                                    <ChevronDown
+                                        size={11}
+                                        className={`transition-transform duration-200 ${isImportExportOpen ? 'rotate-180' : ''}`}
+                                    />
+                                </button>
+
+                                {isImportExportOpen && (
+                                    <div className="absolute right-0 top-full mt-1 w-56 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/10 rounded-lg shadow-xl z-50 py-1 text-xs text-gray-700 dark:text-gray-200 animate-in fade-in zoom-in-95">
+                                        {canWrite && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setIsImportExportOpen(false);
+                                                    setIsImportModalOpen(true);
+                                                }}
+                                                className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold cursor-pointer"
+                                            >
+                                                <UploadCloud size={13} className="text-blue-500" />
+                                                <span>Import Spreadsheet (.xlsx, .csv)</span>
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                exportToExcelFile(records, activeColumns, entityPlural);
+                                                setIsImportExportOpen(false);
+                                            }}
+                                            className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                                        >
+                                            <FileSpreadsheet size={13} />
+                                            <span>Export Excel (.xlsx)</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                exportToCSVFile(records, activeColumns, entityPlural);
+                                                setIsImportExportOpen(false);
+                                            }}
+                                            className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                                        >
+                                            <FileText size={13} className="text-blue-500" />
+                                            <span>Export CSV (.csv)</span>
+                                        </button>
+                                        {totalRecords > records.length && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    disabled={isExportingAll}
+                                                    onClick={() => handleExportAll('xlsx')}
+                                                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 border-t border-gray-100 dark:border-white/5 mt-1 pt-1.5 cursor-pointer disabled:opacity-50"
+                                                >
+                                                    <FileSpreadsheet size={13} />
+                                                    <span>{isExportingAll ? 'Exporting All...' : `Export All (${totalRecords}) (.xlsx)`}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={isExportingAll}
+                                                    onClick={() => handleExportAll('csv')}
+                                                    className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-blue-600 dark:text-blue-400 cursor-pointer disabled:opacity-50"
+                                                >
+                                                    <FileText size={13} />
+                                                    <span>{isExportingAll ? 'Exporting All...' : `Export All (${totalRecords}) (.csv)`}</span>
+                                                </button>
+                                            </>
+                                        )}
+                                        {canWrite && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    downloadExcelTemplate(activeColumns, entityPlural);
+                                                    setIsImportExportOpen(false);
+                                                }}
+                                                className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-white/5 flex items-center gap-2 text-gray-500 dark:text-gray-400 border-t border-gray-100 dark:border-white/5 mt-1 pt-1.5 cursor-pointer"
+                                            >
+                                                <Download size={13} className="text-emerald-500" />
+                                                <span>Download Template (.xlsx)</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Archive / Restore & Delete Buttons (Save Changes style, right of Import & Export) */}
+                            {canWrite && (
+                                <div className="flex items-center gap-1.5">
+                                    {[statusFilter === 'archived' ? 'restore' : 'archive', 'delete'].map(renderBulkActionButton)}
+
+                                    {bulkSelectionMode && (
+                                        <button
+                                            type="button"
+                                            onClick={resetBulkSelection}
+                                            disabled={isConfirmLoading}
+                                            className="p-1.5 text-gray-500 hover:text-rose-600 dark:text-gray-400 dark:hover:text-rose-400 disabled:opacity-30 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 border border-gray-200 dark:border-white/10 transition-colors cursor-pointer"
+                                            title="Cancel selection"
+                                            aria-label="Cancel selection"
+                                        >
+                                            <RotateCcw size={13} />
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </div>
-                    )}
-                </div>
-            </div>
+                    </div>
 
             {/* Main Table */}
-            <div className="flex-1 min-h-0 overflow-auto">
-                <table
-                    className="w-full table-fixed text-left border-collapse text-xs"
-                    style={{ minWidth: `${tableMinWidth}px` }}
-                >
-                    <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#161b22] border-b border-gray-200 dark:border-white/10 text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                        <tr>
-                            {bulkSelectionMode && (
-                                <th style={{ width: '40px' }} className="px-3 py-2.5 text-center">
-                                    <input
-                                        type="checkbox"
-                                        checked={allVisibleSelected}
-                                        onChange={toggleSelectAll}
-                                        className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
-                                        aria-label={`Select all ${entityPlural.toLowerCase()}`}
-                                    />
-                                </th>
-                            )}
-                            <th style={{ width: '56px' }} className="px-3 py-2.5 text-center">S.No.</th>
-                            {visibleColumns.map((col) => {
-                                const colWidth = columnWidthsByKey[col.key] || col.width || 160;
-                                const widthRatio =
-                                    totalColumnWeight > 0
-                                        ? colWidth / totalColumnWeight
-                                        : 1 / Math.max(1, visibleColumns.length);
-                                return (
-                                    <th
-                                        key={col.key}
-                                        style={{
-                                            width: `calc((100% - ${fixedUtilityWidth}px) * ${widthRatio.toFixed(6)})`
-                                        }}
-                                        className="px-3 py-2.5"
-                                    >
-                                        {col.sortKey ? (
-                                            <SortableColumnHeader
-                                                label={col.label}
-                                                sortKey={col.sortKey}
-                                                sortConfig={sortConfig}
-                                                onSortChange={handleSortChange}
-                                                defaultSort={DEFAULT_PARTY_SORT}
-                                                options={
-                                                    col.key === 'name'
-                                                        ? COMPANY_NAME_SORT_OPTIONS
-                                                        : col.key === 'created_at'
-                                                          ? CREATED_AT_SORT_OPTIONS
-                                                          : null
-                                                }
-                                                menuWidth={col.key === 'name' ? 176 : 168}
-                                            />
-                                        ) : (
-                                            col.label
-                                        )}
-                                    </th>
-                                );
-                            })}
-                            <th
-                                style={{ width: '112px' }}
-                                className="sticky right-0 z-20 px-3 py-2.5 text-center bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]"
-                            >
-                                Actions
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-                        {isLoading ? (
-                            Array.from({ length: Math.min(pageSize, 12) }).map((_, skIdx) => {
-                                const shimmerCls = 'animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]';
-                                return (
-                                    <tr key={`skeleton-${skIdx}`} aria-hidden="true">
-                                        {bulkSelectionMode && (
-                                            <td className="px-3 py-2.5 text-center">
-                                                <div className={`h-3.5 w-3.5 mx-auto ${shimmerCls}`} />
-                                            </td>
-                                        )}
-                                        <td className="px-3 py-2.5 text-center">
-                                            <div className={`h-3 w-6 mx-auto ${shimmerCls}`} />
-                                        </td>
-                                        {visibleColumns.map((col) => (
-                                            <td key={col.key} className="px-3 py-2.5">
-                                                {col.key === 'contact_person' ? (
-                                                    <>
-                                                        <div className={`h-3 w-2/3 ${shimmerCls}`} />
-                                                        {!showDesignationColumn && (
-                                                            <div className={`h-2.5 w-1/2 mt-1.5 ${shimmerCls}`} />
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    <div className={`h-3 ${col.skeletonWidth || 'w-24'} ${shimmerCls}`} />
-                                                )}
-                                            </td>
-                                        ))}
-                                        <td className="sticky right-0 z-[1] px-3 py-2.5 text-center bg-white dark:bg-[#0d1117] shadow-[-1px_0_0_0_rgba(229,231,235,0.9)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08)]">
-                                            <div className="inline-flex items-center justify-center gap-1">
-                                                <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
-                                                {canWrite && (
-                                                    <>
-                                                        <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
-                                                        <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
-                                                    </>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })
-                        ) : records.length === 0 ? (
-                            <tr>
-                                <td colSpan={totalTableColumns} className="px-6 py-16 text-center">
-                                    <div className="max-w-md mx-auto">
-                                        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
-                                            {hasActiveSearchOrFilters
-                                                ? `No matching ${entityPlural.toLowerCase()} found`
-                                                : `No ${entityPlural.toLowerCase()} found`}
-                                        </p>
-                                        <p className="text-xs text-gray-400 mt-1">
-                                            {hasActiveSearchOrFilters
-                                                ? 'Adjust or clear your search or column filters.'
-                                                : `Try adjusting your search or filter criteria, or add a new ${entityLabel.toLowerCase()}.`}
-                                        </p>
-                                    </div>
-                                </td>
-                            </tr>
-                        ) : (
-                            records.map((row, idx) => (
-                                <PartyTableRow
-                                    key={row.id}
-                                    row={row}
-                                    serialNumber={startIndex + idx + 1}
-                                    isVendor={isVendor}
-                                    canWrite={canWrite}
-                                    bulkSelectionMode={bulkSelectionMode}
-                                    isSelected={selectedIds.has(row.id)}
-                                    visibleColumns={visibleColumns}
-                                    showDesignationColumn={showDesignationColumn}
-                                    onToggleSelect={toggleSelectRow}
-                                    onViewDetail={handleOpenFullDetail}
-                                    onRowAction={handleRowAction}
-                                />
-                            ))
-                        )}
-                    </tbody>
-                </table>
-            </div>
-
-            {/* Footer Pagination & Status Bar */}
-            <div className="px-4 py-2 border-t border-gray-200 dark:border-white/10 bg-gray-50/60 dark:bg-white/[0.01] text-[11px] text-gray-500 dark:text-gray-400 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div className="flex items-center gap-3">
-                    <span>
-                        {totalRecords === 0 || records.length === 0 ? (
-                            <>
-                                Showing <strong className="text-gray-800 dark:text-gray-200">0</strong> of {totalRecords}{' '}
-                                {entityPlural.toLowerCase()}
-                            </>
-                        ) : (
-                            <>
-                                Showing{' '}
-                                <strong className="text-gray-800 dark:text-gray-200 tabular-nums">
-                                    {startIndex + 1}–{startIndex + records.length}
-                                </strong>{' '}
-                                of <strong className="text-gray-800 dark:text-gray-200 tabular-nums">{totalRecords}</strong>{' '}
-                                {entityPlural.toLowerCase()}
-                            </>
-                        )}
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-                        <span className="text-gray-400">Rows:</span>
-                        <select
-                            value={pageSize}
-                            onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-                            className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-white/10 bg-white dark:bg-[#161b22] text-gray-700 dark:text-gray-200 text-[11px] font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                            aria-label="Rows per page"
-                        >
-                            {PAGE_SIZE_OPTIONS.map((size) => (
-                                <option key={size} value={size}>
-                                    {size}
-                                </option>
-                            ))}
-                        </select>
+            <CustomTable
+                columns={partyTableColumns}
+                isLoading={false}
+                isEmpty={!isLoading && records.length === 0}
+                emptyText={
+                    <div className="max-w-md mx-auto py-6">
+                        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
+                            {hasActiveSearchOrFilters
+                                ? `No matching ${entityPlural.toLowerCase()} found`
+                                : `No ${entityPlural.toLowerCase()} found`}
+                        </p>
+                        <p className="text-xs text-gray-400 mt-1">
+                            {hasActiveSearchOrFilters
+                                ? 'Adjust or clear your search or column filters.'
+                                : `Try adjusting your search or filter criteria, or add a new ${entityLabel.toLowerCase()}.`}
+                        </p>
                     </div>
-                </div>
+                }
+                emptyColSpan={totalTableColumns}
+                stickyHeader={true}
+                density="compact"
+                containerClassName="flex-1 min-h-0 overflow-y-auto"
+                tableClassName="table-fixed"
+                minWidth={tableMinWidth}
+                storageKey={`mano_party_table_widths_v1:${orgScope}:${mode}`}
+            >
+                {isLoading
+                    ? Array.from({ length: Math.min(pageSize, 12) }).map((_, skIdx) => {
+                          const shimmerCls = 'animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]';
+                          return (
+                              <tr key={`skeleton-${skIdx}`} aria-hidden="true">
+                                  {bulkSelectionMode && (
+                                      <td className="px-3 py-2.5 text-center">
+                                          <div className={`h-3.5 w-3.5 mx-auto ${shimmerCls}`} />
+                                      </td>
+                                  )}
+                                  <td className="px-3 py-2.5 text-center">
+                                      <div className={`h-3 w-6 mx-auto ${shimmerCls}`} />
+                                  </td>
+                                  {visibleColumns.map((col) => (
+                                      <td key={col.key} className="px-3 py-2.5">
+                                          {col.key === 'contact_person' ? (
+                                              <>
+                                                  <div className={`h-3 w-2/3 ${shimmerCls}`} />
+                                                  {!showDesignationColumn && (
+                                                      <div className={`h-2.5 w-1/2 mt-1.5 ${shimmerCls}`} />
+                                                  )}
+                                              </>
+                                          ) : (
+                                              <div className={`h-3 ${col.skeletonWidth || 'w-24'} ${shimmerCls}`} />
+                                          )}
+                                      </td>
+                                  ))}
+                                  <td className="sticky right-0 z-[1] px-3 py-2.5 text-center bg-white dark:bg-[#0d1117] shadow-[-1px_0_0_0_rgba(229,231,235,0.9)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08)]">
+                                      <div className="inline-flex items-center justify-center gap-1">
+                                          <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
+                                          {canWrite && (
+                                              <>
+                                                  <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
+                                                  <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
+                                              </>
+                                          )}
+                                      </div>
+                                  </td>
+                              </tr>
+                          );
+                      })
+                    : records.map((row, idx) => (
+                          <PartyTableRow
+                              key={row.id}
+                              row={row}
+                              serialNumber={startIndex + idx + 1}
+                              isVendor={isVendor}
+                              canWrite={canWrite}
+                              bulkSelectionMode={bulkSelectionMode}
+                              isSelected={selectedIds.has(row.id)}
+                              visibleColumns={visibleColumns}
+                              showDesignationColumn={showDesignationColumn}
+                              onToggleSelect={toggleSelectRow}
+                              onViewDetail={handleOpenFullDetail}
+                              onRowAction={handleRowAction}
+                          />
+                      ))}
+            </CustomTable>
 
-                <div className="flex items-center gap-2">
-                    <span className="hidden md:inline text-gray-400 mr-2">
-                        Click any row to view full details
-                    </span>
+                    {/* Footer Pagination & Status Bar */}
+                    <div className="px-4 py-2 border-t border-gray-200 dark:border-white/10 bg-gray-50/60 dark:bg-white/[0.01] text-[11px] text-gray-500 dark:text-gray-400 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                        <div className="flex items-center gap-3">
+                            <span>
+                                {totalRecords === 0 || records.length === 0 ? (
+                                    <>
+                                        Showing <strong className="text-gray-800 dark:text-gray-200">0</strong> of {totalRecords}{' '}
+                                        {entityPlural.toLowerCase()}
+                                    </>
+                                ) : (
+                                    <>
+                                        Showing{' '}
+                                        <strong className="text-gray-800 dark:text-gray-200 tabular-nums">
+                                            {startIndex + 1}–{startIndex + records.length}
+                                        </strong>{' '}
+                                        of <strong className="text-gray-800 dark:text-gray-200 tabular-nums">{totalRecords}</strong>{' '}
+                                        {entityPlural.toLowerCase()}
+                                    </>
+                                )}
+                            </span>
 
-                    <div className="inline-flex items-center gap-1">
-                        <button
-                            type="button"
-                            onClick={() => handlePageChange(safePage - 1)}
-                            disabled={safePage <= 1}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-white/10 bg-white dark:bg-[#161b22] text-gray-700 dark:text-gray-200 font-semibold hover:bg-gray-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
-                        >
-                            <ChevronLeft size={12} />
-                            <span>Prev</span>
-                        </button>
+                            <div className="flex items-center gap-1.5">
+                                <span className="text-gray-400">Rows:</span>
+                                <select
+                                    value={pageSize}
+                                    onChange={(e) => handlePageSizeChange(Number(e.target.value))}
+                                    className="px-1.5 py-0.5 rounded border border-gray-200 dark:border-white/10 bg-white dark:bg-[#161b22] text-gray-700 dark:text-gray-200 text-[11px] font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                                    aria-label="Rows per page"
+                                >
+                                    {PAGE_SIZE_OPTIONS.map((size) => (
+                                        <option key={size} value={size}>
+                                            {size}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
 
-                        <span className="px-2 tabular-nums font-semibold text-gray-700 dark:text-gray-200">
-                            Page {safePage} / {totalPages}
-                        </span>
+                        <div className="flex items-center gap-2">
+                            <span className="hidden md:inline text-gray-400 mr-2">
+                                Click any row to view full details
+                            </span>
 
-                        <button
-                            type="button"
-                            onClick={() => handlePageChange(safePage + 1)}
-                            disabled={safePage >= totalPages}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-white/10 bg-white dark:bg-[#161b22] text-gray-700 dark:text-gray-200 font-semibold hover:bg-gray-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
-                        >
-                            <span>Next</span>
-                            <ChevronRight size={12} />
-                        </button>
+                            <div className="inline-flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    onClick={() => handlePageChange(safePage - 1)}
+                                    disabled={safePage <= 1}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-white/10 bg-white dark:bg-[#161b22] text-gray-700 dark:text-gray-200 font-semibold hover:bg-gray-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                                >
+                                    <ChevronLeft size={12} />
+                                    <span>Prev</span>
+                                </button>
+
+                                <span className="px-2 tabular-nums font-semibold text-gray-700 dark:text-gray-200">
+                                    Page {safePage} / {totalPages}
+                                </span>
+
+                                <button
+                                    type="button"
+                                    onClick={() => handlePageChange(safePage + 1)}
+                                    disabled={safePage >= totalPages}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-gray-200 dark:border-white/10 bg-white dark:bg-[#161b22] text-gray-700 dark:text-gray-200 font-semibold hover:bg-gray-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                                >
+                                    <span>Next</span>
+                                    <ChevronRight size={12} />
+                                </button>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            </div>
                 </>
             )}
 

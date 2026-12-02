@@ -74,9 +74,51 @@ export async function initializeProjectSchema() {
     }
 }
 
+const ALLOWED_PROJECT_STATUSES = new Set(['active', 'completed', 'on_hold', 'cancelled']);
+
+function normalizeProjectStatus(rawStatus, { defaultStatus = null } = {}) {
+    if (rawStatus === undefined || rawStatus === null || String(rawStatus).trim() === '') {
+        return defaultStatus;
+    }
+    const normalized = String(rawStatus)
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
+
+    const aliasMap = {
+        complete: 'completed',
+        canceled: 'cancelled',
+        onhold: 'on_hold'
+    };
+    const resolved = aliasMap[normalized] || normalized;
+    if (!ALLOWED_PROJECT_STATUSES.has(resolved)) {
+        throw new AppError(
+            `Invalid project status '${rawStatus}'. Allowed statuses: active, completed, on_hold, cancelled.`,
+            400
+        );
+    }
+    return resolved;
+}
+
+function normalizeProjectDate(rawDate, fieldLabel) {
+    if (rawDate === undefined) return undefined;
+    if (rawDate === null || String(rawDate).trim() === '') return null;
+    const str = String(rawDate).trim();
+    const isoPrefix = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (isoPrefix) return isoPrefix[1];
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) {
+        throw new AppError(`Invalid ${fieldLabel} date value.`, 400);
+    }
+    return parsed.toISOString().slice(0, 10);
+}
+
 export async function createProject(orgId, { name, location, status = 'active', project_code, start_date, end_date, metadata, logo_url, member_ids, creator_id }) {
     if (!name || !name.trim()) throw new AppError('Project name is required', 400);
 
+    const resolvedStatus = normalizeProjectStatus(status, { defaultStatus: 'active' });
+    const resolvedStartDate = normalizeProjectDate(start_date, 'start_date') ?? null;
+    const resolvedEndDate = normalizeProjectDate(end_date, 'end_date') ?? null;
     const trimmedCode = project_code ? String(project_code).trim() : null;
 
     if (trimmedCode) {
@@ -93,10 +135,10 @@ export async function createProject(orgId, { name, location, status = 'active', 
             org_id: orgId,
             name: name.trim(),
             location: location ? location.trim() : null,
-            status: status || 'active',
+            status: resolvedStatus,
             project_code: trimmedCode || null,
-            start_date: start_date || null,
-            end_date: end_date || null,
+            start_date: resolvedStartDate,
+            end_date: resolvedEndDate,
             logo_url: logo_url || null,
             metadata: metadata ? (typeof metadata === 'string' ? metadata : JSON.stringify(metadata)) : null
         });
@@ -245,6 +287,9 @@ export async function getProjectById(orgId, projectId, options = {}) {
 export async function updateProject(orgId, projectId, updateData) {
     if (updateData.project_code) {
         const trimmedCode = String(updateData.project_code).trim();
+        if (trimmedCode.length > 50) {
+            throw new AppError('Project code must be 50 characters or fewer.', 400);
+        }
         const existing = await db('proj_projects')
             .where({ org_id: orgId, project_code: trimmedCode })
             .whereNot({ id: projectId })
@@ -255,12 +300,18 @@ export async function updateProject(orgId, projectId, updateData) {
     }
 
     const updates = {};
-    if (updateData.name) updates.name = updateData.name.trim();
-    if (updateData.location !== undefined) updates.location = updateData.location ? updateData.location.trim() : null;
-    if (updateData.status) updates.status = updateData.status;
+    if (updateData.name !== undefined) {
+        const trimmedName = String(updateData.name || '').trim();
+        if (!trimmedName) throw new AppError('Project name is required', 400);
+        updates.name = trimmedName;
+    }
+    if (updateData.location !== undefined) updates.location = updateData.location ? String(updateData.location).trim() : null;
+    if (updateData.status !== undefined && updateData.status !== null && String(updateData.status).trim() !== '') {
+        updates.status = normalizeProjectStatus(updateData.status);
+    }
     if (updateData.project_code !== undefined) updates.project_code = updateData.project_code ? String(updateData.project_code).trim() : null;
-    if (updateData.start_date !== undefined) updates.start_date = updateData.start_date || null;
-    if (updateData.end_date !== undefined) updates.end_date = updateData.end_date || null;
+    if (updateData.start_date !== undefined) updates.start_date = normalizeProjectDate(updateData.start_date, 'start_date');
+    if (updateData.end_date !== undefined) updates.end_date = normalizeProjectDate(updateData.end_date, 'end_date');
     if (updateData.logo_url !== undefined) updates.logo_url = updateData.logo_url;
     if (updateData.metadata !== undefined) {
         updates.metadata = updateData.metadata ? (typeof updateData.metadata === 'string' ? updateData.metadata : JSON.stringify(updateData.metadata)) : null;

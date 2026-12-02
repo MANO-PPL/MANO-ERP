@@ -55,42 +55,49 @@ samp {
 /* Typography Hierarchy Helpers for strict visual contrast */
 .heading-hero {
   font-family: 'Poppins', sans-serif !important;
-  font-weight: 800; /* Extra-Bold */
+  font-weight: 800;
+  /* Extra-Bold */
   letter-spacing: -0.025em;
 }
 
 .heading-section {
   font-family: 'Poppins', sans-serif !important;
-  font-weight: 700; /* Bold */
+  font-weight: 700;
+  /* Bold */
   letter-spacing: -0.02em;
 }
 
 .heading-card {
   font-family: 'Poppins', sans-serif !important;
-  font-weight: 600; /* Semi-Bold */
+  font-weight: 600;
+  /* Semi-Bold */
   letter-spacing: -0.01em;
 }
 
 .label-overline {
   font-family: 'Poppins', sans-serif !important;
-  font-weight: 600; /* Semi-Bold */
+  font-weight: 600;
+  /* Semi-Bold */
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 .body-primary {
   font-family: 'Poppins', sans-serif !important;
-  font-weight: 500; /* Medium */
+  font-weight: 500;
+  /* Medium */
 }
 
 .body-secondary {
   font-family: 'Poppins', sans-serif !important;
-  font-weight: 400; /* Regular / Normal */
+  font-weight: 400;
+  /* Regular / Normal */
 }
 
 .number-stat {
   font-family: 'Poppins', sans-serif !important;
-  font-weight: 700; /* Bold numbers */
+  font-weight: 700;
+  /* Bold numbers */
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -133,6 +140,7 @@ html.dark body,
   width: 0 !important;
   height: 0 !important;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
@@ -143,20 +151,24 @@ html.dark body,
   width: 7px;
   height: 7px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.45);
   border-radius: 6px;
   border: 1.5px solid transparent;
   background-clip: padding-box;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.75);
   border: 1.5px solid transparent;
   background-clip: padding-box;
 }
+
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
@@ -167,6 +179,7 @@ html.dark body,
   border: 1.5px solid transparent;
   background-clip: padding-box;
 }
+
 .dark ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.35);
   border: 1.5px solid transparent;
@@ -269,6 +282,40 @@ html.dark body,
   background: transparent;
 }
 
+/* ===== 8px Horizontal Column Bar at Table Footer ===== */
+.table-x-bar-3::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.table-x-bar-3::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.dark .table-x-bar-3::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.table-x-bar-3::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.65);
+  border-radius: 9999px;
+  border: none;
+}
+
+.dark .table-x-bar-3::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border: none;
+}
+
+.table-x-bar-3::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.8);
+  border: none;
+}
+
+.table-x-bar-3::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* ===== Hide Scrollbars Utility (for sidebars, compact lists, etc.) ===== */
 .no-scrollbar::-webkit-scrollbar,
 .scrollbar-none::-webkit-scrollbar {
@@ -287,152 +334,164 @@ html.dark body,
 /* ===== Custom Premium Toast Styles (from Attendance-Web) ===== */
 
 .Toastify__toast-container {
-    z-index: 99999 !important;
+  z-index: 99999 !important;
 }
 
 .Toastify__toast-container--bottom-center {
-    bottom: 2rem !important;
-    top: auto !important;
-    left: 50% !important;
-    right: auto !important;
-    transform: translateX(-50%) !important;
-    width: auto !important;
-    min-width: 200px !important;
-    max-width: 90vw !important;
-    padding: 0 !important;
+  bottom: 2rem !important;
+  top: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: auto !important;
+  min-width: 200px !important;
+  max-width: 90vw !important;
+  padding: 0 !important;
 }
 
 .Toastify__toast {
-    border-radius: 12px !important;
-    min-height: unset !important;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12) !important;
-    padding: 10px 20px !important;
-    margin-bottom: 10px !important;
-    backdrop-filter: blur(8px) !important;
-    -webkit-backdrop-filter: blur(8px) !important;
-    width: fit-content !important;
-    max-width: 90vw !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    border: 1px solid transparent !important;
-    cursor: pointer !important;
+  border-radius: 12px !important;
+  min-height: unset !important;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12) !important;
+  padding: 10px 20px !important;
+  margin-bottom: 10px !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  width: fit-content !important;
+  max-width: 90vw !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid transparent !important;
+  cursor: pointer !important;
 }
 
 .Toastify__toast-body {
-    padding: 0 !important;
-    margin: 0 4px !important;
-    display: flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    font-family: 'Poppins', sans-serif !important;
-    font-size: 0.85rem !important;
-    font-weight: 500 !important;
-    letter-spacing: -0.01em !important;
-    white-space: nowrap !important;
+  padding: 0 !important;
+  margin: 0 4px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-family: 'Poppins', sans-serif !important;
+  font-size: 0.85rem !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em !important;
+  white-space: nowrap !important;
 }
 
 /* Colored dot before the message text */
 .Toastify__toast-body::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 /* Hide svg icon and close button */
 .Toastify__toast-icon,
 .Toastify__close-button {
-    display: none !important;
+  display: none !important;
 }
 
 /* Success Type (Green) */
 .Toastify__toast--success {
-    background: rgba(240, 253, 250, 0.95) !important;
-    border: 1px solid rgba(16, 185, 129, 0.3) !important;
-    color: #047857 !important;
+  background: rgba(240, 253, 250, 0.95) !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  color: #047857 !important;
 }
+
 .Toastify__toast--success .Toastify__toast-body {
-    color: #047857 !important;
+  color: #047857 !important;
 }
+
 .Toastify__toast--success .Toastify__toast-body::before {
-    background-color: #10b981 !important;
+  background-color: #10b981 !important;
 }
 
 /* Error Type (Red) */
 .Toastify__toast--error {
-    background: rgba(254, 242, 242, 0.95) !important;
-    border: 1px solid rgba(239, 68, 68, 0.3) !important;
-    color: #b91c1c !important;
+  background: rgba(254, 242, 242, 0.95) !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+  color: #b91c1c !important;
 }
+
 .Toastify__toast--error .Toastify__toast-body {
-    color: #b91c1c !important;
+  color: #b91c1c !important;
 }
+
 .Toastify__toast--error .Toastify__toast-body::before {
-    background-color: #ef4444 !important;
+  background-color: #ef4444 !important;
 }
 
 /* Warning Type (Amber) */
 .Toastify__toast--warning {
-    background: rgba(255, 251, 235, 0.95) !important;
-    border: 1px solid rgba(245, 158, 11, 0.3) !important;
-    color: #b45309 !important;
+  background: rgba(255, 251, 235, 0.95) !important;
+  border: 1px solid rgba(245, 158, 11, 0.3) !important;
+  color: #b45309 !important;
 }
+
 .Toastify__toast--warning .Toastify__toast-body {
-    color: #b45309 !important;
+  color: #b45309 !important;
 }
+
 .Toastify__toast--warning .Toastify__toast-body::before {
-    background-color: #f59e0b !important;
+  background-color: #f59e0b !important;
 }
 
 /* Info Type (Blue) */
 .Toastify__toast--info {
-    background: rgba(240, 249, 255, 0.95) !important;
-    border: 1px solid rgba(59, 130, 246, 0.3) !important;
-    color: #1d4ed8 !important;
+  background: rgba(240, 249, 255, 0.95) !important;
+  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+  color: #1d4ed8 !important;
 }
+
 .Toastify__toast--info .Toastify__toast-body {
-    color: #1d4ed8 !important;
+  color: #1d4ed8 !important;
 }
+
 .Toastify__toast--info .Toastify__toast-body::before {
-    background-color: #3b82f6 !important;
+  background-color: #3b82f6 !important;
 }
 
 /* --- Dark Mode Overrides --- */
 .dark .Toastify__toast--success {
-    background: rgba(6, 78, 59, 0.4) !important;
-    border: 1px solid rgba(16, 185, 129, 0.4) !important;
-    color: #34d399 !important;
+  background: rgba(6, 78, 59, 0.4) !important;
+  border: 1px solid rgba(16, 185, 129, 0.4) !important;
+  color: #34d399 !important;
 }
+
 .dark .Toastify__toast--success .Toastify__toast-body {
-    color: #34d399 !important;
+  color: #34d399 !important;
 }
 
 .dark .Toastify__toast--error {
-    background: rgba(127, 29, 29, 0.4) !important;
-    border: 1px solid rgba(239, 68, 68, 0.4) !important;
-    color: #f87171 !important;
+  background: rgba(127, 29, 29, 0.4) !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+  color: #f87171 !important;
 }
+
 .dark .Toastify__toast--error .Toastify__toast-body {
-    color: #f87171 !important;
+  color: #f87171 !important;
 }
 
 .dark .Toastify__toast--warning {
-    background: rgba(120, 53, 4, 0.4) !important;
-    border: 1px solid rgba(245, 158, 11, 0.4) !important;
-    color: #fbbf24 !important;
+  background: rgba(120, 53, 4, 0.4) !important;
+  border: 1px solid rgba(245, 158, 11, 0.4) !important;
+  color: #fbbf24 !important;
 }
+
 .dark .Toastify__toast--warning .Toastify__toast-body {
-    color: #fbbf24 !important;
+  color: #fbbf24 !important;
 }
 
 .dark .Toastify__toast--info {
-    background: rgba(30, 58, 138, 0.4) !important;
-    border: 1px solid rgba(59, 130, 246, 0.4) !important;
-    color: #60a5fa !important;
+  background: rgba(30, 58, 138, 0.4) !important;
+  border: 1px solid rgba(59, 130, 246, 0.4) !important;
+  color: #60a5fa !important;
 }
+
 .dark .Toastify__toast--info .Toastify__toast-body {
-    color: #60a5fa !important;
-}
+  color: #60a5fa !important;
+}

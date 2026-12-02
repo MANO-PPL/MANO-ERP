@@ -12,7 +12,6 @@ import {
     RefreshCw,
     RotateCcw,
     Archive,
-    MessageSquare,
     CalendarClock
 } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -24,6 +23,7 @@ import CustomDatePicker from '../../components/CustomDatePicker';
 import CustomSelect from '../../components/CustomSelect';
 import ConfirmModal from '../../components/ConfirmModal';
 import FilterPopover from '../../components/FilterPopover';
+import CustomTable from '../../components/CustomTable';
 import PartyViewToggle from '../../components/PartyViewToggle';
 import SortableColumnHeader from '../../components/SortableColumnHeader';
 
@@ -1258,6 +1258,118 @@ const InteractionsPage = () => {
 
     const activeActionMeta = INTERACTION_ACTION_META[pendingAction?.type || 'archive'];
 
+    const interactionColumns = [
+        ...(bulkActionMode
+            ? [
+                  {
+                      key: 'select',
+                      resizable: false,
+                      width: 40,
+                      minWidth: 40,
+                      headerClassName: 'w-10 text-center',
+                      label: (
+                          <input
+                              type="checkbox"
+                              checked={allVisibleSelected}
+                              onChange={toggleSelectAll}
+                              className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
+                              aria-label="Select all interactions"
+                          />
+                      )
+                  }
+              ]
+            : []),
+        { key: 'sno', label: 'S.No.', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
+        {
+            key: 'contact_name',
+            width: 215,
+            minWidth: 110,
+            headerClassName: 'w-[215px]',
+            label: (
+                <SortableColumnHeader
+                    label="Client / Vendor"
+                    sortKey="contact_name"
+                    sortConfig={sortConfig}
+                    onSortChange={handleSortChange}
+                    defaultSort={{ key: 'interaction_date', direction: 'desc' }}
+                />
+            )
+        },
+        {
+            key: 'type',
+            width: 115,
+            minWidth: 80,
+            headerClassName: 'w-[115px]',
+            label: (
+                <SortableColumnHeader
+                    label="Type"
+                    sortKey="type"
+                    sortConfig={sortConfig}
+                    onSortChange={handleSortChange}
+                    defaultSort={{ key: 'interaction_date', direction: 'desc' }}
+                />
+            )
+        },
+        {
+            key: 'interaction_date',
+            width: 125,
+            minWidth: 90,
+            headerClassName: 'w-[125px]',
+            label: (
+                <SortableColumnHeader
+                    label="Date"
+                    sortKey="interaction_date"
+                    sortConfig={sortConfig}
+                    onSortChange={handleSortChange}
+                    defaultSort={{ key: 'interaction_date', direction: 'desc' }}
+                    options={[
+                        { direction: 'desc', label: 'Newest First' },
+                        { direction: 'asc', label: 'Oldest First' }
+                    ]}
+                />
+            )
+        },
+        { key: 'description', label: 'Description', width: 260, minWidth: 140 },
+        {
+            key: 'follow_up_date',
+            width: 165,
+            minWidth: 110,
+            headerClassName: 'w-[165px]',
+            label: (
+                <SortableColumnHeader
+                    label="Follow-up"
+                    sortKey="follow_up_date"
+                    sortConfig={sortConfig}
+                    onSortChange={handleSortChange}
+                    defaultSort={{ key: 'interaction_date', direction: 'desc' }}
+                    menuWidth={232}
+                    options={[
+                        { direction: 'upcoming', label: 'Latest Upcoming Follow-up', icon: CalendarClock },
+                        { direction: 'passed', label: 'Recently Passed Follow-up', icon: History },
+                        { direction: 'asc', label: 'Soonest First' },
+                        { direction: 'desc', label: 'Latest First' }
+                    ]}
+                />
+            )
+        },
+        {
+            key: 'interacted_by_name',
+            width: 135,
+            minWidth: 90,
+            headerClassName: 'w-[135px]',
+            label: (
+                <SortableColumnHeader
+                    label="By"
+                    sortKey="interacted_by_name"
+                    sortConfig={sortConfig}
+                    onSortChange={handleSortChange}
+                    defaultSort={{ key: 'interaction_date', direction: 'desc' }}
+                />
+            )
+        },
+        ...(canWriteAny ? [{ key: 'actions', label: 'Actions', resizable: false, width: 92, minWidth: 92, headerClassName: 'w-[92px] text-center' }] : [])
+    ];
+
     if (!canReadClients && !canReadVendors) {
         return (
             <AccessRestricted
@@ -1373,142 +1485,25 @@ const InteractionsPage = () => {
             </div>
 
             {/* Interactions Table */}
-            <div className="flex-1 min-h-0 overflow-auto">
-                {!isLoading && interactions.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center text-center p-8">
-                        <MessageSquare size={28} className="text-gray-300 dark:text-gray-600 mb-2" />
-                        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
-                            {hasActiveSearchOrFilters ? 'No matching interactions found' : 'No interactions found'}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-1">
-                            {hasActiveSearchOrFilters
-                                ? 'Adjust or clear your search or column filters.'
-                                : 'Click Log to record a new interaction.'}
-                        </p>
-                    </div>
-                ) : (
-                    <table className="w-full min-w-[1060px] table-fixed text-left border-collapse text-xs">
-                        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-[#161b22] border-b border-gray-200 dark:border-white/10 text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">
-                            <tr>
-                                {bulkActionMode && (
-                                    <th className="w-10 px-3 py-2.5 text-center">
-                                        <input
-                                            type="checkbox"
-                                            checked={allVisibleSelected}
-                                            onChange={toggleSelectAll}
-                                            className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
-                                            aria-label="Select all interactions"
-                                        />
-                                    </th>
-                                )}
-                                <th className="w-14 px-3 py-2.5 text-center">S.No.</th>
-                                <th className="w-[215px] px-3 py-2.5">
-                                    <SortableColumnHeader
-                                        label="Client / Vendor"
-                                        sortKey="contact_name"
-                                        sortConfig={sortConfig}
-                                        onSortChange={handleSortChange}
-                                        defaultSort={{ key: 'interaction_date', direction: 'desc' }}
-                                    />
-                                </th>
-                                <th className="w-[115px] px-3 py-2.5">
-                                    <SortableColumnHeader
-                                        label="Type"
-                                        sortKey="type"
-                                        sortConfig={sortConfig}
-                                        onSortChange={handleSortChange}
-                                        defaultSort={{ key: 'interaction_date', direction: 'desc' }}
-                                    />
-                                </th>
-                                <th className="w-[125px] px-3 py-2.5">
-                                    <SortableColumnHeader
-                                        label="Date"
-                                        sortKey="interaction_date"
-                                        sortConfig={sortConfig}
-                                        onSortChange={handleSortChange}
-                                        defaultSort={{ key: 'interaction_date', direction: 'desc' }}
-                                        options={[
-                                            { direction: 'desc', label: 'Newest First' },
-                                            { direction: 'asc', label: 'Oldest First' }
-                                        ]}
-                                    />
-                                </th>
-                                <th className="px-3 py-2.5">Description</th>
-                                <th className="w-[165px] px-3 py-2.5">
-                                    <SortableColumnHeader
-                                        label="Follow-up"
-                                        sortKey="follow_up_date"
-                                        sortConfig={sortConfig}
-                                        onSortChange={handleSortChange}
-                                        defaultSort={{ key: 'interaction_date', direction: 'desc' }}
-                                        menuWidth={232}
-                                        options={[
-                                            { direction: 'upcoming', label: 'Latest Upcoming Follow-up', icon: CalendarClock },
-                                            { direction: 'passed', label: 'Recently Passed Follow-up', icon: History },
-                                            { direction: 'asc', label: 'Soonest First' },
-                                            { direction: 'desc', label: 'Latest First' }
-                                        ]}
-                                    />
-                                </th>
-                                <th className="w-[135px] px-3 py-2.5">
-                                    <SortableColumnHeader
-                                        label="By"
-                                        sortKey="interacted_by_name"
-                                        sortConfig={sortConfig}
-                                        onSortChange={handleSortChange}
-                                        defaultSort={{ key: 'interaction_date', direction: 'desc' }}
-                                    />
-                                </th>
-                                {canWriteAny && <th className="w-[92px] px-3 py-2.5 text-center">Actions</th>}
-                            </tr>
-                        </thead>
-
-                        <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-                            {isLoading ? (
-                                Array.from({ length: Math.min(pageSize, 12) }).map((_, skIdx) => {
-                                    const shimmerCls = 'animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]';
-                                    return (
-                                        <tr key={`skeleton-${skIdx}`} aria-hidden="true">
-                                            {bulkActionMode && (
-                                                <td className="px-3 py-2.5 text-center">
-                                                    <div className={`h-3.5 w-3.5 mx-auto ${shimmerCls}`} />
-                                                </td>
-                                            )}
-                                            <td className="px-3 py-2.5 text-center">
-                                                <div className={`h-3 w-6 mx-auto ${shimmerCls}`} />
-                                            </td>
-                                            <td className="px-3 py-2.5">
-                                                <div className={`h-3.5 w-3/4 ${shimmerCls}`} />
-                                                <div className={`h-2.5 w-1/3 mt-1.5 ${shimmerCls}`} />
-                                            </td>
-                                            <td className="px-3 py-2.5">
-                                                <div className={`h-3.5 w-16 ${shimmerCls}`} />
-                                            </td>
-                                            <td className="px-3 py-2.5">
-                                                <div className={`h-3 w-20 ${shimmerCls}`} />
-                                            </td>
-                                            <td className="px-3 py-2.5">
-                                                <div className={`h-3 w-4/5 ${shimmerCls}`} />
-                                            </td>
-                                            <td className="px-3 py-2.5">
-                                                <div className={`h-5 w-20 rounded ${shimmerCls}`} />
-                                            </td>
-                                            <td className="px-3 py-2.5">
-                                                <div className={`h-3 w-20 ${shimmerCls}`} />
-                                            </td>
-                                            {canWriteAny && (
-                                                <td className="px-3 py-2.5 text-center">
-                                                    <div className="inline-flex items-center justify-center gap-1">
-                                                        <div className={`h-6 w-6 rounded-lg ${shimmerCls}`} />
-                                                        <div className={`h-6 w-6 rounded-lg ${shimmerCls}`} />
-                                                    </div>
-                                                </td>
-                                            )}
-                                        </tr>
-                                    );
-                                })
-                            ) : (
-                                interactions.map((item, idx) => {
+            <CustomTable
+                columns={interactionColumns}
+                isLoading={isLoading}
+                loadingText="Loading interactions..."
+                isEmpty={interactions.length === 0}
+                emptyText={
+                    hasActiveSearchOrFilters
+                        ? 'No matching interactions found. Adjust or clear your search or column filters.'
+                        : 'No interactions found. Click Log to record a new interaction.'
+                }
+                emptyColSpan={interactionColumns.length}
+                stickyHeader={true}
+                density="compact"
+                containerClassName="flex-1 min-h-0 overflow-y-auto"
+                tableClassName="table-fixed"
+                minWidth={1060}
+                storageKey="mano_interactions_table_widths_v1"
+            >
+                {interactions.map((item, idx) => {
                                     const isExpanded = expandedId === item.id;
                                     const isSelected = selectedIds.has(item.id);
                                     const followUp = getFollowUpStatus(item.follow_up_date);
@@ -1564,9 +1559,9 @@ const InteractionsPage = () => {
                                                 </td>
 
                                                 {/* Client / Vendor Name */}
-                                                <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                                                <td className="px-3 py-2.5 align-top" onClick={(e) => e.stopPropagation()}>
                                                     <div className="min-w-0">
-                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                        <div className="flex items-start gap-1.5 min-w-0">
                                                             {item.contact_id ? (
                                                                 <button
                                                                     type="button"
@@ -1575,40 +1570,40 @@ const InteractionsPage = () => {
                                                                             `/vendor-client-list?tab=${rowIsVendor ? 'vendor' : 'client'}&detail=${item.contact_id}`
                                                                         )
                                                                     }
-                                                                    className="font-semibold text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline leading-tight truncate text-left cursor-pointer transition-colors"
+                                                                    className="min-w-0 font-semibold text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline leading-snug whitespace-normal break-words [overflow-wrap:anywhere] text-left cursor-pointer transition-colors"
                                                                     title={`View details for ${item.contact_name || ''}`}
                                                                 >
                                                                     {item.contact_name || '—'}
                                                                 </button>
                                                             ) : (
                                                                 <p
-                                                                    className="font-semibold text-gray-900 dark:text-white leading-tight truncate"
+                                                                    className="min-w-0 font-semibold text-gray-900 dark:text-white leading-snug whitespace-normal break-words [overflow-wrap:anywhere]"
                                                                     title={item.contact_name || ''}
                                                                 >
                                                                     {item.contact_name || '—'}
                                                                 </p>
                                                             )}
                                                             {item.status === 'archived' && (
-                                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20 shrink-0">
+                                                                <span className="px-1.5 py-0.5 mt-0.5 rounded text-[9px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20 shrink-0">
                                                                     Archived
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-tight mt-0.5 truncate">
+                                                        <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-snug mt-0.5 whitespace-normal break-words [overflow-wrap:anywhere]">
                                                             {rowIsVendor ? item.contact_category || 'Vendor' : 'Client'}
                                                         </p>
                                                     </div>
                                                 </td>
 
                                                 {/* Type */}
-                                                <td className="px-3 py-2.5 whitespace-nowrap">
+                                                <td className="px-3 py-2.5 align-top whitespace-normal break-words leading-snug">
                                                     <span className="font-semibold text-gray-900 dark:text-gray-100">
                                                         {item.type}
                                                     </span>
                                                 </td>
 
                                                 {/* Date */}
-                                                <td className="px-3 py-2.5 whitespace-nowrap text-gray-500 dark:text-gray-400">
+                                                <td className="px-3 py-2.5 align-top whitespace-normal leading-snug text-gray-500 dark:text-gray-400">
                                                     {item.interaction_date
                                                         ? new Date(item.interaction_date).toLocaleDateString('en-GB', {
                                                             day: '2-digit',
@@ -1619,12 +1614,12 @@ const InteractionsPage = () => {
                                                 </td>
 
                                                 {/* Description */}
-                                                <td className="px-3 py-2.5 text-gray-700 dark:text-gray-300 truncate" title={item.remarks || ''}>
+                                                <td className="px-3 py-2.5 align-top text-gray-700 dark:text-gray-300 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]" title={item.remarks || ''}>
                                                     {item.remarks || <span className="text-gray-400 italic">No description</span>}
                                                 </td>
 
                                                 {/* Follow-up (clickable to open Log Follow-up popup) */}
-                                                <td className="px-3 py-2.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                <td className="px-3 py-2.5 align-top whitespace-normal" onClick={(e) => e.stopPropagation()}>
                                                     {followUp ? (
                                                         <button
                                                             type="button"
@@ -1655,7 +1650,7 @@ const InteractionsPage = () => {
 
                                                 {/* By */}
                                                 <td
-                                                    className="px-3 py-2.5 whitespace-nowrap text-gray-500 dark:text-gray-400 truncate"
+                                                    className="px-3 py-2.5 align-top leading-snug whitespace-normal break-words [overflow-wrap:anywhere] text-gray-500 dark:text-gray-400"
                                                     title={item.interacted_by_name || 'System'}
                                                 >
                                                     {item.interacted_by_name || 'System'}
@@ -1733,12 +1728,8 @@ const InteractionsPage = () => {
                                             )}
                                         </React.Fragment>
                                     );
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                )}
-            </div>
+                })}
+            </CustomTable>
 
             {/* Footer Pagination & Status Bar */}
             <div className="px-4 py-2 border-t border-gray-200 dark:border-white/10 bg-gray-50/60 dark:bg-white/[0.01] text-[11px] text-gray-500 dark:text-gray-400 flex flex-wrap items-center justify-between gap-3 shrink-0">

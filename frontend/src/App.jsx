@@ -174,6 +174,13 @@ function App() {
                   </Suspense>
                 </ProtectedRoute>
               } />
+              <Route path="projects/:id/edit" element={
+                <ProtectedRoute pageId="projects" requiredLevel={2}>
+                  <Suspense fallback={<PageSkeleton variant="form" />}>
+                    <CreateProject />
+                  </Suspense>
+                </ProtectedRoute>
+              } />
               <Route path="projects/:id" element={
                 <ProtectedRoute pageId="projects">
                   <Suspense fallback={<PageSkeleton variant="grid" />}>

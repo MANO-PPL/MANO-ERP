@@ -237,11 +237,10 @@ const CrmPartyAutoSuggestEditor = ({
                                 e.preventDefault();
                                 handleSelectSuggestion(item);
                             }}
-                            className={`p-2 rounded-lg cursor-pointer transition text-left flex items-start justify-between gap-2 ${
-                                idx === highlightIndex
-                                    ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                                    : 'hover:bg-gray-50 dark:hover:bg-white/5 text-gray-800 dark:text-gray-200'
-                            }`}
+                            className={`p-2 rounded-lg cursor-pointer transition text-left flex items-start justify-between gap-2 ${idx === highlightIndex
+                                ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+                                : 'hover:bg-gray-50 dark:hover:bg-white/5 text-gray-800 dark:text-gray-200'
+                                }`}
                         >
                             <div className="truncate">
                                 <div className="text-xs font-bold truncate">{item.name}</div>
@@ -568,11 +567,10 @@ export const ProjectPartiesList = ({ canWrite = true }) => {
                         <button
                             type="button"
                             onClick={() => setSelectedCategoryFilter('All')}
-                            className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
-                                selectedCategoryFilter === 'All'
-                                    ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
-                                    : 'bg-white dark:bg-[#161b22] text-gray-600 dark:text-gray-400 border-gray-200 dark:border-white/10 hover:border-gray-300'
-                            }`}
+                            className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${selectedCategoryFilter === 'All'
+                                ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
+                                : 'bg-white dark:bg-[#161b22] text-gray-600 dark:text-gray-400 border-gray-200 dark:border-white/10 hover:border-gray-300'
+                                }`}
                         >
                             All ({parties.length})
                         </button>
@@ -584,11 +582,10 @@ export const ProjectPartiesList = ({ canWrite = true }) => {
                                     key={cat}
                                     type="button"
                                     onClick={() => setSelectedCategoryFilter(cat)}
-                                    className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
-                                        selectedCategoryFilter === cat
-                                            ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
-                                            : 'bg-white dark:bg-[#161b22] text-gray-600 dark:text-gray-400 border-gray-200 dark:border-white/10 hover:border-gray-300'
-                                    }`}
+                                    className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer whitespace-nowrap ${selectedCategoryFilter === cat
+                                        ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800'
+                                        : 'bg-white dark:bg-[#161b22] text-gray-600 dark:text-gray-400 border-gray-200 dark:border-white/10 hover:border-gray-300'
+                                        }`}
                                 >
                                     {cat} ({count})
                                 </button>
@@ -702,11 +699,10 @@ export const ProjectPartiesList = ({ canWrite = true }) => {
                                         key={cat}
                                         type="button"
                                         onClick={() => setCrmCategoryFilter(cat)}
-                                        className={`px-2 py-0.5 text-[11px] font-bold rounded-md border transition-all cursor-pointer whitespace-nowrap ${
-                                            crmCategoryFilter === cat
-                                                ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-700'
-                                                : 'bg-gray-50 dark:bg-white/5 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-white/10'
-                                        }`}
+                                        className={`px-2 py-0.5 text-[11px] font-bold rounded-md border transition-all cursor-pointer whitespace-nowrap ${crmCategoryFilter === cat
+                                            ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-700'
+                                            : 'bg-gray-50 dark:bg-white/5 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-white/10'
+                                            }`}
                                     >
                                         {cat}
                                     </button>
@@ -743,11 +739,10 @@ export const ProjectPartiesList = ({ canWrite = true }) => {
                                                     return next;
                                                 });
                                             }}
-                                            className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                                                isSelected
-                                                    ? 'bg-blue-50/80 dark:bg-blue-900/20 border-blue-500 dark:border-blue-600 shadow-2xs'
-                                                    : 'bg-white dark:bg-[#0d1117] border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20'
-                                            }`}
+                                            className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
+                                                ? 'bg-blue-50/80 dark:bg-blue-900/20 border-blue-500 dark:border-blue-600 shadow-2xs'
+                                                : 'bg-white dark:bg-[#0d1117] border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20'
+                                                }`}
                                         >
                                             <div className="truncate flex-1">
                                                 <div className="flex items-center gap-2">
@@ -756,10 +751,9 @@ export const ProjectPartiesList = ({ canWrite = true }) => {
                                                     </span>
                                                     {contact.category && (
                                                         <span
-                                                            className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold border shrink-0 ${
-                                                                CATEGORY_BADGE_STYLES[contact.category] ||
+                                                            className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold border shrink-0 ${CATEGORY_BADGE_STYLES[contact.category] ||
                                                                 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400'
-                                                            }`}
+                                                                }`}
                                                         >
                                                             {contact.category}
                                                         </span>
@@ -780,11 +774,10 @@ export const ProjectPartiesList = ({ canWrite = true }) => {
                                             </div>
 
                                             <div
-                                                className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                                                    isSelected
-                                                        ? 'bg-blue-600 border-blue-600 text-white'
-                                                        : 'border-gray-300 dark:border-white/20 hover:border-blue-500'
-                                                }`}
+                                                className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${isSelected
+                                                    ? 'bg-blue-600 border-blue-600 text-white'
+                                                    : 'border-gray-300 dark:border-white/20 hover:border-blue-500'
+                                                    }`}
                                             >
                                                 {isSelected && <Check size={12} className="stroke-[3]" />}
                                             </div>
@@ -802,7 +795,7 @@ export const ProjectPartiesList = ({ canWrite = true }) => {
                                 className="text-xs font-bold text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer"
                             >
                                 {selectedContactIdsToLink.size === filteredCrmContacts.length &&
-                                filteredCrmContacts.length > 0
+                                    filteredCrmContacts.length > 0
                                     ? 'Deselect All'
                                     : `Select All (${filteredCrmContacts.length})`}
                             </button>

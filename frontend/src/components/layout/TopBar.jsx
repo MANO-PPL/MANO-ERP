@@ -69,6 +69,9 @@ const TopBar = () => {
     if (location.pathname === '/projects/create' || location.pathname === '/projects/new') {
       return 'Create Project';
     }
+    if (/^\/projects\/[^/]+\/edit$/.test(location.pathname)) {
+      return 'Edit Project';
+    }
 
     if (location.pathname.startsWith('/projects/')) {
       const id = location.pathname.split('/')[2];
