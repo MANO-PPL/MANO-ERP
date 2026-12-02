@@ -291,9 +291,9 @@ export const removeProjectParties = catchAsync(async (req, res) => {
 export const updateProjectPersonResponsibilities = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
     const personId = parsePositiveId(req.params.personId, 'Contact person ID');
-    await partyService.resolveContactIdForProjectPerson(projectId, { personId }, req.user.org_id);
+    const { projPartyId } = await partyService.resolveProjectPartyPerson(projectId, personId, req.user.org_id);
     const responsibilities = req.body?.responsibilities ?? null;
-    await partyService.savePersonResponsibilities(personId, responsibilities);
+    await partyService.savePersonResponsibilities(personId, responsibilities, undefined, projPartyId);
     res.json({ success: true, message: 'Responsibilities updated successfully' });
 });
 

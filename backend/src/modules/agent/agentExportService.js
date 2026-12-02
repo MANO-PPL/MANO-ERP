@@ -36,20 +36,25 @@ export function createExportService({ db, approvalService }) {
             if (cleanEntity === 'vendors') {
                 reportTitle = title || 'MANO-ERP VENDORS DIRECTORY REPORT';
                 columns = ['ID', 'Vendor Name', 'Category', 'Contact Person', 'Mobile', 'Email', 'Location', 'GST No'];
-                let q = conn('crm_contacts')
-                    .where('org_id', orgId)
-                    .where(function () {
-                        this.whereNull('category')
-                            .orWhereRaw('LOWER(??) NOT IN (?, ?)', ['category', 'client', 'pmc']);
+                let q = conn('crm_contacts as c')
+                    .leftJoin('crm_contact_persons as pcp', function () {
+                        this.on('pcp.cp_id', '=', 'c.id')
+                            .andOnVal('pcp.status', '=', 'active')
+                            .andOnVal('pcp.is_primary', '=', 1);
                     })
-                    .select('id', 'name', 'category', 'contact_person', 'mobile', 'email', 'location', 'gst_no')
-                    .orderBy('name', 'asc');
+                    .where('c.org_id', orgId)
+                    .where(function () {
+                        this.whereNull('c.category')
+                            .orWhereRaw('LOWER(??) NOT IN (?, ?)', ['c.category', 'client', 'pmc']);
+                    })
+                    .select('c.id', 'c.name', 'c.category', 'pcp.name as contact_person', 'pcp.mobile', 'pcp.email', 'c.location', 'c.gst_no')
+                    .orderBy('c.name', 'asc');
 
                 if (query) {
                     q = q.where(function () {
-                        this.whereILike('name', `%${query}%`)
-                            .orWhereILike('location', `%${query}%`)
-                            .orWhereILike('category', `%${query}%`);
+                        this.whereILike('c.name', `%${query}%`)
+                            .orWhereILike('c.location', `%${query}%`)
+                            .orWhereILike('c.category', `%${query}%`);
                     });
                 }
                 const contacts = await q.limit(limit);
@@ -66,16 +71,21 @@ export function createExportService({ db, approvalService }) {
             } else if (cleanEntity === 'clients') {
                 reportTitle = title || 'MANO-ERP CLIENTS DIRECTORY REPORT';
                 columns = ['ID', 'Client Name', 'Category', 'Contact Person', 'Mobile', 'Email', 'Location', 'GST No'];
-                let q = conn('crm_contacts')
-                    .where('org_id', orgId)
-                    .whereRaw('LOWER(??) = ?', ['category', 'client'])
-                    .select('id', 'name', 'category', 'contact_person', 'mobile', 'email', 'location', 'gst_no')
-                    .orderBy('name', 'asc');
+                let q = conn('crm_contacts as c')
+                    .leftJoin('crm_contact_persons as pcp', function () {
+                        this.on('pcp.cp_id', '=', 'c.id')
+                            .andOnVal('pcp.status', '=', 'active')
+                            .andOnVal('pcp.is_primary', '=', 1);
+                    })
+                    .where('c.org_id', orgId)
+                    .whereRaw('LOWER(??) = ?', ['c.category', 'client'])
+                    .select('c.id', 'c.name', 'c.category', 'pcp.name as contact_person', 'pcp.mobile', 'pcp.email', 'c.location', 'c.gst_no')
+                    .orderBy('c.name', 'asc');
 
                 if (query) {
                     q = q.where(function () {
-                        this.whereILike('name', `%${query}%`)
-                            .orWhereILike('location', `%${query}%`);
+                        this.whereILike('c.name', `%${query}%`)
+                            .orWhereILike('c.location', `%${query}%`);
                     });
                 }
                 const contacts = await q.limit(limit);

@@ -417,8 +417,13 @@ class KnowledgeGraphService {
 
       // 6. Contacts (Vendors & Clients)
       try {
-        const contacts = await knexClient('crm_contacts')
-          .select('id', 'name', 'category', 'email', 'mobile', 'location')
+        const contacts = await knexClient('crm_contacts as c')
+          .leftJoin('crm_contact_persons as pcp', function () {
+            this.on('pcp.cp_id', '=', 'c.id')
+              .andOnVal('pcp.status', '=', 'active')
+              .andOnVal('pcp.is_primary', '=', 1);
+          })
+          .select('c.id', 'c.name', 'c.category', 'pcp.email', 'pcp.mobile', 'c.location')
           .limit(40);
 
         for (const c of contacts) {

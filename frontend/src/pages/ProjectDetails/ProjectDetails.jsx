@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { projectApi } from '../../services/projectApi';
 import { useAuth } from '../../context/AuthContext';
+import { useBreadcrumbs } from '../../context/BreadcrumbContext';
+import { buildProjectsCrumb } from '../../config/breadcrumbRoutes';
 import PageSkeleton from '../../components/PageSkeleton';
 import LogoLoader from '../../components/LogoLoader';
 
@@ -35,9 +36,10 @@ const ProjectDetails = () => {
 const ProjectWorkspace = () => {
     const { id } = useParams();
     const navigate = useNavigate();
-    const { user, isAdmin } = useAuth();
+    const { user, isAdmin, hasPermission } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
     const activeTab = searchParams.get('tab') || 'Dashboard';
+    const catalogDetailParam = activeTab === 'Catalog' ? (searchParams.get('res') || searchParams.get('act')) : null;
 
     const [project, setProject] = useState(null);
     const [projectPermissions, setProjectPermissions] = useState(null);
@@ -89,34 +91,97 @@ const ProjectWorkspace = () => {
         loadProject();
     }, [id, navigate]);
 
-    const setActiveTab = (tab) => {
+    const setActiveTab = useCallback((tab) => {
         setSearchParams({ tab });
         setExtraBreadcrumbs([]); // Clear on tab switch
-    };
+    }, [setSearchParams]);
 
+    const clearExtraNavigation = useCallback(() => {
+        setExtraBreadcrumbs([]);
+        const newParams = new URLSearchParams(searchParams);
+        newParams.delete('view');
+        newParams.delete('report');
+        newParams.delete('aid');
+        newParams.delete('mid');
+        newParams.delete('res');
+        newParams.delete('act');
+        setSearchParams(newParams);
+    }, [searchParams, setSearchParams]);
 
-    const allTabs = [
-        'Dashboard', 'Tasks', 'WIP', 'Reports', 'General Documents', 'Spreadsheets', 'Drawings', 
-        'Planning', 'Phases', 'Contracts', 'Quality', 'Safety', 'Billing', 'Material Management', 'Catalog',
-        'Transactions', 'Approvals', 'Settings'
-    ];
+    const allowedTabs = useMemo(() => {
+        const allTabs = [
+            'Dashboard', 'Tasks', 'WIP', 'Reports', 'General Documents', 'Spreadsheets', 'Drawings',
+            'Planning', 'Phases', 'Contracts', 'Quality', 'Safety', 'Billing', 'Material Management', 'Catalog',
+            'Transactions', 'Approvals', 'Settings'
+        ];
+        return allTabs.filter(tab => {
+            // Admins see everything
+            if (isAdmin) return true;
+            // If no permissions object at all, or it's empty -> no access
+            if (!projectPermissions || Object.keys(projectPermissions).length === 0) return false;
+            // Check the permission level for this tab (try exact key, lowercase, and underscore variant)
+            const lvl = projectPermissions?.[tab]
+                ?? projectPermissions?.[tab.toLowerCase()]
+                ?? projectPermissions?.[tab.replace(/\s+/g, '_').toLowerCase()]
+                ?? (tab === 'Catalog' ? (projectPermissions?.['Material Management'] ?? projectPermissions?.['material_management'] ?? 1) : undefined);
+            // If the key is not present at all, deny (explicit grant required)
+            if (lvl === undefined || lvl === null) return false;
+            return lvl >= 1;
+        });
+    }, [isAdmin, projectPermissions]);
 
-    const allowedTabs = allTabs.filter(tab => {
-        // Dashboard is always visible to any project member
+    useBreadcrumbs(() => {
+        const projectLabel = `${project?.project_code || id}${project?.name ? ` - ${project.name}` : ''}`;
+        const hasSubNavigation = sanitizedExtraBreadcrumbs.length > 0 || Boolean(catalogDetailParam);
 
-        // Admins see everything
-        if (isAdmin) return true;
-        // If no permissions object at all, or it's empty → only Dashboard is accessible
-        if (!projectPermissions || Object.keys(projectPermissions).length === 0) return false;
-        // Check the permission level for this tab (try exact key, lowercase, and underscore variant)
-        const lvl = projectPermissions?.[tab]
-            ?? projectPermissions?.[tab.toLowerCase()]
-            ?? projectPermissions?.[tab.replace(/\s+/g, '_').toLowerCase()]
-            ?? (tab === 'Catalog' ? (projectPermissions?.['Material Management'] ?? projectPermissions?.['material_management'] ?? 1) : undefined);
-        // If the key is not present at all, deny (explicit grant required)
-        if (lvl === undefined || lvl === null) return false;
-        return lvl >= 1;
-    });
+        const items = [
+            buildProjectsCrumb(hasPermission),
+            {
+                label: projectLabel,
+                to: `/projects/${id}?tab=Dashboard`,
+                onClick: activeTab !== 'Dashboard' || hasSubNavigation
+                    ? () => setActiveTab('Dashboard')
+                    : undefined,
+                children: allowedTabs.map(tab => ({
+                    label: tab,
+                    to: `/projects/${id}?tab=${encodeURIComponent(tab)}`,
+                    active: tab === activeTab,
+                    onClick: () => setActiveTab(tab)
+                }))
+            },
+            {
+                label: activeTab,
+                to: `/projects/${id}?tab=${encodeURIComponent(activeTab)}`,
+                onClick: hasSubNavigation ? clearExtraNavigation : undefined
+            }
+        ];
+
+        if (catalogDetailParam) {
+            items.push({ label: catalogDetailParam });
+        }
+
+        sanitizedExtraBreadcrumbs.forEach((bc) => {
+            if (!bc?.label) return;
+            items.push({
+                label: bc.label,
+                to: bc.path,
+                onClick: bc.onClick
+            });
+        });
+
+        return items;
+    }, [
+        id,
+        project?.project_code,
+        project?.name,
+        hasPermission,
+        allowedTabs,
+        activeTab,
+        catalogDetailParam,
+        sanitizedExtraBreadcrumbs,
+        setActiveTab,
+        clearExtraNavigation
+    ]);
 
     useEffect(() => {
         if (!loading && allowedTabs.length > 0 && !allowedTabs.includes(activeTab)) {
@@ -200,72 +265,6 @@ const ProjectWorkspace = () => {
                         {tab}
                     </button>
                 ))}
-            </div>
-
-            {/* Breadcrumbs (Below the Navigation Tabs) */}
-            <div className="flex justify-between items-center px-3 py-1.5 border-b border-gray-200 dark:border-white/5 bg-gray-50/50 dark:bg-[#161b22]/30 transition-colors shrink-0 text-xs">
-                <div className="flex items-center space-x-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    <button
-                        onClick={() => navigate('/projects')}
-                        className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors font-medium cursor-pointer"
-                    >
-                        Projects
-                    </button>
-                    <ChevronRight size={12} className="text-gray-400 dark:text-gray-600" />
-                    <span
-                        className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors font-medium cursor-pointer"
-                        onClick={() => {
-                            if (activeTab !== 'Dashboard' || extraBreadcrumbs.length > 0) {
-                                setActiveTab('Dashboard');
-                            }
-                        }}
-                    >
-                        {project?.project_code || id} {project?.name ? `- ${project.name}` : ''}
-                    </span>
-                    <ChevronRight size={12} className="text-gray-400 dark:text-gray-600" />
-                    {/* Active Main Tab Breadcrumb */}
-                    <span
-                        className={`transition-colors ${(sanitizedExtraBreadcrumbs.length === 0 && !(activeTab === 'Catalog' && (searchParams.get('res') || searchParams.get('act')))) ? 'text-gray-900 dark:text-white font-semibold' : 'text-blue-600 dark:text-blue-400 font-medium cursor-pointer'}`}
-                        onClick={() => {
-                            if (sanitizedExtraBreadcrumbs.length > 0 || (activeTab === 'Catalog' && (searchParams.get('res') || searchParams.get('act')))) {
-                                setExtraBreadcrumbs([]);
-                                const newParams = new URLSearchParams(searchParams);
-                                newParams.delete('view');
-                                newParams.delete('report');
-                                newParams.delete('aid');
-                                newParams.delete('mid');
-                                newParams.delete('res');
-                                newParams.delete('act');
-                                setSearchParams(newParams);
-                            }
-                        }}
-                    >
-                        {activeTab}
-                    </span>
-                    {/* Direct Catalog Resource / Activity breadcrumb */}
-                    {activeTab === 'Catalog' && (searchParams.get('res') || searchParams.get('act')) && (
-                        <React.Fragment>
-                            <ChevronRight size={12} className="text-gray-400 dark:text-gray-600" />
-                            <span className="text-gray-900 dark:text-white font-semibold font-mono">
-                                {searchParams.get('res') || searchParams.get('act')}
-                            </span>
-                        </React.Fragment>
-                    )}
-                    {sanitizedExtraBreadcrumbs.map((bc, index) => (
-                        <React.Fragment key={index}>
-                            <ChevronRight size={12} className="text-gray-400 dark:text-gray-600" />
-                            <span
-                                className={`transition-colors ${index === sanitizedExtraBreadcrumbs.length - 1 ? 'text-gray-900 dark:text-white font-semibold' : 'text-blue-600 dark:text-blue-400 font-medium cursor-pointer'}`}
-                                onClick={() => {
-                                    if (bc.onClick) bc.onClick();
-                                    else if (bc.path) navigate(bc.path);
-                                }}
-                            >
-                                {bc.label}
-                            </span>
-                        </React.Fragment>
-                    ))}
-                </div>
             </div>
 
             {/* Content Area */}

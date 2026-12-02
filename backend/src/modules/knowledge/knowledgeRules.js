@@ -1036,7 +1036,7 @@ export const SCHEMA_DEFINITIONS = [
     module: 'vendors',
     label: 'crm_contacts',
     description: 'Master CRM directory storing vendors, material suppliers, trade contractors, clients, and developers.',
-    keyColumns: ['id', 'org_id', 'name', 'category', 'email', 'mobile', 'location', 'sector_id', 'job_nature_id'],
+    keyColumns: ['id', 'org_id', 'name', 'category', 'location', 'sector_id', 'job_nature_id'],
     relationships: [
       { target: 'schema:proj_parties', type: 'LINKED_IN_PROJECTS', foreignKey: 'contact_id' },
       { target: 'schema:crm_contact_persons', type: 'HAS_CONTACT_PERSONS', foreignKey: 'contact_id' }

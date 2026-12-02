@@ -1,12 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-    Package,
-    Layers,
-    Scale,
-    ChevronRight
-} from 'lucide-react';
+import { Package, Layers, Scale } from 'lucide-react';
 import catalogApi from '../../services/catalogApi';
+import { useBreadcrumbs } from '../../context/BreadcrumbContext';
+import { CATALOG_TAB_ITEMS } from '../../config/breadcrumbRoutes';
 import { showCatalogErrorToast } from './catalogErrors';
 import ResourcesTab from './ResourcesTab';
 import ActivitiesTab from './ActivitiesTab';
@@ -19,12 +16,17 @@ import UnitsTab from './UnitsTab';
 export default function CatalogPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const resParam = searchParams.get('res');
+    const actParam = searchParams.get('act');
+    const tabParam = searchParams.get('tab');
 
-    // Active Navigation Tab: 'resources' | 'activities' | 'units'
-    const [activeTab, setActiveTab] = useState('resources');
+    const activeTab = ['resources', 'activities', 'units'].includes(tabParam)
+        ? tabParam
+        : actParam
+          ? 'activities'
+          : 'resources';
 
-    // Units Cache (fetched from /api/catalog/units; never hardcoded)
     const [units, setUnits] = useState([]);
+    const [extraBreadcrumbs, setExtraBreadcrumbs] = useState([]);
 
     const loadUnits = async () => {
         try {
@@ -39,39 +41,65 @@ export default function CatalogPage() {
         loadUnits();
     }, []);
 
+    const handleSelectTab = useCallback(
+        (nextTab) => {
+            setExtraBreadcrumbs([]);
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.set('tab', nextTab);
+            nextParams.delete('res');
+            nextParams.delete('act');
+            setSearchParams(nextParams);
+        },
+        [searchParams, setSearchParams]
+    );
+
+    const handleClearDetail = useCallback(() => {
+        setExtraBreadcrumbs([]);
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('res');
+        nextParams.delete('act');
+        setSearchParams(nextParams);
+    }, [searchParams, setSearchParams]);
+
+    const activeTabMeta = CATALOG_TAB_ITEMS.find((t) => t.id === activeTab) || CATALOG_TAB_ITEMS[0];
+    const detailParam = resParam || actParam;
+
+    useBreadcrumbs(
+        () => {
+            const items = [
+                {
+                    label: 'Catalog',
+                    to: '/catalog',
+                    children: CATALOG_TAB_ITEMS.map(({ label, to }) => ({ label, to }))
+                },
+                {
+                    label: activeTabMeta.label,
+                    to: activeTabMeta.to,
+                    onClick: detailParam || extraBreadcrumbs.length > 0 ? handleClearDetail : undefined
+                }
+            ];
+
+            if (detailParam) {
+                items.push({ label: detailParam });
+            } else if (Array.isArray(extraBreadcrumbs) && extraBreadcrumbs.length > 0) {
+                extraBreadcrumbs.forEach((bc) => {
+                    if (bc?.label) items.push(bc);
+                });
+            }
+            return items;
+        },
+        [activeTabMeta.label, activeTabMeta.to, detailParam, extraBreadcrumbs, handleClearDetail]
+    );
+
     return (
         <div className="flex-1 min-h-0 h-full flex flex-col bg-gray-50/50 dark:bg-gh-bg text-gray-900 dark:text-gh-text overflow-hidden">
-            {/* ─── Breadcrumbs Bar ─────────────────────────────────────────── */}
-            <div className="flex items-center px-4 sm:px-6 py-2 border-b border-gray-200 dark:border-gh-border bg-gray-50/50 dark:bg-[#161b22]/30 text-xs text-gray-500 dark:text-gray-400 shrink-0 select-none">
-                <span
-                    className={resParam ? "text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-medium cursor-pointer" : "text-gray-900 dark:text-white font-semibold"}
-                    onClick={() => {
-                        if (resParam) {
-                            const newParams = new URLSearchParams(searchParams);
-                            newParams.delete('res');
-                            setSearchParams(newParams);
-                        }
-                    }}
-                >
-                    Master Catalog
-                </span>
-                {resParam && (
-                    <React.Fragment>
-                        <ChevronRight size={12} className="text-gray-400 dark:text-gray-600 mx-1.5" />
-                        <span className="text-gray-900 dark:text-white font-semibold font-mono">
-                            {resParam}
-                        </span>
-                    </React.Fragment>
-                )}
-            </div>
-
             {/* ─── Navigation Tabs: Resources | Activities | Units (Pinned Header, hidden in detail page) ─── */}
             {!resParam && (
                 <div className="px-4 sm:px-6 pt-3.5 pb-0 bg-white dark:bg-[#161b22] border-b border-gray-200 dark:border-gh-border shrink-0 select-none">
                     <div className="flex border-b-0 gap-6">
                         <button
                             type="button"
-                            onClick={() => setActiveTab('resources')}
+                            onClick={() => handleSelectTab('resources')}
                             className={`pb-2.5 text-xs font-bold uppercase tracking-wider flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
                                 activeTab === 'resources'
                                     ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
@@ -83,7 +111,7 @@ export default function CatalogPage() {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setActiveTab('activities')}
+                            onClick={() => handleSelectTab('activities')}
                             className={`pb-2.5 text-xs font-bold uppercase tracking-wider flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
                                 activeTab === 'activities'
                                     ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
@@ -95,7 +123,7 @@ export default function CatalogPage() {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setActiveTab('units')}
+                            onClick={() => handleSelectTab('units')}
                             className={`pb-2.5 text-xs font-bold uppercase tracking-wider flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
                                 activeTab === 'units'
                                     ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400'
@@ -115,6 +143,7 @@ export default function CatalogPage() {
                     <ResourcesTab
                         scope="master"
                         units={units}
+                        setExtraBreadcrumbs={setExtraBreadcrumbs}
                     />
                 </div>
 
@@ -122,6 +151,7 @@ export default function CatalogPage() {
                     <ActivitiesTab
                         scope="master"
                         units={units}
+                        setExtraBreadcrumbs={setExtraBreadcrumbs}
                     />
                 </div>
 

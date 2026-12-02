@@ -27,9 +27,8 @@ async function writeAudit(connection, { orgId, entityId, action, beforeData = nu
 }
 
 /**
- * Sync the active primary POC (or next active POC) back to parent crm_contacts cache fields.
+ * Ensure an active primary POC exists for the party (auto-promoting the earliest active POC if needed).
  */
-/** Sync the primary contact person's fields back onto the parent crm_contacts row. */
 export async function syncPrimaryToParent(connection, orgId, partyId) {
     let primary = await connection('crm_contact_persons')
         .where({ cp_id: partyId, status: 'active', is_primary: 1 })
@@ -48,17 +47,6 @@ export async function syncPrimaryToParent(connection, orgId, partyId) {
             primary = { ...nextActive, is_primary: 1 };
         }
     }
-
-    await connection('crm_contacts')
-        .where({ id: partyId, org_id: orgId })
-        .update({
-            contact_person: primary?.name || null,
-            designation: primary?.designation || null,
-            telephone_no: primary?.telephone_no || null,
-            mobile: primary?.mobile || null,
-            email: primary?.email || null,
-            updated_at: connection.fn.now()
-        });
 
     return primary || null;
 }
@@ -94,22 +82,22 @@ export async function getContactSummariesByPartyIds(orgId, partyIds, connection 
 
 /** Overlay primary contact person fields onto a party row for list/detail display. */
 export function overlayPrimaryContact(party, primary) {
-    const contactPerson = primary ? primary.name : party.contact_person;
-    const designation = primary ? primary.designation : party.designation;
-    const telephoneNo = primary ? primary.telephone_no : party.telephone_no;
-    const mobile = primary ? primary.mobile : party.mobile;
-    const email = primary ? primary.email : party.email;
+    const contactPerson = primary?.name || null;
+    const designation = primary?.designation || null;
+    const telephoneNo = primary?.telephone_no || null;
+    const mobile = primary?.mobile || null;
+    const email = primary?.email || null;
     const phone = telephoneNo || mobile || null;
 
     return {
         ...party,
-        contact_person: contactPerson || null,
-        designation: designation || null,
+        contact_person: contactPerson,
+        designation,
         telephone_no: phone,
         contact_no: phone,
-        telephone: telephoneNo || null,
-        mobile: mobile || null,
-        email: email || null
+        telephone: telephoneNo,
+        mobile,
+        email
     };
 }
 

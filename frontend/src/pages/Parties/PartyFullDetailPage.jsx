@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom';
 import {
     ArrowLeft,
-    ChevronRight,
     ChevronUp,
     ChevronDown,
     Copy,
@@ -23,6 +22,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { useBreadcrumbs } from '../../context/BreadcrumbContext';
+import { buildPartiesCrumb, buildPartyTypeCrumb } from '../../config/breadcrumbRoutes';
 import PartyChangeLogSection from '../../components/PartyChangeLogSection';
 import PartySection from '../../components/PartySection';
 import PartyReadOnlyField from '../../components/PartyReadOnlyField';
@@ -133,6 +135,7 @@ export default function PartyFullDetailPage({
     onDelete
 }) {
     const navigate = useNavigate();
+    const { hasPermission } = useAuth();
     const isVendor = partyType === 'vendor';
     const entityLabel = isVendor ? 'Vendor' : 'Client';
     const entityPlural = isVendor ? 'Vendors' : 'Clients';
@@ -149,6 +152,15 @@ export default function PartyFullDetailPage({
 
     // Inline edit state
     const [isEditing, setIsEditing] = useState(false);
+
+    useBreadcrumbs(
+        () => [
+            buildPartiesCrumb(hasPermission),
+            buildPartyTypeCrumb(partyType, onBack),
+            { label: party ? (isEditing ? `Edit ${party.name}` : party.name) : 'Loading...' }
+        ],
+        [party?.id, party?.name, partyType, isEditing, hasPermission, onBack]
+    );
     const [editForm, setEditForm] = useState(() => buildEditFormFromParty(party));
     const [isSavingEdit, setIsSavingEdit] = useState(false);
     const [openCategoryMenu, setOpenCategoryMenu] = useState(false);
@@ -565,27 +577,6 @@ export default function PartyFullDetailPage({
 
     return (
         <div className="flex-1 min-h-0 h-full flex flex-col bg-gray-50/50 dark:bg-gh-bg text-gray-900 dark:text-gh-text overflow-hidden">
-            {/* Breadcrumbs Bar (CatalogPage style) */}
-            <div className="flex items-center px-4 sm:px-6 py-2 border-b border-gray-200 dark:border-gh-border bg-gray-50/50 dark:bg-[#161b22]/30 text-xs text-gray-500 dark:text-gray-400 shrink-0 select-none">
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
-                >
-                    Parties
-                </button>
-                <ChevronRight size={12} className="text-gray-400 dark:text-gray-600 mx-1.5 shrink-0" />
-                <button
-                    type="button"
-                    onClick={onBack}
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
-                >
-                    {entityPlural}
-                </button>
-                <ChevronRight size={12} className="text-gray-400 dark:text-gray-600 mx-1.5 shrink-0" />
-                <span className="text-gray-900 dark:text-white font-semibold truncate">{party.name}</span>
-            </div>
-
             {/* Scrollable Body */}
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5 pb-10">
                 {/* Open Header (ResourceDetailPage style) */}

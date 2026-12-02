@@ -9,20 +9,19 @@ const PROJECT_PARTY_FIELD_MAP = {
     name: 'c.name',
     category: 'c.category',
     location: 'c.address',
-    email: 'c.email',
-    contact_person: 'c.contact_person',
-    mobile: 'c.mobile',
+    email: 'pcp.email',
+    contact_person: 'pcp.name',
+    mobile: 'pcp.mobile',
     website: 'c.website',
     job_nature: 'jn.job_name',
     address: 'c.address',
-    telephone_no: 'c.telephone_no',
+    telephone_no: 'pcp.telephone_no',
 };
 
 const VALID_CATEGORIES = ['Contractor', 'Supplier', 'Consultant', 'Manufacturer', 'Service Provider', 'Client', 'PMC'];
 const CONTACT_FIELDS = [
     'id', 'org_id', 'name', 'sector_id', 'job_nature_id', 'category',
-    'contact_person', 'designation', 'telephone_no', 'mobile', 'email', 'address',
-    'location', 'website', 'gst_no', 'constitution', 'reference',
+    'address', 'location', 'website', 'gst_no', 'constitution', 'reference',
     'remarks', 'status', 'created_by', 'updated_by', 'created_at', 'updated_at'
 ];
 
@@ -396,9 +395,6 @@ export async function listParties(orgId, query = {}, options = {}) {
             const term = `%${String(query.search).trim()}%`;
             qb.where(function () {
                 this.where('c.name', 'like', term)
-                    .orWhere('c.contact_person', 'like', term)
-                    .orWhere('c.mobile', 'like', term)
-                    .orWhere('c.email', 'like', term)
                     .orWhere('c.location', 'like', term)
                     .orWhere('jn.job_name', 'like', term)
                     .orWhereExists(function () {
@@ -415,10 +411,19 @@ export async function listParties(orgId, query = {}, options = {}) {
                     });
             });
         }
-        if (query.company || query.name) qb.where('c.name', 'like', `%${query.company || query.name}%`);
-        if (query.person || query.contact_person) qb.where('c.contact_person', 'like', `%${query.person || query.contact_person}%`);
-        if (query.location) qb.where('c.location', 'like', `%${query.location}%`);
-        if (query.jobNature || query.job_nature) qb.where('jn.job_name', 'like', `%${query.jobNature || query.job_nature}%`);
+        if (query.company || query.name) qb = qb.where('c.name', 'like', `%${query.company || query.name}%`);
+        if (query.person || query.contact_person) {
+            const personTerm = `%${query.person || query.contact_person}%`;
+            qb = qb.whereExists(function () {
+                this.select(db.raw('1'))
+                    .from('crm_contact_persons as cp')
+                    .whereRaw('cp.cp_id = c.id')
+                    .andWhere('cp.status', 'active')
+                    .andWhere('cp.name', 'like', personTerm);
+            });
+        }
+        if (query.location) qb = qb.where('c.location', 'like', `%${query.location}%`);
+        if (query.jobNature || query.job_nature) qb = qb.where('jn.job_name', 'like', `%${query.jobNature || query.job_nature}%`);
 
         if (query.category) {
             qb.where('c.category', resolveCategory(query.category));
@@ -660,11 +665,6 @@ export async function createParty(orgId, data, options = {}) {
             sector_id: resolved.sector_id || null,
             job_nature_id: resolved.job_nature_id || resolved.job_id || null,
             category: resolvedCategory,
-            contact_person: resolved.contact_person || null,
-            designation: resolved.designation || null,
-            telephone_no: resolved.telephone_no || resolved.contact_no || null,
-            mobile: resolved.mobile || null,
-            email: resolved.email || null,
             address: resolved.address || null,
             location: resolved.location || null,
             website: resolved.website || resolved.web_site || null,
@@ -735,12 +735,6 @@ export async function updateParty(orgId, id, data, options = {}) {
         } else if (data.category !== undefined) {
             updateData.category = resolveCategory(data.category, existing.category || 'Contractor');
         }
-        if (data.contact_person !== undefined) updateData.contact_person = data.contact_person;
-        if (data.designation !== undefined) updateData.designation = data.designation;
-        if (data.telephone_no !== undefined) updateData.telephone_no = data.telephone_no;
-        else if (data.contact_no !== undefined) updateData.telephone_no = data.contact_no;
-        if (data.mobile !== undefined) updateData.mobile = data.mobile;
-        if (data.email !== undefined) updateData.email = data.email;
         if (data.address !== undefined) updateData.address = data.address;
         if (data.location !== undefined) updateData.location = data.location;
         if (data.website !== undefined) updateData.website = data.website;
@@ -955,10 +949,18 @@ async function eligibleContacts(orgId, projectId, query = {}, connection = db) {
         builder = builder.where(function () {
             this.where('c.name', 'like', search)
                 .orWhere('c.category', 'like', search)
-                .orWhere('c.contact_person', 'like', search)
-                .orWhere('c.mobile', 'like', search)
-                .orWhere('c.email', 'like', search)
-                .orWhere('jn.job_name', 'like', search);
+                .orWhere('jn.job_name', 'like', search)
+                .orWhereExists(function () {
+                    this.select(connection.raw('1'))
+                        .from('crm_contact_persons as cp')
+                        .whereRaw('cp.cp_id = c.id')
+                        .andWhere('cp.status', 'active')
+                        .andWhere(function () {
+                            this.where('cp.name', 'like', search)
+                                .orWhere('cp.mobile', 'like', search)
+                                .orWhere('cp.email', 'like', search);
+                        });
+                });
         });
     }
 
@@ -1041,18 +1043,23 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
             'c.name as name',
             'jn.job_name as job_nature',
             'jn.job_name as job_name',
-            'c.mobile',
-            'c.email',
-            'c.contact_person',
+            'pcp.mobile as mobile',
+            'pcp.email as email',
+            'pcp.name as contact_person',
             'c.address as address',
             'c.website as website',
-            'c.telephone_no as telephone_no'
+            'pcp.telephone_no as telephone_no'
         );
     }
 
     const parties = await db('proj_parties as pp')
         .join('crm_contacts as c', 'pp.contact_id', 'c.id')
         .leftJoin('crm_job_nature as jn', 'c.job_nature_id', 'jn.id')
+        .leftJoin('crm_contact_persons as pcp', function () {
+            this.on('pcp.cp_id', '=', 'c.id')
+                .andOnVal('pcp.status', '=', 'active')
+                .andOnVal('pcp.is_primary', '=', 1);
+        })
         .where('pp.project_id', projectId)
         .modify(query => {
             if (options.agentRead === true) {
@@ -1070,13 +1077,21 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
     if (contactIds.length > 0) {
         const personEntries = await db('crm_contact_persons as cp')
             .join('crm_contacts as c', 'cp.cp_id', 'c.id')
-            .leftJoin('rel_parties_responsibilities as rpr', 'rpr.proj_cp_id', 'cp.id')
+            .join('proj_parties as pp', function () {
+                this.on('pp.contact_id', '=', 'cp.cp_id')
+                    .andOnVal('pp.project_id', '=', projectId);
+            })
+            .leftJoin('rel_parties_responsibilities as rpr', function () {
+                this.on('rpr.proj_cp_id', '=', 'cp.id')
+                    .andOn('rpr.proj_party_id', '=', 'pp.id');
+            })
             .where('cp.status', 'active')
             .whereIn('cp.cp_id', contactIds)
             .select([
                 'cp.id',
                 'cp.id as pd_id',
                 'cp.cp_id as contact_id',
+                'pp.id as proj_party_id',
                 'cp.name as contact_person',
                 'cp.designation',
                 'rpr.responsibilities as responsibilities',
@@ -1135,7 +1150,7 @@ export async function removePartiesFromProject(projectId, ppIds) {
 /**
  * Verify that a contact person belongs to a party linked to the given project (and org if provided).
  */
-export async function resolveContactIdForProjectPerson(projectId, { personId } = {}, orgId = null) {
+export async function resolveProjectPartyPerson(projectId, personId, orgId = null) {
     const personIdValue = positiveId(personId, 'person_id');
     const row = await db('crm_contact_persons as cp')
         .join('proj_parties as pp', 'cp.cp_id', 'pp.contact_id')
@@ -1144,25 +1159,38 @@ export async function resolveContactIdForProjectPerson(projectId, { personId } =
         .modify((qb) => {
             if (orgId) qb.andWhere('c.org_id', orgId);
         })
-        .select('cp.cp_id as contact_id')
+        .select('cp.cp_id as contact_id', 'pp.id as proj_party_id')
         .first();
     if (!row) throw new AppError('Contact person not found in project', 404);
-    return row.contact_id;
+    return { contactId: row.contact_id, projPartyId: row.proj_party_id };
+}
+
+export async function resolveContactIdForProjectPerson(projectId, { personId } = {}, orgId = null) {
+    const { contactId } = await resolveProjectPartyPerson(projectId, personId, orgId);
+    return contactId;
 }
 
 /**
  * Upsert or delete project-specific responsibilities for a contact person in rel_parties_responsibilities.
  */
-export async function savePersonResponsibilities(personId, responsibilities, connection = db) {
+export async function savePersonResponsibilities(personId, responsibilities, connection = db, projPartyId = null) {
     if (responsibilities === undefined || !personId) return;
+    if (!projPartyId) {
+        if (responsibilities === null) {
+            await connection('rel_parties_responsibilities').where({ proj_cp_id: personId }).del();
+        }
+        return;
+    }
     const clean = responsibilities !== null ? String(responsibilities).trim() : '';
     if (clean) {
         await connection('rel_parties_responsibilities')
-            .insert({ proj_cp_id: personId, responsibilities: clean })
-            .onConflict('proj_cp_id')
+            .insert({ proj_party_id: projPartyId, proj_cp_id: personId, responsibilities: clean })
+            .onConflict(['proj_party_id', 'proj_cp_id'])
             .merge();
     } else {
-        await connection('rel_parties_responsibilities').where({ proj_cp_id: personId }).del();
+        await connection('rel_parties_responsibilities')
+            .where({ proj_party_id: projPartyId, proj_cp_id: personId })
+            .del();
     }
 }
 
@@ -1282,6 +1310,7 @@ export default {
     initializeProjectPartiesSchema,
     getProjectParties,
     removePartiesFromProject,
+    resolveProjectPartyPerson,
     resolveContactIdForProjectPerson,
     savePersonResponsibilities,
     getProjectOrgChart,
