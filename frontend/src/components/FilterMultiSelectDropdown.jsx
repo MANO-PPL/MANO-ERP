@@ -21,7 +21,8 @@ const FilterMultiSelectDropdown = ({
     placeholder = 'Select...',
     searchPlaceholder = 'Search...',
     emptyLabel = 'No options found',
-    noMatchLabel = 'No matching options'
+    noMatchLabel = 'No matching options',
+    menuMaxHeightClass = 'max-h-44'
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -136,7 +137,7 @@ const FilterMultiSelectDropdown = ({
                         </div>
                     )}
 
-                    <div className="max-h-44 overflow-y-auto space-y-0.5 scrollbar-thin">
+                    <div className={`${menuMaxHeightClass} overflow-y-auto space-y-0.5 scrollbar-thin`}>
                         {filteredOptions.length > 0 ? (
                             filteredOptions.map((option) => {
                                 const val = getOptValue(option);

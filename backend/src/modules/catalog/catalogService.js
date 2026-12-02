@@ -21,18 +21,18 @@ import {
 export const UNIT_CATEGORIES = ['weight', 'volume', 'area', 'length', 'count', 'time'];
 export const RESOURCE_KINDS = ['material', 'labour', 'equipment'];
 export const CATALOG_CATEGORY_OPTIONS = [
-    { value: 'civil_works', label: 'CIVIL WORKS' },
-    { value: 'electrification', label: 'ELECTRIFICATION' },
-    { value: 'plumbing', label: 'PLUMBING & SANITATION' },
-    { value: 'fire_fighting', label: 'FIRE FIGHTING' },
-    { value: 'civil_finishes', label: 'CIVIL FINISHES' },
-    { value: 'facade_lobby', label: 'FAÇADE, LOBBY' },
-    { value: 'equipments', label: 'EQUIPMENTS' },
-    { value: 'landscape', label: 'LANDSCAPE' },
-    { value: 'consultancy', label: 'CONSULTANCY' },
-    { value: 'misc', label: 'MISCELLANEOUS' },
-    { value: 'contingency', label: 'VARIANCE IN SPECS/ADDITIONAL QTY (CONTINGENCY)' },
-    { value: 'indirect_cost', label: 'IN DIRECT COST' },
+    { value: 'civil_works', label: 'Civil Works' },
+    { value: 'electrification', label: 'Electrification' },
+    { value: 'plumbing', label: 'Plumbing & Sanitation' },
+    { value: 'fire_fighting', label: 'Fire Fighting' },
+    { value: 'civil_finishes', label: 'Civil Finishes' },
+    { value: 'facade_lobby', label: 'Façade, Lobby' },
+    { value: 'equipments', label: 'Equipments' },
+    { value: 'landscape', label: 'Landscape' },
+    { value: 'consultancy', label: 'Consultancy' },
+    { value: 'misc', label: 'Miscellaneous' },
+    { value: 'contingency', label: 'Variance in Specs/Additional Qty (Contingency)' },
+    { value: 'indirect_cost', label: 'Indirect Cost' },
 ];
 export const CATALOG_CATEGORIES = CATALOG_CATEGORY_OPTIONS.map(c => c.value);
 export const CHANGE_LOG_ENTITIES = ['resource', 'activity', 'rate', 'norm', 'conversion'];

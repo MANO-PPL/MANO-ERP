@@ -8,6 +8,119 @@ const STATUS_OPTIONS = [
     { value: 'all', label: 'All' }
 ];
 
+const CATALOG_KIND_OPTIONS = [
+    { value: 'material', label: 'Materials' },
+    { value: 'labour', label: 'Labour' },
+    { value: 'equipment', label: 'Equipment' }
+];
+
+const CATALOG_RATE_STATUS_OPTIONS = [
+    { value: 'with_rate', label: 'With Rate' },
+    { value: 'no_rate', label: 'No Rate' }
+];
+
+const CATALOG_SYNC_STATUS_OPTIONS = [
+    { value: 'behind', label: 'Master Changed' },
+    { value: 'synced', label: 'In Sync' },
+    { value: 'local', label: 'Project Local' }
+];
+
+const buildCatalogUnitOptions = (units = [], records = [], unitField = 'base_unit_code') => {
+    const byCode = new Map();
+
+    if (Array.isArray(units)) {
+        units.forEach((u) => {
+            const codeKey = String(u?.code || '').trim().toLowerCase();
+            const label = String(u?.name || u?.code || '').trim();
+            if (codeKey && label && !byCode.has(codeKey)) {
+                byCode.set(codeKey, { value: codeKey, label });
+            }
+        });
+    }
+
+    if (Array.isArray(records)) {
+        records.forEach((r) => {
+            const rawCode = String(r?.[unitField] || '').trim();
+            const codeKey = rawCode.toLowerCase();
+            if (codeKey && !byCode.has(codeKey)) {
+                byCode.set(codeKey, { value: codeKey, label: rawCode });
+            }
+        });
+    }
+
+    return Array.from(byCode.values()).sort((a, b) => a.label.localeCompare(b.label));
+};
+
+export const DEFAULT_CATALOG_FILTERS = {
+    categories: [],
+    kinds: [],
+    units: [],
+    rateStatuses: [],
+    syncStatuses: []
+};
+
+const getCatalogSyncStatus = (item) => {
+    if (!item?.parent_id) return 'local';
+    return Number(item.master_version) > Number(item.synced_version || 0) ? 'behind' : 'synced';
+};
+
+export const matchesCatalogFilters = (
+    item,
+    {
+        filters = {},
+        statusFilter = 'active',
+        searchTerm = '',
+        ratesMap,
+        unitField = 'base_unit_code',
+        extraSearchFields = []
+    } = {}
+) => {
+    if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+    if (filters.kinds?.length > 0 && !filters.kinds.includes(item.kind)) return false;
+    if (filters.categories?.length > 0 && !filters.categories.includes(item.category)) return false;
+
+    if (filters.units?.length > 0) {
+        const unitCode = String(item?.[unitField] || '').trim().toLowerCase();
+        if (!filters.units.includes(unitCode)) return false;
+    }
+
+    if (filters.rateStatuses?.length > 0) {
+        const rateStatus = ratesMap?.[item.id] ? 'with_rate' : 'no_rate';
+        if (!filters.rateStatuses.includes(rateStatus)) return false;
+    }
+
+    if (filters.syncStatuses?.length > 0 && !filters.syncStatuses.includes(getCatalogSyncStatus(item))) {
+        return false;
+    }
+
+    const q = searchTerm.trim().toLowerCase();
+    if (q) {
+        const fields = ['code', 'name', ...extraSearchFields];
+        const matched = fields.some((field) => String(item?.[field] || '').toLowerCase().includes(q));
+        if (!matched) return false;
+    }
+
+    return true;
+};
+
+const toggleArrayItem = (arr, val) => {
+    const cur = Array.isArray(arr) ? arr : [];
+    return cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
+};
+
+const buildStatusField = (statusFilter, onStatusChange) => ({
+    key: 'status',
+    label: 'Status',
+    multiple: false,
+    searchable: false,
+    defaultValue: 'active',
+    options: STATUS_OPTIONS,
+    selected: statusFilter,
+    onSelect: onStatusChange,
+    onClear: () => onStatusChange('active'),
+    placeholder: 'Active'
+});
+
 export const uniqueSorted = (items, getter) => {
     const map = new Map();
     items.forEach((item) => {
@@ -39,9 +152,7 @@ export const buildPartyFilterProps = ({
     const countSelected = (val) => (Array.isArray(val) ? val.length : val ? 1 : 0);
 
     const toggleKey = (key, val) => {
-        const cur = Array.isArray(filters?.[key]) ? filters[key] : [];
-        const next = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
-        setFilters?.({ ...(filters || {}), [key]: next });
+        setFilters?.({ ...(filters || {}), [key]: toggleArrayItem(filters?.[key], val) });
     };
 
     const classOpts = isVendor
@@ -128,22 +239,7 @@ export const buildPartyFilterProps = ({
             onStatusChange?.('active');
         },
         fields: [
-            ...(onStatusChange
-                ? [
-                      {
-                          key: 'status',
-                          label: 'Status',
-                          multiple: false,
-                          searchable: false,
-                          defaultValue: 'active',
-                          options: STATUS_OPTIONS,
-                          selected: statusFilter,
-                          onSelect: onStatusChange,
-                          onClear: () => onStatusChange('active'),
-                          placeholder: 'Active'
-                      }
-                  ]
-                : []),
+            ...(onStatusChange ? [buildStatusField(statusFilter, onStatusChange)] : []),
             ...multiConfigs.map((cfg) => {
                 if (singleSet.has(cfg.key)) {
                     const rawVal = filters?.[cfg.key];
@@ -180,6 +276,122 @@ export const buildPartyFilterProps = ({
 };
 
 /**
+ * Builds props for FilterPopover for Catalog tabs (Master Resources & Activities).
+ */
+export const buildCatalogFilterProps = ({
+    catalogType = 'resources',
+    scope = 'master',
+    title,
+    records = [],
+    units = [],
+    filters = {},
+    setFilters,
+    categoryOptions = [],
+    statusFilter = 'active',
+    onStatusChange
+}) => {
+    const isResources = catalogType === 'resources';
+    const unitField = isResources ? 'base_unit_code' : 'output_unit_code';
+    const resolvedTitle = title || (isResources ? 'Filter Resources' : 'Filter Activities & Norms');
+    const unitOptions = buildCatalogUnitOptions(units, records, unitField);
+
+    const selectedCategories = filters?.categories || [];
+    const selectedKinds = filters?.kinds || [];
+    const selectedUnits = filters?.units || [];
+    const selectedRateStatuses = filters?.rateStatuses || [];
+    const selectedSyncStatuses = filters?.syncStatuses || [];
+
+    const activeCount =
+        selectedCategories.length +
+        selectedUnits.length +
+        (isResources ? selectedKinds.length + selectedRateStatuses.length : 0) +
+        (scope === 'project' ? selectedSyncStatuses.length : 0) +
+        (onStatusChange && statusFilter !== 'active' ? 1 : 0);
+
+    const toggleKey = (key, val) => {
+        setFilters?.({ ...(filters || {}), [key]: toggleArrayItem(filters?.[key], val) });
+    };
+
+    const clearKey = (key) => {
+        setFilters?.({ ...(filters || {}), [key]: [] });
+    };
+
+    const multiConfigs = [
+        ...(isResources
+            ? [
+                  {
+                      key: 'kinds',
+                      label: 'Kind',
+                      options: CATALOG_KIND_OPTIONS,
+                      searchable: false,
+                      placeholder: 'All Kinds',
+                      emptyLabel: 'No kinds found'
+                  }
+              ]
+            : []),
+        {
+            key: 'units',
+            label: isResources ? 'Base Unit' : 'Output Unit',
+            options: unitOptions,
+            searchable: false,
+            menuMaxHeightClass: 'max-h-60',
+            placeholder: 'All Units',
+            emptyLabel: 'No units found'
+        },
+        ...(isResources
+            ? [
+                  {
+                      key: 'rateStatuses',
+                      label: 'Rate Status',
+                      options: CATALOG_RATE_STATUS_OPTIONS,
+                      searchable: false,
+                      placeholder: 'All Rates',
+                      emptyLabel: 'No rate options'
+                  }
+              ]
+            : []),
+        ...(scope === 'project'
+            ? [
+                  {
+                      key: 'syncStatuses',
+                      label: 'Sync Status',
+                      options: CATALOG_SYNC_STATUS_OPTIONS,
+                      searchable: false,
+                      placeholder: 'All Sync States',
+                      emptyLabel: 'No sync states'
+                  }
+              ]
+            : [])
+    ];
+
+    return {
+        label: 'Filter',
+        title: resolvedTitle,
+        align: 'right',
+        activeCount,
+        checklistTitle: 'Categories',
+        checklistOptions: categoryOptions.map((c) => ({ key: c.value, label: c.label })),
+        selectedChecklistKeys: selectedCategories,
+        onToggleChecklist: (val) => toggleKey('categories', val),
+        onResetChecklist: () => clearKey('categories'),
+        checklistResetDisabled: selectedCategories.length === 0,
+        onReset: () => {
+            setFilters?.({ ...DEFAULT_CATALOG_FILTERS });
+            onStatusChange?.('active');
+        },
+        fields: [
+            ...(onStatusChange ? [buildStatusField(statusFilter, onStatusChange)] : []),
+            ...multiConfigs.map((cfg) => ({
+                ...cfg,
+                selected: filters?.[cfg.key] || [],
+                onToggle: (val) => toggleKey(cfg.key, val),
+                onClear: () => clearKey(cfg.key)
+            }))
+        ]
+    };
+};
+
+/**
  * Shared 2-column grid FilterPopover wrapping FilterMultiSelectDropdown fields
  * with a top Reset All action.
  */
@@ -192,6 +404,12 @@ const FilterPopover = ({
     onOpen,
     onOpenChange,
     align = 'left',
+    checklistTitle = 'Columns',
+    checklistOptions,
+    selectedChecklistKeys,
+    onToggleChecklist,
+    onResetChecklist,
+    checklistResetDisabled = false,
     columnOptions,
     visibleColumnKeys,
     onToggleColumn,
@@ -199,8 +417,15 @@ const FilterPopover = ({
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const ref = useRef(null);
-    const hasColumnChecklist = Array.isArray(columnOptions) && columnOptions.length > 0 && Array.isArray(visibleColumnKeys);
-    const visibleColumnSet = useMemo(() => new Set(visibleColumnKeys || []), [visibleColumnKeys]);
+    const effectiveChecklistOptions = checklistOptions ?? columnOptions;
+    const effectiveChecklistKeys = selectedChecklistKeys ?? visibleColumnKeys;
+    const handleToggleChecklist = onToggleChecklist ?? onToggleColumn;
+    const handleResetChecklist = onResetChecklist ?? onResetColumns;
+    const hasTopChecklist =
+        Array.isArray(effectiveChecklistOptions) &&
+        effectiveChecklistOptions.length > 0 &&
+        Array.isArray(effectiveChecklistKeys);
+    const selectedChecklistSet = useMemo(() => new Set(effectiveChecklistKeys || []), [effectiveChecklistKeys]);
     const positionClass =
         align === 'right'
             ? 'right-0'
@@ -267,30 +492,31 @@ const FilterPopover = ({
             {isOpen && (
                 <div className={`absolute ${positionClass} top-full mt-1.5 z-[6000]`}>
                     <div
-                        className={`${hasColumnChecklist ? 'w-[500px]' : 'w-[460px]'} max-w-[92vw] bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/10 rounded-xl shadow-2xl p-3.5 font-medium text-xs text-gray-800 dark:text-gray-200 select-none animate-in fade-in zoom-in-95 ${originClass}`}
+                        className={`${hasTopChecklist ? 'w-[500px]' : 'w-[460px]'} max-w-[92vw] bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/10 rounded-xl shadow-2xl p-3.5 font-medium text-xs text-gray-800 dark:text-gray-200 select-none animate-in fade-in zoom-in-95 ${originClass}`}
                     >
-                        {hasColumnChecklist && (
+                        {hasTopChecklist && (
                             <div className="border-b border-gray-100 dark:border-white/10 pb-3 mb-3">
                                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100 dark:border-white/10">
-                                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Columns</span>
-                                    {onResetColumns && (
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{checklistTitle}</span>
+                                    {handleResetChecklist && (
                                         <button
                                             type="button"
-                                            onClick={onResetColumns}
-                                            className="text-[11px] text-blue-500 hover:underline font-semibold cursor-pointer"
+                                            onClick={handleResetChecklist}
+                                            disabled={checklistResetDisabled}
+                                            className="text-[11px] text-blue-500 hover:underline font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                         >
                                             Reset
                                         </button>
                                     )}
                                 </div>
                                 <div className="grid grid-cols-3 gap-x-3 gap-y-1.5">
-                                    {columnOptions.map((col) => {
-                                        const isChecked = Boolean(col.required || visibleColumnSet.has(col.key));
+                                    {effectiveChecklistOptions.map((opt) => {
+                                        const isChecked = Boolean(opt.required || selectedChecklistSet.has(opt.key));
                                         return (
                                             <label
-                                                key={col.key}
+                                                key={opt.key}
                                                 className={`flex items-center gap-2 text-xs py-0.5 min-w-0 ${
-                                                    col.required
+                                                    opt.required
                                                         ? 'opacity-65 cursor-not-allowed text-gray-500 dark:text-gray-400'
                                                         : 'cursor-pointer text-gray-700 dark:text-gray-200 hover:text-gray-900 dark:hover:text-white'
                                                 }`}
@@ -298,11 +524,11 @@ const FilterPopover = ({
                                                 <input
                                                     type="checkbox"
                                                     checked={isChecked}
-                                                    disabled={Boolean(col.required)}
-                                                    onChange={() => !col.required && onToggleColumn?.(col.key)}
+                                                    disabled={Boolean(opt.required)}
+                                                    onChange={() => !opt.required && handleToggleChecklist?.(opt.key)}
                                                     className="rounded border-gray-300 dark:border-white/20 text-blue-600 focus:ring-blue-500 shrink-0 disabled:cursor-not-allowed"
                                                 />
-                                                <span className="truncate">{col.label}</span>
+                                                <span className="truncate">{opt.label}</span>
                                             </label>
                                         );
                                     })}

@@ -1,63 +1,88 @@
 import React from 'react';
-import { Search, RefreshCw } from 'lucide-react';
+import { Search, X } from 'lucide-react';
+
+const DEFAULT_CATALOG_TABS = [
+    { id: 'resources', label: 'Resources' },
+    { id: 'activities', label: 'Activities & Norms' },
+    { id: 'units', label: 'Units & Conversions' }
+];
 
 /**
- * Shared Catalog Toolbar
- * Provides unified search, filters, count display, reload trigger, and actions.
+ * Shared segmented toggle switch matching Parties header tabs.
+ */
+export function CatalogViewToggle({ activeTab, onSelectTab, tabs = DEFAULT_CATALOG_TABS }) {
+    return (
+        <div className="inline-flex items-center bg-gray-100 dark:bg-white/5 p-0.5 rounded-lg border border-gray-200 dark:border-white/10 text-xs font-semibold shrink-0">
+            {tabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => tab.id !== activeTab && onSelectTab?.(tab.id)}
+                        className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                            isActive
+                                ? 'bg-white dark:bg-[#161b22] text-blue-600 dark:text-blue-400 shadow-xs font-bold'
+                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                        }`}
+                    >
+                        {tab.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/**
+ * Shared Catalog Header Toolbar matching Parties header layout.
+ * Left: view toggle + optional search bar.
+ * Right: optional filter + action buttons.
  */
 export default function CatalogToolbar({
+    viewToggle = null,
     searchTerm = '',
     onSearchChange,
     searchPlaceholder = 'Search code, name, description...',
     filters = null,
-    onRefresh,
-    refreshing = false,
-    totalCount = 0,
-    filteredCount = 0,
-    countLabel = '',
     actions = null
 }) {
     return (
-        <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white dark:bg-[#161b22] p-3.5 rounded-xl border border-gray-200 dark:border-gh-border shadow-xs">
-            {/* Search, Filters, Refresh, and Count */}
-            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+        <div className="px-4 py-2.5 border-b border-gray-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0 bg-white dark:bg-[#0d1117]">
+            {/* Left: Segmented View Toggle + Search Bar */}
+            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+                {viewToggle}
+
                 {onSearchChange && (
-                    <div className="relative w-full sm:w-64">
-                        <Search size={14} className="absolute left-3 top-2.5 text-gray-400" />
+                    <div className="relative w-72 sm:w-[340px]">
+                        <Search
+                            size={13}
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                        />
                         <input
                             type="text"
                             value={searchTerm}
                             onChange={(e) => onSearchChange(e.target.value)}
                             placeholder={searchPlaceholder}
-                            className="w-full pl-9 pr-3 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                            className="w-full pl-8 pr-7 py-1.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-xs text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
                         />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => onSearchChange('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
+                            >
+                                <X size={12} />
+                            </button>
+                        )}
                     </div>
-                )}
-
-                {filters}
-
-                {onRefresh && (
-                    <button
-                        type="button"
-                        onClick={onRefresh}
-                        disabled={refreshing}
-                        className="p-1.5 text-gray-500 hover:text-blue-600 rounded-lg border border-gray-200 dark:border-gh-border bg-gray-50 dark:bg-gh-subtle transition-colors cursor-pointer"
-                        title="Refresh from server"
-                    >
-                        <RefreshCw size={13} className={refreshing ? 'animate-spin text-blue-500' : ''} />
-                    </button>
-                )}
-
-                {totalCount !== undefined && totalCount !== null && (
-                    <span className="text-[11px] text-gray-400 ml-1">
-                        Showing {filteredCount ?? totalCount} of {totalCount} {countLabel}
-                    </span>
                 )}
             </div>
 
-            {/* Right-aligned action buttons */}
-            {actions && (
-                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            {/* Right: Filter and Action buttons */}
+            {(filters || actions) && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {filters}
                     {actions}
                 </div>
             )}

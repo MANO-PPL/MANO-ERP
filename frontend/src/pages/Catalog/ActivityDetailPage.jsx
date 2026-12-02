@@ -889,7 +889,7 @@ export default function ActivityDetailPage({
                                             value={editCategory}
                                             onChange={(e) => setEditCategory(e.target.value)}
                                             disabled={!isNew && Boolean(activity.category)}
-                                            className="w-full sm:w-60 px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                                            className="w-full sm:w-60 px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-default"
                                             required
                                         >
                                             <option value="">Select Category...</option>

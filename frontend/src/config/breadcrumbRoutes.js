@@ -17,8 +17,8 @@ const HOME_SECTION_DEFS = [
 ];
 
 export const CATALOG_TAB_ITEMS = [
-    { id: 'resources', label: 'Master Resources', to: '/catalog?tab=resources' },
-    { id: 'activities', label: 'Master Activities & Norms', to: '/catalog?tab=activities' },
+    { id: 'resources', label: 'Resources', to: '/catalog?tab=resources' },
+    { id: 'activities', label: 'Activities & Norms', to: '/catalog?tab=activities' },
     { id: 'units', label: 'Units & Conversions', to: '/catalog?tab=units' }
 ];
 

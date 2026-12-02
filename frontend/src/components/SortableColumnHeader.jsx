@@ -1,6 +1,63 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactDOM from 'react-dom';
-import { ArrowUpDown, ArrowUp, ArrowDown, Check, RotateCcw } from 'lucide-react';
+import { ArrowUpDown, ArrowUp, ArrowDown, Check, RotateCcw, Clock, History } from 'lucide-react';
+
+export const DEFAULT_CATALOG_SORT = { key: null, direction: null };
+
+export const NAME_SORT_OPTIONS = [
+    { direction: 'asc', label: 'Sort A → Z' },
+    { direction: 'desc', label: 'Sort Z → A' },
+    { direction: 'latest_added', label: 'Newest first', icon: Clock },
+    { direction: 'first_added', label: 'Oldest first', icon: History }
+];
+
+/**
+ * Shared in-memory table sorter for Catalog lists (resources & activities).
+ */
+export const sortCatalogItems = (items = [], sortConfig = DEFAULT_CATALOG_SORT, { ratesMap } = {}) => {
+    const key = sortConfig?.key;
+    const direction = sortConfig?.direction;
+    if (!key || !direction || !Array.isArray(items) || items.length <= 1) return items;
+
+    return [...items].sort((a, b) => {
+        if (direction === 'latest_added' || direction === 'first_added') {
+            const isNewestFirst = direction === 'latest_added';
+            const tA = a?.created_at ? new Date(a.created_at).getTime() : 0;
+            const tB = b?.created_at ? new Date(b.created_at).getTime() : 0;
+            if (!tA && !tB) {
+                const idA = Number(a?.id) || 0;
+                const idB = Number(b?.id) || 0;
+                return isNewestFirst ? idB - idA : idA - idB;
+            }
+            if (!tA) return 1;
+            if (!tB) return -1;
+            if (tA !== tB) return isNewestFirst ? tB - tA : tA - tB;
+            const idA = Number(a?.id) || 0;
+            const idB = Number(b?.id) || 0;
+            return isNewestFirst ? idB - idA : idA - idB;
+        }
+
+        if (key === 'current_rate') {
+            const rawA = ratesMap?.[a.id]?.rate;
+            const rawB = ratesMap?.[b.id]?.rate;
+            const nA = rawA !== undefined && rawA !== null && rawA !== '' ? Number(rawA) : null;
+            const nB = rawB !== undefined && rawB !== null && rawB !== '' ? Number(rawB) : null;
+            if (nA === null && nB === null) return 0;
+            if (nA === null) return 1;
+            if (nB === null) return -1;
+            const diff = nA - nB;
+            return direction === 'asc' ? diff : -diff;
+        }
+
+        const va = String(a?.[key] || '').trim().toLowerCase();
+        const vb = String(b?.[key] || '').trim().toLowerCase();
+        if (!va && !vb) return 0;
+        if (!va) return 1;
+        if (!vb) return -1;
+        const cmp = va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' });
+        return direction === 'asc' ? cmp : -cmp;
+    });
+};
 
 /**
  * Reusable table column header. Renders a portal dropdown when custom sort `options`

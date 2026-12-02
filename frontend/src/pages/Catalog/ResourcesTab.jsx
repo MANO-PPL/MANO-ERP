@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-    Search,
     Plus,
     Download,
     Package,
@@ -12,17 +11,14 @@ import {
     Archive,
     RotateCcw,
     GitCompare,
-    RefreshCw,
     Loader2,
     Eye,
-    X,
-    ChevronDown,
-    Check
+    X
 } from 'lucide-react';
 import catalogApi from '../../services/catalogApi';
 import catalogCache from './catalogCache';
 import { showCatalogErrorToast } from './catalogErrors';
-import { formatMoney, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
+import { formatMoney, getTodayDateStr, CATALOG_CATEGORY_OPTIONS } from './catalogFormat';
 import { customToast } from '../../utils/toast';
 import ResourceDetailPage from './ResourceDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
@@ -30,53 +26,42 @@ import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
 import CatalogToolbar from './CatalogToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
-import CategoryBadge, { getCategoryIcon } from './CategoryBadge';
+import CategoryBadge from './CategoryBadge';
+import FilterPopover, {
+    DEFAULT_CATALOG_FILTERS,
+    buildCatalogFilterProps,
+    matchesCatalogFilters
+} from '../../components/FilterPopover';
+import SortableColumnHeader, {
+    DEFAULT_CATALOG_SORT,
+    NAME_SORT_OPTIONS,
+    sortCatalogItems
+} from '../../components/SortableColumnHeader';
 
 export default function ResourcesTab({
     scope = 'master',
     projectId = null,
     projectName = '',
     units = [],
-    setExtraBreadcrumbs
+    setExtraBreadcrumbs,
+    viewToggle = null
 }) {
     const [searchParams, setSearchParams] = useSearchParams();
     const [resources, setResources] = useState([]);
     const [ratesMap, setRatesMap] = useState({});
     const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
 
     // Filters (performed 100% in frontend memory for instant responsiveness)
     const [searchTerm, setSearchTerm] = useState('');
-    const [kindFilter, setKindFilter] = useState('all'); // 'all' | 'material' | 'labour' | 'equipment'
-    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [filters, setFilters] = useState(() => ({ ...DEFAULT_CATALOG_FILTERS }));
     const [statusFilter, setStatusFilter] = useState('active'); // 'all' | 'active' | 'archived'
+    const [sortConfig, setSortConfig] = useState(() => ({ ...DEFAULT_CATALOG_SORT }));
     const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
-    const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
-    const categoryMenuRef = useRef(null);
 
     useEffect(() => {
         catalogApi.listCategories().then(list => {
             if (Array.isArray(list) && list.length > 0) setCategories(list);
         }).catch(() => {});
-    }, []);
-
-    useEffect(() => {
-        const handleClickOutside = (e) => {
-            if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target)) {
-                setIsCategoryMenuOpen(false);
-            }
-        };
-        const handleEsc = (e) => {
-            if (e.key === 'Escape') {
-                setIsCategoryMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        window.addEventListener('keydown', handleEsc);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-            window.removeEventListener('keydown', handleEsc);
-        };
     }, []);
 
     // Modals & Details
@@ -150,8 +135,7 @@ export default function ResourcesTab({
             }
         }
 
-        if (forceRefresh) setRefreshing(true);
-        else setLoading(true);
+        if (!forceRefresh) setLoading(true);
 
         try {
             const data = await catalogApi.listResources({
@@ -163,14 +147,12 @@ export default function ResourcesTab({
             catalogCache.setResources(scope, projectId, list);
             setResources(list);
             setLoading(false);
-            setRefreshing(false);
 
             // Fetch current rates in background
             loadRatesInBackground(list);
         } catch (err) {
             showCatalogErrorToast(err, 'Failed to load resources');
             setLoading(false);
-            setRefreshing(false);
         }
     }, [scope, projectId, loadRatesInBackground]);
 
@@ -214,37 +196,19 @@ export default function ResourcesTab({
         }
     }, [selectedResource, setExtraBreadcrumbs]);
 
-    // Client-Side In-Memory Filtering (Instant <1ms response)
+    // Client-Side In-Memory Filtering & Sorting (Instant <1ms response)
     const filteredResources = useMemo(() => {
-        let list = resources;
-
-        if (kindFilter !== 'all') {
-            list = list.filter(r => r.kind === kindFilter);
-        }
-
-        if (categoryFilter !== 'all') {
-            list = list.filter(r => r.category === categoryFilter);
-        }
-
-        if (statusFilter !== 'all') {
-            list = list.filter(r => r.status === statusFilter);
-        }
-
-        if (searchTerm.trim()) {
-            const q = searchTerm.trim().toLowerCase();
-            list = list.filter(r =>
-                r.code?.toLowerCase().includes(q) ||
-                r.name?.toLowerCase().includes(q)
-            );
-        }
-
-        return list;
-    }, [resources, kindFilter, categoryFilter, statusFilter, searchTerm]);
-
-    const handleRefresh = () => {
-        catalogCache.invalidateResources(scope, projectId);
-        loadResources(true);
-    };
+        const filtered = resources.filter((r) =>
+            matchesCatalogFilters(r, {
+                filters,
+                statusFilter,
+                searchTerm,
+                ratesMap,
+                unitField: 'base_unit_code'
+            })
+        );
+        return sortCatalogItems(filtered, sortConfig, { ratesMap });
+    }, [resources, filters, statusFilter, searchTerm, ratesMap, sortConfig]);
 
     // Kind Badge Helper
     const renderKindBadge = (kind) => {
@@ -305,7 +269,7 @@ export default function ResourcesTab({
     // When a resource is selected, enter full-page ResourceDetailPage
     if (selectedResource) {
         return (
-            <>
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
                 <ResourceDetailPage
                     resource={selectedResource}
                     scope={scope}
@@ -387,122 +351,58 @@ export default function ResourcesTab({
                         }}
                     />
                 )}
-            </>
+            </div>
         );
     }
 
     return (
-        <div className="space-y-4">
-            {/* Top Toolbar */}
+        <div className="flex-1 min-h-0 flex flex-col">
+            {/* Top Unified Header Bar */}
             <CatalogToolbar
+                viewToggle={viewToggle}
                 searchTerm={searchTerm}
                 onSearchChange={setSearchTerm}
-                searchPlaceholder="Search code, name, description..."
+                searchPlaceholder="Search resources..."
                 filters={(
-                    <>
-                        {/* Kind Filter */}
-                        <select
-                            value={kindFilter}
-                            onChange={(e) => setKindFilter(e.target.value)}
-                            className="px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 cursor-pointer"
-                        >
-                            <option value="all">All Kinds</option>
-                            <option value="material">Materials</option>
-                            <option value="labour">Labour</option>
-                            <option value="equipment">Equipment</option>
-                        </select>
-
-                        {/* Separate Category Filter */}
-                        <div className="relative" ref={categoryMenuRef}>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsCategoryMenuOpen(prev => !prev)}
-                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 cursor-pointer hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors min-w-[140px]"
-                                >
-                                    <span className="truncate max-w-[200px]">
-                                        {categoryFilter === 'all'
-                                            ? 'All Categories'
-                                            : formatCategoryLabel(categoryFilter, categories)}
-                                    </span>
-                                    <ChevronDown size={13} className="text-gray-400 shrink-0" />
-                                </button>
-
-                                {isCategoryMenuOpen && (
-                                    <div className="absolute left-0 top-full mt-1 z-50 w-72 max-h-80 overflow-y-auto rounded-lg border border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] shadow-xl py-1 text-xs">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setCategoryFilter('all');
-                                                setIsCategoryMenuOpen(false);
-                                            }}
-                                            className={`w-full flex items-center justify-between px-3 py-1.5 text-left transition-colors cursor-pointer ${
-                                                categoryFilter === 'all'
-                                                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold'
-                                                    : 'text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
-                                            }`}
-                                        >
-                                            <span className="flex items-center gap-2">
-                                                <Package size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
-                                                <span>All Categories</span>
-                                            </span>
-                                            {categoryFilter === 'all' && <Check size={12} />}
-                                        </button>
-                                        <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
-                                        {categories.map((c) => {
-                                            const Icon = getCategoryIcon(c.value);
-                                            const active = categoryFilter === c.value;
-                                            return (
-                                                <button
-                                                    key={c.value}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setCategoryFilter(c.value);
-                                                        setIsCategoryMenuOpen(false);
-                                                    }}
-                                                    className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left transition-colors cursor-pointer ${
-                                                        active
-                                                            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold'
-                                                            : 'text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
-                                                    }`}
-                                                >
-                                                    <span className="flex items-center gap-2 min-w-0">
-                                                        <Icon size={12} className="text-blue-600 dark:text-blue-400 shrink-0" />
-                                                        <span className="truncate">{c.label}</span>
-                                                    </span>
-                                                    {active && <Check size={12} className="shrink-0" />}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-
-                        {/* Status Filter */}
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            className="px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 cursor-pointer"
-                        >
-                            <option value="active">Active Only</option>
-                            <option value="archived">Archived Only</option>
-                            <option value="all">All Statuses</option>
-                        </select>
-                    </>
+                    <FilterPopover
+                        {...buildCatalogFilterProps({
+                            catalogType: 'resources',
+                            scope,
+                            records: resources,
+                            units,
+                            filters,
+                            setFilters,
+                            categoryOptions: categories,
+                            statusFilter,
+                            onStatusChange: setStatusFilter
+                        })}
+                    />
                 )}
-                onRefresh={handleRefresh}
-                refreshing={refreshing}
-                totalCount={resources.length}
-                filteredCount={filteredResources.length}
                 actions={(
                     <>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedResource({
+                                    isNew: true,
+                                    kind: filters.kinds.length === 1 ? filters.kinds[0] : 'material',
+                                    category: filters.categories.length === 1 ? filters.categories[0] : ''
+                                });
+                            }}
+                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
+                        >
+                            <Plus size={13} className="stroke-[3]" />
+                            <span>New Resource</span>
+                        </button>
+
                         {scope === 'master' && (
                             <button
                                 type="button"
                                 onClick={() => setIsImportFromProjectOpen(true)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gh-hover text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gh-subtle border border-gray-300 dark:border-gh-border transition-colors shadow-xs cursor-pointer"
+                                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
                             >
-                                <Download size={14} className="text-indigo-500" />
-                                Import from Project
+                                <Download size={13} className="text-indigo-500" />
+                                <span>Import from Project</span>
                             </button>
                         )}
 
@@ -510,51 +410,17 @@ export default function ResourcesTab({
                             <button
                                 type="button"
                                 onClick={() => setIsImportModalOpen(true)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gh-hover text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gh-subtle border border-gray-300 dark:border-gh-border transition-colors shadow-xs cursor-pointer"
+                                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
                             >
-                                <Download size={14} className="text-blue-500" />
-                                Import from Master
+                                <Download size={13} className="text-blue-500" />
+                                <span>Import from Master</span>
                             </button>
                         )}
-
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setSelectedResource({
-                                    isNew: true,
-                                    kind: kindFilter !== 'all' ? kindFilter : 'material',
-                                    category: categoryFilter !== 'all' ? categoryFilter : ''
-                                });
-                            }}
-                            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer"
-                        >
-                            <Plus size={14} />
-                            New Resource
-                        </button>
                     </>
                 )}
             />
 
-            {/* Selected Category Title */}
-            {categoryFilter !== 'all' && (() => {
-                const SelectedCategoryIcon = getCategoryIcon(categoryFilter);
-                return (
-                    <div className="flex items-center justify-between gap-3 px-1">
-                        <div className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100 tracking-wide uppercase">
-                            <SelectedCategoryIcon size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
-                            <span>{formatCategoryLabel(categoryFilter, categories)}</span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setCategoryFilter('all')}
-                            className="text-xs text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:underline cursor-pointer"
-                        >
-                            Clear category
-                        </button>
-                    </div>
-                );
-            })()}
-
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
             {/* Resources Table */}
             <div className="bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-xl shadow-xs overflow-hidden">
                 {loading ? (
@@ -574,12 +440,46 @@ export default function ResourcesTab({
                         <table className="w-full text-xs text-left">
                             <thead className="bg-gray-50/80 dark:bg-gh-subtle border-b border-gray-200 dark:border-gh-border text-gray-600 dark:text-gray-400 font-semibold uppercase tracking-wider">
                                 <tr>
-                                    <th className="py-2.5 px-3.5">Code</th>
-                                    <th className="py-2.5 px-3.5">Name</th>
+                                    <th className="py-2.5 px-3.5">
+                                        <SortableColumnHeader
+                                            label="Code"
+                                            sortKey="code"
+                                            sortConfig={sortConfig}
+                                            onSortChange={setSortConfig}
+                                            defaultSort={DEFAULT_CATALOG_SORT}
+                                        />
+                                    </th>
+                                    <th className="py-2.5 px-3.5">
+                                        <SortableColumnHeader
+                                            label="Name"
+                                            sortKey="name"
+                                            sortConfig={sortConfig}
+                                            onSortChange={setSortConfig}
+                                            defaultSort={DEFAULT_CATALOG_SORT}
+                                            options={NAME_SORT_OPTIONS}
+                                            menuWidth={176}
+                                        />
+                                    </th>
                                     <th className="py-2.5 px-3.5">Kind</th>
                                     <th className="py-2.5 px-3.5">Category</th>
-                                    <th className="py-2.5 px-3.5">Base Unit</th>
-                                    <th className="py-2.5 px-3.5">Current Rate (Today)</th>
+                                    <th className="py-2.5 px-3.5">
+                                        <SortableColumnHeader
+                                            label="Base Unit"
+                                            sortKey="base_unit_code"
+                                            sortConfig={sortConfig}
+                                            onSortChange={setSortConfig}
+                                            defaultSort={DEFAULT_CATALOG_SORT}
+                                        />
+                                    </th>
+                                    <th className="py-2.5 px-3.5">
+                                        <SortableColumnHeader
+                                            label="Current Rate (Today)"
+                                            sortKey="current_rate"
+                                            sortConfig={sortConfig}
+                                            onSortChange={setSortConfig}
+                                            defaultSort={DEFAULT_CATALOG_SORT}
+                                        />
+                                    </th>
                                     <th className="py-2.5 px-3.5">Status</th>
                                     {scope === 'project' && <th className="py-2.5 px-3.5">Sync Status</th>}
                                     <th className="py-2.5 px-3.5 text-right">Actions</th>
@@ -820,6 +720,7 @@ export default function ResourcesTab({
                     </div>
                 </div>
             )}
+            </div>
         </div>
     );
 }

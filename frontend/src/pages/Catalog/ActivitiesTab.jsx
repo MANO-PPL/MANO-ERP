@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-    Search,
     Plus,
     Download,
     Layers,
@@ -12,16 +11,13 @@ import {
     GitCompare,
     Eye,
     Calculator,
-    RefreshCw,
     Loader2,
-    X,
-    ChevronDown,
-    Check
+    X
 } from 'lucide-react';
 import catalogApi from '../../services/catalogApi';
 import catalogCache from './catalogCache';
 import { showCatalogErrorToast } from './catalogErrors';
-import { CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
+import { CATALOG_CATEGORY_OPTIONS } from './catalogFormat';
 import { customToast } from '../../utils/toast';
 import ActivityDetailPage from './ActivityDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
@@ -29,49 +25,41 @@ import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
 import CatalogToolbar from './CatalogToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
-import CategoryBadge, { getCategoryIcon } from './CategoryBadge';
+import CategoryBadge from './CategoryBadge';
+import FilterPopover, {
+    DEFAULT_CATALOG_FILTERS,
+    buildCatalogFilterProps,
+    matchesCatalogFilters
+} from '../../components/FilterPopover';
+import SortableColumnHeader, {
+    DEFAULT_CATALOG_SORT,
+    NAME_SORT_OPTIONS,
+    sortCatalogItems
+} from '../../components/SortableColumnHeader';
 
 export default function ActivitiesTab({
     scope = 'master',
     projectId = null,
     projectName = '',
     units = [],
-    setExtraBreadcrumbs
+    setExtraBreadcrumbs,
+    viewToggle = null
 }) {
     const [searchParams, setSearchParams] = useSearchParams();
     const [activities, setActivities] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
 
     // Filters (performed 100% in frontend memory for instant responsiveness)
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('active'); // 'all' | 'active' | 'archived'
-    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [filters, setFilters] = useState(() => ({ ...DEFAULT_CATALOG_FILTERS }));
+    const [sortConfig, setSortConfig] = useState(() => ({ ...DEFAULT_CATALOG_SORT }));
     const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
-    const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
-    const categoryMenuRef = useRef(null);
 
     useEffect(() => {
         catalogApi.listCategories().then(list => {
             if (Array.isArray(list) && list.length > 0) setCategories(list);
         }).catch(() => {});
-    }, []);
-
-    useEffect(() => {
-        const handleClickOutside = (e) => {
-            if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target)) {
-                setIsCategoryMenuOpen(false);
-            }
-        };
-        const handleEsc = (e) => {
-            if (e.key === 'Escape') setIsCategoryMenuOpen(false);
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        window.addEventListener('keydown', handleEsc);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-            window.removeEventListener('keydown', handleEsc);
-        };
     }, []);
 
     // Modals & Details
@@ -109,8 +97,6 @@ export default function ActivitiesTab({
 
         if (activities.length === 0) {
             setLoading(true);
-        } else {
-            setRefreshing(true);
         }
 
         try {
@@ -125,7 +111,6 @@ export default function ActivitiesTab({
             showCatalogErrorToast(err, 'Failed to load activities');
         } finally {
             setLoading(false);
-            setRefreshing(false);
         }
     }, [scope, projectId, activities.length]);
 
@@ -168,28 +153,19 @@ export default function ActivitiesTab({
         }
     }, [selectedActivity, setExtraBreadcrumbs]);
 
-    // In-memory instant filtering
+    // In-memory instant filtering & sorting
     const filteredActivities = useMemo(() => {
-        return activities.filter((a) => {
-            if (statusFilter !== 'all' && a.status !== statusFilter) {
-                return false;
-            }
-            if (categoryFilter !== 'all' && a.category !== categoryFilter) {
-                return false;
-            }
-            if (searchTerm.trim()) {
-                const q = searchTerm.toLowerCase().trim();
-                const matchCode = (a.code || '').toLowerCase().includes(q);
-                const matchName = (a.name || '').toLowerCase().includes(q);
-                const matchDesc = (a.description || '').toLowerCase().includes(q);
-                const matchUnit = (a.output_unit_code || '').toLowerCase().includes(q);
-                if (!matchCode && !matchName && !matchDesc && !matchUnit) {
-                    return false;
-                }
-            }
-            return true;
-        });
-    }, [activities, statusFilter, categoryFilter, searchTerm]);
+        const filtered = activities.filter((a) =>
+            matchesCatalogFilters(a, {
+                filters,
+                statusFilter,
+                searchTerm,
+                unitField: 'output_unit_code',
+                extraSearchFields: ['description', 'output_unit_code']
+            })
+        );
+        return sortCatalogItems(filtered, sortConfig);
+    }, [activities, statusFilter, filters, searchTerm, sortConfig]);
 
     const handleOpenAction = (act, type) => {
         setActionActivity(act);
@@ -223,7 +199,7 @@ export default function ActivitiesTab({
     // When an activity is selected, enter full-page ActivityDetailPage
     if (selectedActivity) {
         return (
-            <>
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
                 <ActivityDetailPage
                     activity={selectedActivity}
                     scope={scope}
@@ -284,108 +260,52 @@ export default function ActivitiesTab({
                         }}
                     />
                 )}
-            </>
+            </div>
         );
     }
 
     return (
-        <div className="space-y-4">
-            {/* Top Toolbar */}
+        <div className="flex-1 min-h-0 flex flex-col">
+            {/* Top Unified Header Bar */}
             <CatalogToolbar
+                viewToggle={viewToggle}
                 searchTerm={searchTerm}
                 onSearchChange={setSearchTerm}
-                searchPlaceholder="Search code, name, description..."
+                searchPlaceholder="Search activities..."
                 filters={(
-                    <div className="flex items-center gap-2">
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            className="px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 cursor-pointer"
-                        >
-                            <option value="active">Active Only</option>
-                            <option value="archived">Archived Only</option>
-                            <option value="all">All Statuses</option>
-                        </select>
-
-                        <div className="relative" ref={categoryMenuRef}>
-                            <button
-                                type="button"
-                                onClick={() => setIsCategoryMenuOpen(prev => !prev)}
-                                className="flex items-center gap-2 px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gh-hover cursor-pointer"
-                            >
-                                <span>
-                                    {categoryFilter === 'all'
-                                        ? 'All Categories'
-                                        : formatCategoryLabel(categoryFilter, categories)}
-                                </span>
-                                <ChevronDown size={13} className="text-gray-500 shrink-0" />
-                            </button>
-
-                            {isCategoryMenuOpen && (
-                                <div className="absolute left-0 top-full mt-1 w-72 max-h-80 overflow-y-auto rounded-lg border border-gray-200 dark:border-gh-border bg-white dark:bg-[#161b22] shadow-lg py-1 z-30">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setCategoryFilter('all');
-                                            setIsCategoryMenuOpen(false);
-                                        }}
-                                        className={`w-full flex items-center justify-between px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
-                                            categoryFilter === 'all'
-                                                ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 font-semibold'
-                                                : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
-                                        }`}
-                                    >
-                                        <span>All Categories</span>
-                                        {categoryFilter === 'all' && <Check size={12} />}
-                                    </button>
-                                    <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
-                                    {categories.map((c) => {
-                                        const CategoryIcon = getCategoryIcon(c.value);
-                                        const selected = categoryFilter === c.value;
-                                        return (
-                                            <button
-                                                key={c.value}
-                                                type="button"
-                                                onClick={() => {
-                                                    setCategoryFilter(c.value);
-                                                    setIsCategoryMenuOpen(false);
-                                                }}
-                                                className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left cursor-pointer transition-colors ${
-                                                    selected
-                                                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 font-semibold'
-                                                        : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover'
-                                                }`}
-                                            >
-                                                <span className="flex items-center gap-2 min-w-0">
-                                                    <CategoryIcon size={13} className="shrink-0 text-blue-600 dark:text-blue-400" />
-                                                    <span className="truncate">{c.label}</span>
-                                                </span>
-                                                {selected && <Check size={12} className="shrink-0" />}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                    </div>
+                    <FilterPopover
+                        {...buildCatalogFilterProps({
+                            catalogType: 'activities',
+                            scope,
+                            records: activities,
+                            units,
+                            filters,
+                            setFilters,
+                            categoryOptions: categories,
+                            statusFilter,
+                            onStatusChange: setStatusFilter
+                        })}
+                    />
                 )}
-                onRefresh={() => {
-                    catalogCache.invalidateActivities(scope, projectId);
-                    loadActivities(true);
-                }}
-                refreshing={refreshing}
-                totalCount={activities.length}
-                filteredCount={filteredActivities.length}
                 actions={(
                     <>
+                        <button
+                            type="button"
+                            onClick={() => setSelectedActivity({ isNew: true })}
+                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
+                        >
+                            <Plus size={13} className="stroke-[3]" />
+                            <span>New Activity</span>
+                        </button>
+
                         {scope === 'master' && (
                             <button
                                 type="button"
                                 onClick={() => setIsImportFromProjectOpen(true)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gh-hover text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gh-subtle border border-gray-300 dark:border-gh-border transition-colors shadow-xs cursor-pointer"
+                                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
                             >
-                                <Download size={14} className="text-indigo-500" />
-                                Import from Project
+                                <Download size={13} className="text-indigo-500" />
+                                <span>Import from Project</span>
                             </button>
                         )}
 
@@ -393,25 +313,17 @@ export default function ActivitiesTab({
                             <button
                                 type="button"
                                 onClick={() => setIsImportModalOpen(true)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gh-hover text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gh-subtle border border-gray-300 dark:border-gh-border transition-colors shadow-xs cursor-pointer"
+                                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
                             >
-                                <Download size={14} className="text-blue-500" />
-                                Import from Master
+                                <Download size={13} className="text-blue-500" />
+                                <span>Import from Master</span>
                             </button>
                         )}
-
-                        <button
-                            type="button"
-                            onClick={() => setSelectedActivity({ isNew: true })}
-                            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer"
-                        >
-                            <Plus size={14} />
-                            New Activity
-                        </button>
                     </>
                 )}
             />
 
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
             {/* Activities Table */}
             <div className="bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-xl shadow-xs overflow-hidden">
                 {loading ? (
@@ -436,10 +348,36 @@ export default function ActivitiesTab({
                         <table className="w-full text-xs text-left">
                             <thead className="bg-gray-50/80 dark:bg-gh-subtle border-b border-gray-200 dark:border-gh-border text-gray-600 dark:text-gray-400 font-semibold uppercase tracking-wider">
                                 <tr>
-                                    <th className="py-2.5 px-3.5">Code</th>
-                                    <th className="py-2.5 px-3.5">Name</th>
+                                    <th className="py-2.5 px-3.5">
+                                        <SortableColumnHeader
+                                            label="Code"
+                                            sortKey="code"
+                                            sortConfig={sortConfig}
+                                            onSortChange={setSortConfig}
+                                            defaultSort={DEFAULT_CATALOG_SORT}
+                                        />
+                                    </th>
+                                    <th className="py-2.5 px-3.5">
+                                        <SortableColumnHeader
+                                            label="Name"
+                                            sortKey="name"
+                                            sortConfig={sortConfig}
+                                            onSortChange={setSortConfig}
+                                            defaultSort={DEFAULT_CATALOG_SORT}
+                                            options={NAME_SORT_OPTIONS}
+                                            menuWidth={176}
+                                        />
+                                    </th>
                                     <th className="py-2.5 px-3.5">Category</th>
-                                    <th className="py-2.5 px-3.5">Output Unit</th>
+                                    <th className="py-2.5 px-3.5">
+                                        <SortableColumnHeader
+                                            label="Output Unit"
+                                            sortKey="output_unit_code"
+                                            sortConfig={sortConfig}
+                                            onSortChange={setSortConfig}
+                                            defaultSort={DEFAULT_CATALOG_SORT}
+                                        />
+                                    </th>
                                     <th className="py-2.5 px-3.5">Status</th>
                                     {scope === 'project' && <th className="py-2.5 px-3.5">Sync Status</th>}
                                     <th className="py-2.5 px-3.5 text-right">Actions</th>
@@ -688,6 +626,7 @@ export default function ActivitiesTab({
                     </div>
                 </div>
             )}
+            </div>
         </div>
     );
 }
