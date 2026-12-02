@@ -14,16 +14,16 @@ import {
     Loader2,
     X
 } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import catalogCache from './catalogCache';
-import { showCatalogErrorToast } from './catalogErrors';
-import { CATALOG_CATEGORY_OPTIONS } from './catalogFormat';
+import catalogApi from '../../services/resourcesApi';
+import catalogCache from './resourcesCache';
+import { showCatalogErrorToast } from './resourcesErrors';
+import { CATALOG_CATEGORY_OPTIONS } from './resourcesFormat';
 import { customToast } from '../../utils/toast';
 import ActivityDetailPage from './ActivityDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
 import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
-import CatalogToolbar from './CatalogToolbar';
+import CatalogToolbar from './ResourcesToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
 import CategoryBadge from './CategoryBadge';
 import FilterPopover, {

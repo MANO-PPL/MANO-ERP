@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, RefreshCw, Check, AlertTriangle, ArrowRight, Loader2, GitCompare } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import { showCatalogErrorToast } from './catalogErrors';
+import catalogApi from '../../services/resourcesApi';
+import { showCatalogErrorToast } from './resourcesErrors';
 import { customToast } from '../../utils/toast';
 
 export default function SyncReviewModal({

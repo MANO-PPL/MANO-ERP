@@ -14,10 +14,10 @@ import {
     FileText,
     Percent
 } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import catalogCache from './catalogCache';
-import { showCatalogErrorToast } from './catalogErrors';
-import { formatMoney, formatQuantity, formatDatePlain, getTodayDateStr } from './catalogFormat';
+import catalogApi from '../../services/resourcesApi';
+import catalogCache from './resourcesCache';
+import { showCatalogErrorToast } from './resourcesErrors';
+import { formatMoney, formatQuantity, formatDatePlain, getTodayDateStr } from './resourcesFormat';
 import { customToast } from '../../utils/toast';
 import ReasonModal from './ReasonModal';
 import ChangeLogSection from './ChangeLogSection';

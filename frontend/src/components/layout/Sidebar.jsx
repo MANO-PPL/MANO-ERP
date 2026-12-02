@@ -42,7 +42,7 @@ const Sidebar = () => {
         { icon: LayoutDashboard, label: 'Dashboard',     path: '/',             pageId: 'dashboard' },
         { icon: Briefcase,       label: 'Projects',      path: '/projects',      pageId: 'projects' },
         { icon: Building2,       label: 'Parties',       path: '/vendor-client-list', pageIds: ['clients', 'vendors'] },
-        { icon: Box,             label: 'Resources',      path: '/catalog',       pageId: 'dashboard' },
+        { icon: Box,             label: 'Resources',      path: '/resources',     pageId: 'dashboard' },
         { icon: FileSpreadsheet, label: 'Spreadsheets',  path: '/spreadsheets',  pageId: 'spreadsheets' },
         { icon: MessageCircle,   label: 'Collaboration', path: '/collaboration', pageId: 'collaboration' },
         { icon: Shield,          label: 'Employee',      path: '/admin',         pageId: 'admin' },

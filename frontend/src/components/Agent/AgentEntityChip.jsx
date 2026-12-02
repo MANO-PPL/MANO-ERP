@@ -89,7 +89,7 @@ export function AgentEntityChip({
         } else if (typeKey === 'vendor' || typeKey === 'client') {
             resolvedRoute = '/vendor-client-list';
         } else if (typeKey === 'resource' || typeKey === 'material') {
-            resolvedRoute = '/catalog';
+            resolvedRoute = '/resources';
         } else if (typeKey === 'drawing') {
             resolvedRoute = entityId ? `/projects/${entityId}?tab=drawings` : '/projects';
         } else {

@@ -25,7 +25,7 @@ import Approvals from './Approvals/Approvals';
 import ProjectSettings from './Settings/ProjectSettings';
 import Transactions from './Transactions/TransactionsIndex';
 import ProjectSpreadsheets from './Spreadsheets/ProjectSpreadsheets';
-import ProjectCatalog from '../Catalog/ProjectCatalog';
+import ProjectCatalog from '../Resources/ProjectResources';
 
 const ProjectDetails = () => {
     const { id } = useParams();

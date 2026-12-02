@@ -25,9 +25,9 @@ import {
     User,
     Wrench
 } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import { showCatalogErrorToast } from './catalogErrors';
-import { formatMoney, formatDatePlain, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
+import catalogApi from '../../services/resourcesApi';
+import { showCatalogErrorToast } from './resourcesErrors';
+import { formatMoney, formatDatePlain, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './resourcesFormat';
 import { customToast } from '../../utils/toast';
 import ReasonModal from './ReasonModal';
 import ChangeLogSection from './ChangeLogSection';

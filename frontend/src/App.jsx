@@ -41,7 +41,7 @@ const Login = lazyWithRetry(() => import('./pages/Auth/Login'), 'login');
 const DrawingTest = lazyWithRetry(() => import('./pages/DrawingTest/DrawingTest'), 'drawing_test');
 const SpreadsheetPage = lazyWithRetry(() => import('./pages/Spreadsheets/SpreadsheetPage'), 'spreadsheets');
 const LocationLab = lazyWithRetry(() => import('./pages/Dev/LocationLab'), 'location_lab');
-const CatalogLab = lazyWithRetry(() => import('./pages/Dev/CatalogLab'), 'catalog_lab');
+const CatalogLab = lazyWithRetry(() => import('./pages/Dev/ResourcesLab'), 'catalog_lab');
 // â”€â”€â”€ Lazy-loaded pages â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const MobileMainLayout = lazy(() => import('./mobile/layout/MobileMainLayout'));
 const MobileLogin = lazy(() => import('./mobile/pages/Auth/MobileLogin'));
@@ -183,11 +183,11 @@ function App() {
               } />
               <Route path="vendors" element={<Navigate to="/vendor-client-list" replace />} />
               <Route path="vendors/bulk-upload" element={<Navigate to="/vendor-client-list" replace />} />
-              <Route path="resources" element={<Navigate to="/catalog" replace />} />
-              <Route path="resources/bulk-upload" element={<Navigate to="/catalog" replace />} />
-              <Route path="resource-rate" element={<Navigate to="/catalog" replace />} />
-              <Route path="units" element={<Navigate to="/catalog?tab=units" replace />} />
-              <Route path="catalog" element={<ProtectedRoute><Suspense fallback={<PageSkeleton variant="table" />}>{React.createElement(window._CatPage || (window._CatPage = lazyWithRetry(() => import('./pages/Catalog/CatalogPage'), 'catalog')))}</Suspense></ProtectedRoute>} />
+              <Route path="resources" element={<ProtectedRoute><Suspense fallback={<PageSkeleton variant="table" />}>{React.createElement(window._CatPage || (window._CatPage = lazyWithRetry(() => import('./pages/Resources/ResourcesPage'), 'resources')))}</Suspense></ProtectedRoute>} />
+              <Route path="resources/bulk-upload" element={<Navigate to="/resources" replace />} />
+              <Route path="resource-rate" element={<Navigate to="/resources" replace />} />
+              <Route path="units" element={<Navigate to="/resources?tab=units" replace />} />
+              <Route path="catalog" element={<Navigate to="/resources" replace />} />
               <Route path="spreadsheets" element={
                 <ProtectedRoute pageId="spreadsheets">
                   <Suspense fallback={<PageSkeleton variant="table" />}>
@@ -278,7 +278,7 @@ function App() {
                     </Suspense>
                   </DevRoute>
                 } />
-                <Route path="/dev/catalog-lab" element={
+                <Route path="/dev/resources-lab" element={
                   <DevRoute>
                     <Suspense fallback={<PageSkeleton variant="table" />}>
                       <CatalogLab />

@@ -5,25 +5,17 @@ const HOME_SECTION_DEFS = [
     { label: 'Projects', to: '/projects', pageId: 'projects' },
     { label: 'Parties', to: '/vendor-client-list', pageIds: ['clients', 'vendors'] },
     { label: 'Interactions', to: '/interactions', pageIds: ['clients', 'vendors'] },
-    { label: 'Resources', to: '/catalog', pageId: 'dashboard' },
+    { label: 'Resources', to: '/resources', pageId: 'dashboard' },
     { label: 'Spreadsheets', to: '/spreadsheets', pageId: 'spreadsheets' },
     { label: 'Collaboration', to: '/collaboration', pageId: 'collaboration' },
     { label: 'Employee', to: '/admin', pageId: 'admin' },
     { label: 'Settings', to: '/settings', pageId: 'admin' }
 ];
 
-export const CATALOG_TAB_ITEMS = [
-    { id: 'resources', label: 'Resources', to: '/catalog?tab=resources' },
-    { id: 'activities', label: 'Activities & Norms', to: '/catalog?tab=activities' },
-    { id: 'units', label: 'Units & Conversions', to: '/catalog?tab=units' }
-];
-
-export const RESOURCE_TAB_ITEMS = [
-    { id: 'directory', label: 'Resource Directory', to: '/resources?tab=directory' },
-    { id: 'recipes', label: 'Recipes & History', to: '/resources?tab=recipes' },
-    { id: 'rates', label: 'Rates', to: '/resources?tab=rates' },
-    { id: 'conversions', label: 'Conversions', to: '/resources?tab=conversions' },
-    { id: 'bulk-upload', label: 'Bulk Upload', to: '/resources/bulk-upload', minLevel: 2, pageId: 'resources' }
+export const RESOURCES_TAB_ITEMS = [
+    { id: 'resources', label: 'Resources', to: '/resources?tab=resources' },
+    { id: 'activities', label: 'Activities & Norms', to: '/resources?tab=activities' },
+    { id: 'units', label: 'Units & Conversions', to: '/resources?tab=units' }
 ];
 
 const STATIC_ROUTE_LABELS = {
@@ -141,9 +133,9 @@ export const buildRouteBreadcrumbs = ({ pathname = '/', search = '', hash = '', 
         return wrap(pathname.endsWith('/bulk-upload') ? [crumb, { label: 'Bulk Upload', to: pathname }] : [crumb]);
     }
 
-    if (pathname === '/catalog') {
-        const tab = CATALOG_TAB_ITEMS.find((t) => t.id === (params.get('tab') || 'resources')) || CATALOG_TAB_ITEMS[0];
-        return wrap([{ label: 'Resources', to: '/catalog', children: CATALOG_TAB_ITEMS.map(({ label, to }) => ({ label, to })) }, { label: tab.label, to: tab.to }]);
+    if (pathname === '/resources') {
+        const tab = RESOURCES_TAB_ITEMS.find((t) => t.id === (params.get('tab') || 'resources')) || RESOURCES_TAB_ITEMS[0];
+        return wrap([{ label: 'Resources', to: '/resources', children: RESOURCES_TAB_ITEMS.map(({ label, to }) => ({ label, to })) }, { label: tab.label, to: tab.to }]);
     }
 
     if (pathname === '/collaboration') {

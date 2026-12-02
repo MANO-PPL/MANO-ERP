@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import catalogApi from '../../services/catalogApi';
-import { CatalogViewToggle } from './CatalogToolbar';
+import catalogApi from '../../services/resourcesApi';
+import { CatalogViewToggle } from './ResourcesToolbar';
 import ResourcesTab from './ResourcesTab';
 import ActivitiesTab from './ActivitiesTab';
 
