@@ -256,15 +256,54 @@ export default function ResourcesTab({
                 await catalogApi.deleteResource(actionResource.id, reason);
                 customToast.success(`Resource ${actionResource.code} deleted permanently`, 'Deleted');
             }
+            const confirmedType = actionType;
+            const deletedSelected =
+                confirmedType === 'delete' && selectedResource?.id === actionResource.id;
+
             setIsReasonModalOpen(false);
             setActionResource(null);
+            setActionType(null);
             catalogCache.invalidateResources(scope, projectId);
-            await loadResources(true);
+            if (deletedSelected) {
+                handleBackFromDetail();
+            } else {
+                await loadResources(true);
+            }
         } catch (err) {
             showCatalogErrorToast(err, `Failed to ${actionType} resource`);
             throw err;
         }
     };
+
+    const reasonModalElement = (
+        <ReasonModal
+            isOpen={isReasonModalOpen}
+            title={
+                actionType === 'delete'
+                    ? `Delete Resource "${actionResource?.name}"`
+                    : actionType === 'archive'
+                    ? `Archive Resource "${actionResource?.name}"`
+                    : `Restore Resource "${actionResource?.name}"`
+            }
+            subtitle={
+                actionType === 'delete'
+                    ? 'Permanently deletes this resource if it has no dependent rates or norms. Requires an auditable reason.'
+                    : actionType === 'archive'
+                    ? 'Hides resource from new activity norms and estimations while preserving historical integrity.'
+                    : 'Restores resource to active catalog status.'
+            }
+            confirmText={
+                actionType === 'delete' ? 'Delete Resource' : actionType === 'archive' ? 'Archive Resource' : 'Restore Resource'
+            }
+            confirmCls={actionType === 'delete' ? 'bg-red-600 hover:bg-red-700 text-white' : undefined}
+            onClose={() => {
+                setIsReasonModalOpen(false);
+                setActionResource(null);
+                setActionType(null);
+            }}
+            onConfirm={handleConfirmAction}
+        />
+    );
 
     // When a resource is selected, enter full-page ResourceDetailPage
     if (selectedResource) {
@@ -301,33 +340,7 @@ export default function ResourcesTab({
                 />
 
                 {/* Reason Modals for Delete / Archive / Restore */}
-                <ReasonModal
-                    isOpen={isReasonModalOpen}
-                    title={
-                        actionType === 'delete'
-                            ? `Delete Resource "${actionResource?.name}"`
-                            : actionType === 'archive'
-                            ? `Archive Resource "${actionResource?.name}"`
-                            : `Restore Resource "${actionResource?.name}"`
-                    }
-                    subtitle={
-                        actionType === 'delete'
-                            ? 'Permanently deletes this resource if it has no dependent rates or norms. Requires an auditable reason.'
-                            : actionType === 'archive'
-                            ? 'Hides resource from new activity norms and estimations while preserving historical integrity.'
-                            : 'Restores resource to active catalog status.'
-                    }
-                    confirmText={
-                        actionType === 'delete' ? 'Delete Resource' : actionType === 'archive' ? 'Archive Resource' : 'Restore Resource'
-                    }
-                    confirmCls={actionType === 'delete' ? 'bg-red-600 hover:bg-red-700 text-white' : undefined}
-                    onClose={() => {
-                        setIsReasonModalOpen(false);
-                        setActionResource(null);
-                        setActionType(null);
-                    }}
-                    onConfirm={handleConfirmAction}
-                />
+                {reasonModalElement}
 
                 {/* Sync Review Modal */}
                 {syncItem && (
@@ -616,7 +629,7 @@ export default function ResourcesTab({
                                                     <button
                                                         type="button"
                                                         onClick={() => handleOpenAction(r, 'archive')}
-                                                        className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors"
+                                                        className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
                                                         title="Archive Resource"
                                                     >
                                                         <Archive size={14} />
@@ -625,7 +638,7 @@ export default function ResourcesTab({
                                                     <button
                                                         type="button"
                                                         onClick={() => handleOpenAction(r, 'restore')}
-                                                        className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors"
+                                                        className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
                                                         title="Restore Resource"
                                                     >
                                                         <RotateCcw size={14} />
@@ -634,7 +647,7 @@ export default function ResourcesTab({
                                                 <button
                                                     type="button"
                                                     onClick={() => handleOpenAction(r, 'delete')}
-                                                    className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors"
+                                                    className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
                                                     title="Delete Resource (Blocked if in use)"
                                                 >
                                                     <Trash2 size={14} />
@@ -689,6 +702,9 @@ export default function ResourcesTab({
                     loadResources(true);
                 }}
             />
+
+            {/* Reason Modals for Delete / Archive / Restore */}
+            {reasonModalElement}
 
             {/* Fullscreen Image Lightbox Modal */}
             {previewImage && (

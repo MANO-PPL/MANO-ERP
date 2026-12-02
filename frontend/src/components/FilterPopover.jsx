@@ -302,7 +302,6 @@ export const buildCatalogFilterProps = ({
     const selectedSyncStatuses = filters?.syncStatuses || [];
 
     const activeCount =
-        selectedCategories.length +
         selectedUnits.length +
         (isResources ? selectedKinds.length + selectedRateStatuses.length : 0) +
         (scope === 'project' ? selectedSyncStatuses.length : 0) +
@@ -369,6 +368,8 @@ export const buildCatalogFilterProps = ({
         title: resolvedTitle,
         align: 'right',
         activeCount,
+        showActiveCount: false,
+        hasActiveFilters: activeCount > 0 || selectedCategories.length > 0,
         checklistTitle: 'Categories',
         checklistOptions: categoryOptions.map((c) => ({ key: c.value, label: c.label })),
         selectedChecklistKeys: selectedCategories,
@@ -400,6 +401,8 @@ const FilterPopover = ({
     title = 'Filters',
     fields = [],
     activeCount = 0,
+    showActiveCount = true,
+    hasActiveFilters,
     onReset,
     onOpen,
     onOpenChange,
@@ -473,7 +476,7 @@ const FilterPopover = ({
                 type="button"
                 onClick={() => setOpenState(!isOpen)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer shadow-2xs ${
-                    activeCount > 0
+                    (hasActiveFilters ?? activeCount > 0)
                         ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
                         : 'border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5'
                 }`}
@@ -481,7 +484,7 @@ const FilterPopover = ({
             >
                 <Filter size={13} className="shrink-0" />
                 <span>{label}</span>
-                {activeCount > 0 && (
+                {showActiveCount && activeCount > 0 && (
                     <span className="ml-0.5 bg-blue-500 text-white text-[10px] px-1.5 py-0.5 min-w-[16px] h-4 rounded-full inline-flex items-center justify-center font-bold leading-none">
                         {activeCount}
                     </span>
@@ -541,7 +544,7 @@ const FilterPopover = ({
                             <button
                                 type="button"
                                 onClick={onReset}
-                                disabled={activeCount === 0}
+                                disabled={!(hasActiveFilters ?? activeCount > 0)}
                                 className="text-[11px] text-blue-500 hover:underline font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                             >
                                 Reset All
