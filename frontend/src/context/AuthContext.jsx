@@ -117,30 +117,58 @@ export const AuthProvider = ({ children }) => {
             }
         }
 
-        // Case-insensitive key resolution
-        const normKey = String(pageId).toLowerCase().trim();
-        let userLevel = permissions[pageId] ?? permissions[normKey];
-
-        // Also check if stored under alternative naming (e.g. employee vs admin)
-        if (userLevel === undefined) {
-            if (normKey === 'admin' || normKey === 'employee') {
-                userLevel = permissions['admin'] ?? permissions['employee'] ?? 0;
-            } else {
-                userLevel = 0;
+        const parseLevel = (rawVal) => {
+            if (typeof rawVal === 'number') return rawVal;
+            if (typeof rawVal === 'boolean') return rawVal ? 1 : 0;
+            if (typeof rawVal === 'string') {
+                const map = {
+                    'none': 0, '0': 0,
+                    'view': 1, 'read': 1, '1': 1,
+                    'edit': 2, 'write': 2, '2': 2,
+                    'full': 3, 'admin': 3, '3': 3,
+                    'true': 1
+                };
+                return map[rawVal.toLowerCase().trim()] ?? 0;
             }
-        }
+            return 0;
+        };
 
-        if (typeof userLevel === 'string') {
-            const map = { 
-                'none': 0, '0': 0,
-                'view': 1, 'read': 1, '1': 1,
-                'edit': 2, 'write': 2, '2': 2,
-                'full': 3, 'admin': 3, '3': 3,
-                'true': 1
-            };
-            userLevel = map[userLevel.toLowerCase().trim()] ?? 0;
-        } else if (typeof userLevel === 'boolean') {
-            userLevel = userLevel ? 1 : 0;
+        const lookupKey = (k) => parseLevel(permissions[k] ?? permissions[String(k).toLowerCase().trim()]);
+
+        // Case-insensitive key resolution with grouped parent support
+        const normKey = String(pageId).toLowerCase().trim();
+        let userLevel = 0;
+
+        const hasCollabChildren =
+            permissions['collaboration.chat'] !== undefined ||
+            permissions['collaboration.calendar'] !== undefined;
+        const hasPartiesChildren =
+            permissions.clients !== undefined ||
+            permissions.vendors !== undefined;
+
+        if (normKey === 'collaboration') {
+            userLevel = hasCollabChildren
+                ? Math.max(lookupKey('collaboration.chat'), lookupKey('collaboration.calendar'))
+                : lookupKey('collaboration');
+        } else if (normKey === 'collaboration.chat' || normKey === 'collaboration.calendar') {
+            userLevel = hasCollabChildren
+                ? lookupKey(normKey)
+                : lookupKey('collaboration');
+        } else if (normKey === 'parties') {
+            userLevel = hasPartiesChildren
+                ? Math.max(lookupKey('clients'), lookupKey('vendors'))
+                : lookupKey('parties');
+        } else if (normKey === 'resources' || normKey === 'catalog') {
+            const rawResources = permissions.resources ?? permissions.Resources;
+            const hasExplicitResources =
+                rawResources !== undefined && rawResources !== null && rawResources !== '';
+            userLevel = hasExplicitResources
+                ? parseLevel(rawResources)
+                : Math.max(lookupKey('catalog'), lookupKey('units'));
+        } else if (normKey === 'admin' || normKey === 'employee') {
+            userLevel = Math.max(lookupKey('admin'), lookupKey('employee'));
+        } else {
+            userLevel = lookupKey(pageId);
         }
 
         return Number(userLevel) >= Number(requiredLevel);

@@ -294,21 +294,6 @@ export default function PartyFormPage({
         }, 300);
     };
 
-    const handleTopToggle = (nextType) => {
-        if (isEdit || nextType === partyType) return;
-        if (nextType === 'client' && !canWriteClients) {
-            toast.warning('You do not have permission to add Clients.');
-            return;
-        }
-        if (nextType === 'vendor' && !canWriteVendors) {
-            toast.warning('You do not have permission to add Vendors.');
-            return;
-        }
-        setPartyType(nextType);
-        setOpenCategoryMenu(false);
-        checkRemoteDuplicateName(nextType, formData.name);
-    };
-
     const updateField = (field, value) => {
         setFormData((prev) => ({ ...prev, [field]: value }));
         if (field === 'name') {
@@ -552,32 +537,9 @@ export default function PartyFormPage({
                                         </span>
                                     </>
                                 ) : (
-                                    <div className="inline-flex items-center bg-gray-100 dark:bg-gh-subtle p-0.5 rounded-lg border border-gray-200 dark:border-gh-border text-xs font-semibold shrink-0 ml-1">
-                                        <button
-                                            type="button"
-                                            onClick={() => handleTopToggle('client')}
-                                            disabled={!canWriteClients}
-                                            className={`px-3 py-1 rounded-md transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                                partyType === 'client'
-                                                    ? 'bg-white dark:bg-[#161b22] text-blue-600 dark:text-blue-400 shadow-xs font-bold'
-                                                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                                            }`}
-                                        >
-                                            Client
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleTopToggle('vendor')}
-                                            disabled={!canWriteVendors}
-                                            className={`px-3 py-1 rounded-md transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                                partyType === 'vendor'
-                                                    ? 'bg-white dark:bg-[#161b22] text-blue-600 dark:text-blue-400 shadow-xs font-bold'
-                                                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                                            }`}
-                                        >
-                                            Vendor
-                                        </button>
-                                    </div>
+                                    <span className="capitalize font-semibold text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/40">
+                                        {entityLabel}
+                                    </span>
                                 )}
 
                                 {isLoading && <Loader2 size={14} className="animate-spin text-blue-500" />}

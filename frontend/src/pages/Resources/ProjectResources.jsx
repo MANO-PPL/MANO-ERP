@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import catalogApi from '../../services/resourcesApi';
+import { useAuth } from '../../context/AuthContext';
 import { CatalogViewToggle } from './ResourcesToolbar';
 import ResourcesTab from './ResourcesTab';
 import ActivitiesTab from './ActivitiesTab';
@@ -12,8 +13,11 @@ import ActivitiesTab from './ActivitiesTab';
 export default function ProjectCatalog({
     projectId: propProjectId,
     project: propProject,
+    canWrite: propCanWrite,
     setExtraBreadcrumbs
 }) {
+    const { isAdmin, hasPermission } = useAuth();
+    const canWrite = typeof propCanWrite === 'boolean' ? propCanWrite : (isAdmin || hasPermission('resources', 2));
     const { id: paramId } = useParams();
     const [searchParams] = useSearchParams();
     const resolvedProjectId = Number(propProjectId || propProject?.id || paramId);
@@ -80,6 +84,7 @@ export default function ProjectCatalog({
                     projectId={resolvedProjectId}
                     projectName={projectName}
                     units={units}
+                    canWrite={canWrite}
                     setExtraBreadcrumbs={setExtraBreadcrumbs}
                     viewToggle={viewToggle}
                 />
@@ -94,6 +99,7 @@ export default function ProjectCatalog({
                     projectId={resolvedProjectId}
                     projectName={projectName}
                     units={units}
+                    canWrite={canWrite}
                     setExtraBreadcrumbs={setExtraBreadcrumbs}
                     viewToggle={viewToggle}
                 />

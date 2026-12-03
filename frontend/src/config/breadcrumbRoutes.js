@@ -5,9 +5,8 @@ const HOME_SECTION_DEFS = [
     { label: 'Projects', to: '/projects', pageId: 'projects' },
     { label: 'Parties', to: '/vendor-client-list', pageIds: ['clients', 'vendors'] },
     { label: 'Interactions', to: '/interactions', pageIds: ['clients', 'vendors'] },
-    { label: 'Resources', to: '/resources', pageId: 'dashboard' },
+    { label: 'Resources', to: '/resources', pageId: 'resources' },
     { label: 'Spreadsheets', to: '/spreadsheets', pageId: 'spreadsheets' },
-    { label: 'Collaboration', to: '/collaboration', pageId: 'collaboration' },
     { label: 'Employee', to: '/admin', pageId: 'admin' },
     { label: 'Settings', to: '/settings', pageId: 'admin' }
 ];
@@ -136,13 +135,6 @@ export const buildRouteBreadcrumbs = ({ pathname = '/', search = '', hash = '', 
     if (pathname === '/resources') {
         const tab = RESOURCES_TAB_ITEMS.find((t) => t.id === (params.get('tab') || 'resources')) || RESOURCES_TAB_ITEMS[0];
         return wrap([{ label: 'Resources', to: '/resources', children: RESOURCES_TAB_ITEMS.map(({ label, to }) => ({ label, to })) }, { label: tab.label, to: tab.to }]);
-    }
-
-    if (pathname === '/collaboration') {
-        return wrap([
-            { label: 'Collaboration', to: '/collaboration', children: [{ label: 'Chat', to: '/collaboration' }, { label: 'Calendar', to: '/collaboration#calendar' }] },
-            { label: hash === '#calendar' ? 'Calendar' : 'Chat', to: `/collaboration${hash || ''}` }
-        ]);
     }
 
     if (pathname === '/admin' || pathname === '/employees/bulk' || pathname === '/admin/bulk') {

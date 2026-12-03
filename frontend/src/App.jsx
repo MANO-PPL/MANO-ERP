@@ -33,7 +33,6 @@ const CreateProject = lazyWithRetry(() => import('./pages/Projects/CreateProject
 const ProjectDetails = lazyWithRetry(() => import('./pages/ProjectDetails/ProjectDetails'), 'project_details');
 const VendorClientListPage = lazyWithRetry(() => import('./pages/Parties/VendorClientListPage'), 'vendor_client_list');
 const InteractionsPage = lazyWithRetry(() => import('./pages/Interactions/InteractionsPage'), 'interactions');
-const CollaborationPage = lazyWithRetry(() => import('./pages/Collaboration/CollaborationPage'), 'collaboration');
 const AdminPage = lazyWithRetry(() => import('./pages/Admin/AdminPage'), 'admin');
 const SettingsPage = lazyWithRetry(() => import('./pages/Settings/SettingsPage'), 'settings');
 const EmployeeBulkUpload = lazyWithRetry(() => import('./pages/Admin/EmployeeBulkUpload'), 'employee_upload');
@@ -50,7 +49,6 @@ const MobileProjects = lazy(() => import('./mobile/pages/Projects/MobileProjects
 const MobileProjectForm = lazy(() => import('./mobile/pages/Projects/MobileProjectForm'));
 const MobileProjectShell = lazy(() => import('./mobile/pages/ProjectDetails/MobileProjectShell'));
 const MobileCadViewer = lazy(() => import('./mobile/pages/ProjectDetails/CAD/MobileCadViewer'));
-const MobileCollaboration = lazy(() => import('./mobile/pages/Collaboration/MobileCollaboration'));
 const MobileAdmin = lazy(() => import('./mobile/pages/Admin/MobileAdmin'));
 const MobileEmployeeBulkUpload = lazy(() => import('./mobile/pages/Admin/MobileEmployeeBulkUpload'));
 const MobileGlobalSpreadsheets = lazy(() => import('./mobile/pages/Spreadsheets/MobileGlobalSpreadsheets'));
@@ -183,7 +181,7 @@ function App() {
               } />
               <Route path="vendors" element={<Navigate to="/vendor-client-list" replace />} />
               <Route path="vendors/bulk-upload" element={<Navigate to="/vendor-client-list" replace />} />
-              <Route path="resources" element={<ProtectedRoute><Suspense fallback={<PageSkeleton variant="table" />}>{React.createElement(window._CatPage || (window._CatPage = lazyWithRetry(() => import('./pages/Resources/ResourcesPage'), 'resources')))}</Suspense></ProtectedRoute>} />
+              <Route path="resources" element={<ProtectedRoute pageId="resources"><Suspense fallback={<PageSkeleton variant="table" />}>{React.createElement(window._CatPage || (window._CatPage = lazyWithRetry(() => import('./pages/Resources/ResourcesPage'), 'resources')))}</Suspense></ProtectedRoute>} />
               <Route path="resources/bulk-upload" element={<Navigate to="/resources" replace />} />
               <Route path="resource-rate" element={<Navigate to="/resources" replace />} />
               <Route path="units" element={<Navigate to="/resources?tab=units" replace />} />
@@ -195,13 +193,7 @@ function App() {
                   </Suspense>
                 </ProtectedRoute>
               } />
-              <Route path="collaboration" element={
-                <ProtectedRoute pageId="collaboration">
-                  <Suspense fallback={<PageSkeleton variant="table" />}>
-                    <ResponsiveRoute mobile={<MobileCollaboration />} desktop={<CollaborationPage />} />
-                  </Suspense>
-                </ProtectedRoute>
-              } />
+              <Route path="collaboration" element={<Navigate to="/" replace />} />
               <Route path="admin" element={
                 <ProtectedRoute pageId="admin">
                   <Suspense fallback={<PageSkeleton variant="table" />}>
@@ -233,14 +225,14 @@ function App() {
               <Route path="clients" element={<Navigate to="/vendor-client-list" replace />} />
               <Route path="clients/bulk-upload" element={<Navigate to="/vendor-client-list" replace />} />
               <Route path="vendor-client-list" element={
-                <ProtectedRoute>
+                <ProtectedRoute pageId="parties">
                   <Suspense fallback={<PageSkeleton variant="table" />}>
                     <VendorClientListPage />
                   </Suspense>
                 </ProtectedRoute>
               } />
               <Route path="interactions" element={
-                <ProtectedRoute>
+                <ProtectedRoute pageId="parties">
                   <Suspense fallback={<PageSkeleton variant="table" />}>
                     <InteractionsPage />
                   </Suspense>

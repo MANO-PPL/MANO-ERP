@@ -4,8 +4,8 @@ import {
     Mail, Shield, Calendar, X, Upload, FileText,
     CheckCircle2, AlertCircle, FileCode, Check, Lock,
     ChevronRight, Eye, EyeOff, Edit3, Trash2, Info, Users,
-    LayoutDashboard, Briefcase, Map, MessageSquare, Settings, ChevronDown, Loader2,
-    Package, ArrowLeftRight, GripVertical, UploadCloud, Sparkles, Layers,
+    LayoutDashboard, Briefcase, Building2, Settings, ChevronDown, Loader2,
+    Package, GripVertical, UploadCloud, Sparkles, Layers,
     Plus, Sliders, FolderKey, Copy, FileSpreadsheet
 } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -20,18 +20,15 @@ import EmployeeBulkUpload from './EmployeeBulkUpload';
 // ─── Base Page Tree Structure (System Modules) ─────────────────────────────
 const BASE_PAGE_TREE = [
     { id: 'projects', label: 'Projects', icon: Briefcase, children: [] },
-    { id: 'vendors', label: 'Vendors', icon: Map, children: [] },
-    { id: 'clients', label: 'Clients', icon: Users, children: [] },
-    { id: 'resources', label: 'Resources', icon: Package, children: [] },
-    { id: 'spreadsheets', label: 'Spreadsheets', icon: FileSpreadsheet, children: [] },
-    { id: 'units', label: 'Units', icon: ArrowLeftRight, children: [] },
     {
-        id: 'collaboration', label: 'Collaboration', icon: MessageSquare,
+        id: 'parties', label: 'Parties', icon: Building2, hideParentControls: true,
         children: [
-            { id: 'collaboration.chat', label: 'Chat' },
-            { id: 'collaboration.calendar', label: 'Calendar' },
+            { id: 'clients', label: 'Clients' },
+            { id: 'vendors', label: 'Vendors' },
         ]
     },
+    { id: 'resources', label: 'Resources', icon: Package, children: [] },
+    { id: 'spreadsheets', label: 'Spreadsheets', icon: FileSpreadsheet, children: [] },
     { id: 'admin', label: 'Admin Panel', icon: Shield, children: [] },
 ];
 
@@ -57,13 +54,181 @@ const PROJECT_MODULES_LIST = [
     { id: 'Settings', label: 'Settings' }
 ];
 
-const defaultPermissions = () => {
+const PERM_STRING_TO_LEVEL = { none: 0, '0': 0, view: 1, read: 1, '1': 1, edit: 2, write: 2, '2': 2 };
+
+const parsePermLevel = (rawVal, fallbackLevel = 0) => {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return fallbackLevel;
+    if (typeof rawVal === 'number') return Number.isNaN(rawVal) ? fallbackLevel : rawVal;
+    if (typeof rawVal === 'string') return PERM_STRING_TO_LEVEL[rawVal.toLowerCase().trim()] ?? fallbackLevel;
+    return rawVal ? 1 : 0;
+};
+
+const syncGroupPermissions = (perms = {}) => {
+    const next = { ...perms };
+    BASE_PAGE_TREE.forEach(node => {
+        if (node.hideParentControls && node.children?.length) {
+            next[node.id] = Math.max(...node.children.map(child => Number(next[child.id] ?? 0)));
+        }
+    });
+    return next;
+};
+
+const defaultPermissions = (fillLevel = 0) => {
     const p = {};
     BASE_PAGE_TREE.forEach(node => {
-        p[node.id] = 0;
-        (node.children || []).forEach(c => { p[c.id] = 0; });
+        p[node.id] = fillLevel;
+        (node.children || []).forEach(c => { p[c.id] = fillLevel; });
     });
-    return p;
+    return syncGroupPermissions(p);
+};
+
+const normalizePermissionsMap = (rawPerms = {}, fallbackLevel = 0) => {
+    let parsed = {};
+    if (typeof rawPerms === 'string') {
+        try { parsed = JSON.parse(rawPerms) || {}; } catch { parsed = {}; }
+    } else if (rawPerms && typeof rawPerms === 'object') {
+        parsed = rawPerms;
+    }
+
+    const normalized = defaultPermissions(fallbackLevel);
+    BASE_PAGE_TREE.forEach(node => {
+        if (parsed[node.id] !== undefined) {
+            normalized[node.id] = parsePermLevel(parsed[node.id], fallbackLevel);
+        }
+        (node.children || []).forEach(child => {
+            if (parsed[child.id] !== undefined) {
+                normalized[child.id] = parsePermLevel(parsed[child.id], fallbackLevel);
+            }
+        });
+    });
+
+    return syncGroupPermissions(normalized);
+};
+
+const toBackendPermissionsMap = (perms = {}) => {
+    const synced = syncGroupPermissions(perms);
+    const levelToStr = { 0: 'none', 1: 'view', 2: 'edit' };
+    const backendPerms = {};
+    for (const [k, v] of Object.entries(synced)) {
+        if (k.toLowerCase() === 'dashboard' || k.startsWith('project_')) continue;
+        const num = parsePermLevel(v, 0);
+        backendPerms[k] = levelToStr[num] || 'none';
+    }
+    return backendPerms;
+};
+
+const PermissionTreeList = ({
+    permissions = {},
+    onChange,
+    expanded = {},
+    onToggleExpand,
+    editing = true,
+    showIcons = false,
+}) => {
+    const setLevel = (id, level) => {
+        if (!editing || !onChange) return;
+        onChange(syncGroupPermissions({ ...permissions, [id]: level }));
+    };
+
+    return (
+        <div className="divide-y divide-gray-100/60 dark:divide-white/[0.04]">
+            {BASE_PAGE_TREE.map(section => {
+                const lvl = permissions[section.id] ?? 0;
+                const hasChildren = (section.children || []).length > 0;
+                const isExpanded = expanded[section.id] ?? section.hideParentControls ?? false;
+                const SectionIcon = section.icon || Lock;
+
+                return (
+                    <div key={section.id} className="py-2 px-1">
+                        <div
+                            className={`flex items-center justify-between w-full ${hasChildren && section.hideParentControls ? 'cursor-pointer' : ''}`}
+                            onClick={hasChildren && section.hideParentControls && onToggleExpand ? () => onToggleExpand(section.id) : undefined}
+                        >
+                            <div className="flex items-center gap-2.5 min-w-0 mr-3">
+                                {showIcons ? (
+                                    <SectionIcon size={15} className="text-blue-500 shrink-0" />
+                                ) : (
+                                    <Lock size={12} className="text-gray-400 shrink-0" />
+                                )}
+                                <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 truncate">{section.label}</span>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0 ml-auto">
+                                {!section.hideParentControls && (
+                                    <div className="flex gap-1.5">
+                                        {ACCESS_LEVELS.map((name, i) => (
+                                            <button
+                                                key={i}
+                                                type="button"
+                                                disabled={!editing}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setLevel(section.id, i);
+                                                }}
+                                                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${lvl === i
+                                                    ? 'bg-blue-600 text-white shadow-xs'
+                                                    : 'bg-gray-100 dark:bg-white/5 text-gray-400 hover:bg-gray-200'
+                                                } ${!editing ? 'cursor-default opacity-80' : ''}`}
+                                            >
+                                                {name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {hasChildren && onToggleExpand && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onToggleExpand(section.id);
+                                        }}
+                                        className="p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors"
+                                    >
+                                        <ChevronDown size={14} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {hasChildren && isExpanded && (
+                            <div className="pl-3 py-1.5 space-y-1 border-l-2 border-gray-100 dark:border-white/5 ml-3 mt-1.5">
+                                {section.children.map(child => {
+                                    const cLvl = permissions[child.id] ?? 0;
+                                    const isProjectNode = child.id.startsWith('project_');
+                                    const levelsToUse = isProjectNode ? ['None', 'Access'] : ACCESS_LEVELS;
+                                    return (
+                                        <div key={child.id} className="flex items-center justify-between py-1 px-1 rounded-lg hover:bg-gray-100/50 dark:hover:bg-white/[0.03]">
+                                            <span className="text-xs text-gray-600 dark:text-gray-400 font-medium truncate mr-2">{child.label}</span>
+                                            <div className="flex gap-1.5 shrink-0 ml-auto">
+                                                {levelsToUse.map((name, i) => {
+                                                    const isActive = isProjectNode ? (i === 0 ? cLvl === 0 : cLvl > 0) : cLvl === i;
+                                                    return (
+                                                        <button
+                                                            key={i}
+                                                            type="button"
+                                                            disabled={!editing}
+                                                            onClick={() => setLevel(child.id, isProjectNode ? (i === 0 ? 0 : 1) : i)}
+                                                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-all ${isActive
+                                                                ? 'bg-blue-600 text-white shadow-xs'
+                                                                : 'bg-gray-100 dark:bg-white/5 text-gray-400 hover:bg-gray-200'
+                                                            } ${!editing ? 'cursor-default opacity-80' : ''}`}
+                                                        >
+                                                            {name}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
 };
 
 // ─── Delete Employee Confirmation Modal ───────────────────────────────────────
@@ -174,30 +339,20 @@ const DeleteTemplateModal = ({ open, onClose, onConfirm, template, isDeleting })
 const TemplateEditorDrawer = ({ open, onClose, onSave, templateToEdit, isSaving }) => {
     const [name, setName] = useState('');
     const [permissions, setPermissions] = useState({});
+    const [permExpanded, setPermExpanded] = useState({ projects: true, parties: true });
 
     useEffect(() => {
         if (templateToEdit) {
             setName(templateToEdit.name || '');
-            const perms = templateToEdit.permissions || {};
-            setPermissions(typeof perms === 'string' ? JSON.parse(perms) : { ...perms });
+            setPermissions(normalizePermissionsMap(templateToEdit.permissions || templateToEdit.system_permissions || {}));
         } else {
             setName('');
-            const initPerms = {};
-            BASE_PAGE_TREE.forEach(node => {
-                initPerms[node.id] = 2;
-                (node.children || []).forEach(c => { initPerms[c.id] = 2; });
-            });
-            setPermissions(initPerms);
+            setPermissions(defaultPermissions(2));
         }
     }, [templateToEdit, open]);
 
     const handlePreset = (level) => {
-        const updated = {};
-        BASE_PAGE_TREE.forEach(node => {
-            updated[node.id] = level;
-            (node.children || []).forEach(c => { updated[c.id] = level; });
-        });
-        setPermissions(updated);
+        setPermissions(defaultPermissions(level));
     };
 
     const handleSubmit = (e) => {
@@ -210,7 +365,7 @@ const TemplateEditorDrawer = ({ open, onClose, onSave, templateToEdit, isSaving 
             id: templateToEdit?.id,
             name: name.trim(),
             type: 'system',
-            permissions
+            permissions: syncGroupPermissions(permissions)
         });
     };
 
@@ -301,34 +456,13 @@ const TemplateEditorDrawer = ({ open, onClose, onSave, templateToEdit, isSaving 
                             <Sliders size={14} className="text-blue-500" /> Platform Navigation Access Levels
                         </h4>
 
-                        <div className="divide-y divide-gray-100/60 dark:divide-white/[0.04]">
-                            {BASE_PAGE_TREE.map(section => {
-                                const lvl = permissions[section.id] ?? 0;
-                                return (
-                                    <div key={section.id} className="py-2 px-2 hover:bg-gray-50 dark:hover:bg-white/[0.02] rounded-md flex items-center justify-between transition-colors">
-                                        <div className="flex items-center gap-2.5 min-w-0 mr-3">
-                                            <section.icon size={15} className="text-blue-500 shrink-0" />
-                                            <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">{section.label}</span>
-                                        </div>
-                                        <div className="flex gap-1 shrink-0 ml-auto">
-                                            {ACCESS_LEVELS.map((name, i) => (
-                                                <button
-                                                    key={i}
-                                                    type="button"
-                                                    onClick={() => setPermissions(p => ({ ...p, [section.id]: i }))}
-                                                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${lvl === i
-                                                            ? i === 2 ? 'bg-emerald-600 text-white shadow-xs' : i === 1 ? 'bg-blue-600 text-white shadow-xs' : 'bg-gray-600 text-white'
-                                                            : 'bg-gray-100 dark:bg-white/5 text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10'
-                                                        }`}
-                                                >
-                                                    {name}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        <PermissionTreeList
+                            permissions={permissions}
+                            onChange={setPermissions}
+                            expanded={permExpanded}
+                            onToggleExpand={(id) => setPermExpanded(e => ({ ...e, [id]: !(e[id] ?? true) }))}
+                            showIcons
+                        />
                     </div>
 
                     {/* Submit Buttons Footer */}
@@ -582,27 +716,16 @@ const AddUserDrawer = ({ open, onClose, onAdd, onBulkUpload, onRefreshUsers, bac
     const [dragging, setDragging] = useState(false);
 
     const [permissions, setPermissions] = useState(() => defaultPermissions());
-    const [permExpanded, setPermExpanded] = useState({ projects: true, collaboration: false });
+    const [permExpanded, setPermExpanded] = useState({ projects: true, parties: true });
     const [showPerms, setShowPerms] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const dynamicPageTree = BASE_PAGE_TREE;
 
     useEffect(() => {
         setTab(initialTab);
     }, [initialTab, open]);
 
     const handleApplyTemplate = (tpl) => {
-        const sysPerms = tpl.system_permissions || tpl.permissions || {};
-        const parsed = typeof sysPerms === 'string' ? JSON.parse(sysPerms) : sysPerms;
-        const newPerms = defaultPermissions();
-        const map = { 'none': 0, 'view': 1, 'edit': 2, 'read': 1, 'write': 2 };
-
-        for (const [k, v] of Object.entries(parsed)) {
-            const num = typeof v === 'string' ? (map[v.toLowerCase()] ?? 0) : Number(v);
-            newPerms[k] = num;
-        }
-        setPermissions(newPerms);
+        setPermissions(normalizePermissionsMap(tpl.system_permissions || tpl.permissions || {}));
         toast.info(`Applied template: "${tpl.name}"`);
     };
 
@@ -628,7 +751,7 @@ const AddUserDrawer = ({ open, onClose, onAdd, onBulkUpload, onRefreshUsers, bac
                 phone_no: form.phone_no.trim(),
                 password: form.password,
                 user_type: userType,
-                system_permissions: permissions,
+                system_permissions: syncGroupPermissions(permissions),
             });
 
             setPermissions(defaultPermissions());
@@ -778,72 +901,13 @@ const AddUserDrawer = ({ open, onClose, onAdd, onBulkUpload, onRefreshUsers, bac
                                     </button>
 
                                     {showPerms && (
-                                        <div className="px-3 pb-3 pt-2 divide-y divide-gray-100/60 dark:divide-white/[0.04] border-t border-gray-100 dark:border-white/5">
-                                            {dynamicPageTree.map(section => {
-                                                const lvl = permissions[section.id] ?? 0;
-                                                return (
-                                                    <div key={section.id} className="py-2 px-1">
-                                                        <div className="flex items-center justify-between w-full">
-                                                            <div className="flex items-center gap-2.5 min-w-0 mr-3">
-                                                                <Lock size={12} className="text-gray-400 shrink-0" />
-                                                                <span className="text-xs font-semibold text-gray-700 dark:text-gray-200 truncate">{section.label}</span>
-                                                            </div>
-                                                            <div className="flex items-center gap-2 shrink-0 ml-auto">
-                                                                <div className="flex gap-1.5">
-                                                                    {ACCESS_LEVELS.map((name, i) => (
-                                                                        <button
-                                                                            key={i}
-                                                                            type="button"
-                                                                            onClick={() => setPermissions(p => ({ ...p, [section.id]: i }))}
-                                                                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${lvl === i ? 'bg-blue-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-white/5 text-gray-400 hover:bg-gray-200'}`}
-                                                                        >
-                                                                            {name}
-                                                                        </button>
-                                                                    ))}
-                                                                </div>
-                                                                {section.children.length > 0 && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setPermExpanded(e => ({ ...e, [section.id]: !e[section.id] }))}
-                                                                        className="p-1 rounded-lg text-gray-400 hover:text-gray-600 transition-colors"
-                                                                    >
-                                                                        <ChevronDown size={14} className={`transition-transform ${permExpanded[section.id] ? 'rotate-180' : ''}`} />
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                        {section.children.length > 0 && permExpanded[section.id] && (
-                                                            <div className="pl-3 py-1.5 space-y-1 border-l-2 border-gray-100 dark:border-white/5 ml-3 mt-1.5">
-                                                                {section.children.map(child => {
-                                                                    const cLvl = permissions[child.id] ?? 0;
-                                                                    const isProjectNode = child.id.startsWith('project_');
-                                                                    const levelsToUse = isProjectNode ? ['None', 'Access'] : ACCESS_LEVELS;
-                                                                    return (
-                                                                        <div key={child.id} className="flex items-center justify-between py-1 px-1 rounded-lg hover:bg-gray-100/50 dark:hover:bg-white/[0.03]">
-                                                                            <span className="text-xs text-gray-600 dark:text-gray-400 font-medium truncate mr-2">{child.label}</span>
-                                                                            <div className="flex gap-1 shrink-0 ml-auto">
-                                                                                {levelsToUse.map((name, i) => {
-                                                                                    const isActive = isProjectNode ? (i === 0 ? cLvl === 0 : cLvl > 0) : cLvl === i;
-                                                                                    return (
-                                                                                        <button
-                                                                                            key={i}
-                                                                                            type="button"
-                                                                                            onClick={() => setPermissions(p => ({ ...p, [child.id]: isProjectNode ? (i === 0 ? 0 : 1) : i }))}
-                                                                                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${isActive ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-white/5 text-gray-400 hover:bg-gray-200'}`}
-                                                                                        >
-                                                                                            {name}
-                                                                                        </button>
-                                                                                    );
-                                                                                })}
-                                                                            </div>
-                                                                        </div>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })}
+                                        <div className="px-3 pb-3 pt-2 border-t border-gray-100 dark:border-white/5">
+                                            <PermissionTreeList
+                                                permissions={permissions}
+                                                onChange={setPermissions}
+                                                expanded={permExpanded}
+                                                onToggleExpand={(id) => setPermExpanded(e => ({ ...e, [id]: !(e[id] ?? true) }))}
+                                            />
                                         </div>
                                     )}
                                 </div>
@@ -915,12 +979,10 @@ const AddUserDrawer = ({ open, onClose, onAdd, onBulkUpload, onRefreshUsers, bac
 const UserDetailDrawer = ({ canWrite, user, open, onClose, onUpdate, onDelete, initialEditing = false, backendTemplates = [] }) => {
     const [editing, setEditing] = useState(initialEditing);
     const [localUser, setLocalUser] = useState(null);
-    const [permExpanded, setPermExpanded] = useState({ projects: true });
+    const [permExpanded, setPermExpanded] = useState({ projects: true, parties: true });
     const [isSaving, setIsSaving] = useState(false);
     const [newPassword, setNewPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-
-    const dynamicPageTree = BASE_PAGE_TREE;
 
     useEffect(() => {
         setEditing(initialEditing);
@@ -930,15 +992,7 @@ const UserDetailDrawer = ({ canWrite, user, open, onClose, onUpdate, onDelete, i
 
     useEffect(() => {
         if (user) {
-            const rawPerms = user.system_permissions || user.permissions || {};
-            const basePerms = typeof rawPerms === 'string' ? JSON.parse(rawPerms) : { ...rawPerms };
-            const mappedPerms = defaultPermissions();
-            const map = { 'none': 0, 'view': 1, 'edit': 2, 'read': 1, 'write': 2 };
-
-            for (const [k, v] of Object.entries(basePerms || {})) {
-                const num = typeof v === 'string' ? (map[v.toLowerCase()] ?? 0) : Number(v);
-                mappedPerms[k] = num;
-            }
+            const mappedPerms = normalizePermissionsMap(user.system_permissions || user.permissions || {});
 
             setLocalUser({
                 ...user,
@@ -951,15 +1005,7 @@ const UserDetailDrawer = ({ canWrite, user, open, onClose, onUpdate, onDelete, i
     if (!open || !localUser) return null;
 
     const handleApplyTemplate = (tpl) => {
-        const sysPerms = tpl.system_permissions || tpl.permissions || {};
-        const parsed = typeof sysPerms === 'string' ? JSON.parse(sysPerms) : sysPerms;
-        const newPerms = defaultPermissions();
-        const map = { 'none': 0, 'view': 1, 'edit': 2, 'read': 1, 'write': 2 };
-
-        for (const [k, v] of Object.entries(parsed)) {
-            const num = typeof v === 'string' ? (map[v.toLowerCase()] ?? 0) : Number(v);
-            newPerms[k] = num;
-        }
+        const newPerms = normalizePermissionsMap(tpl.system_permissions || tpl.permissions || {});
 
         setLocalUser(u => ({ ...u, system_permissions: newPerms }));
         toast.info(`Applied template: "${tpl.name}"`);
@@ -968,7 +1014,10 @@ const UserDetailDrawer = ({ canWrite, user, open, onClose, onUpdate, onDelete, i
     const handleSave = async () => {
         setIsSaving(true);
         try {
-            const payload = { ...localUser };
+            const payload = {
+                ...localUser,
+                system_permissions: syncGroupPermissions(localUser.system_permissions || {})
+            };
             if (newPassword && newPassword.trim() !== '') {
                 payload.password = newPassword.trim();
             }
@@ -980,43 +1029,6 @@ const UserDetailDrawer = ({ canWrite, user, open, onClose, onUpdate, onDelete, i
         } finally {
             setIsSaving(false);
         }
-    };
-
-    const PermRow = ({ id, label, indent = false }) => {
-        const lvl = localUser.system_permissions?.[id] ?? 0;
-        const isProjectNode = id.startsWith('project_');
-        const levelsToUse = isProjectNode ? ['None', 'Access'] : ACCESS_LEVELS;
-
-        return (
-            <div className={`w-full flex items-center justify-between py-2 px-2 rounded-xl transition-all hover:bg-gray-50 dark:hover:bg-white/[0.03] ${indent ? 'ml-4 w-[calc(100%-1rem)]' : ''}`}>
-                <span className={`text-xs font-semibold truncate mr-3 ${indent ? 'text-gray-600 dark:text-gray-400' : 'text-gray-800 dark:text-gray-200'}`}>{label}</span>
-                <div className="flex gap-1.5 shrink-0 ml-auto">
-                    {levelsToUse.map((name, i) => {
-                        const isActive = isProjectNode ? (i === 0 ? lvl === 0 : lvl > 0) : lvl === i;
-                        return (
-                            <button
-                                key={i}
-                                type="button"
-                                disabled={!editing}
-                                onClick={() => editing && setLocalUser(u => ({
-                                    ...u,
-                                    system_permissions: {
-                                        ...u.system_permissions,
-                                        [id]: isProjectNode ? (i === 0 ? 0 : 1) : i
-                                    }
-                                }))}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${isActive
-                                        ? 'bg-blue-600 text-white shadow-xs'
-                                        : 'bg-gray-100 dark:bg-white/5 text-gray-400 hover:bg-gray-200'
-                                    } ${!editing ? 'cursor-default opacity-80' : ''}`}
-                            >
-                                {name}
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-        );
     };
 
     return (
@@ -1231,28 +1243,13 @@ const UserDetailDrawer = ({ canWrite, user, open, onClose, onUpdate, onDelete, i
                                 )}
                             </div>
 
-                            <div className="divide-y divide-gray-100/60 dark:divide-white/[0.04]">
-                                {dynamicPageTree.map(section => (
-                                    <div key={section.id} className="py-2.5 px-1">
-                                        <div className="flex items-center justify-between w-full">
-                                            <PermRow id={section.id} label={section.label} />
-                                            {section.children.length > 0 && (
-                                                <button onClick={() => setPermExpanded(e => ({ ...e, [section.id]: !e[section.id] }))}
-                                                    className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors shrink-0 ml-1">
-                                                    <ChevronDown size={14} className={`transition-transform ${permExpanded[section.id] ? 'rotate-180' : ''}`} />
-                                                </button>
-                                            )}
-                                        </div>
-                                        {section.children.length > 0 && permExpanded[section.id] && (
-                                            <div className="pl-3 py-1.5 space-y-1 border-l-2 border-gray-100 dark:border-white/5 ml-3 mt-1.5">
-                                                {section.children.map(child => (
-                                                    <PermRow key={child.id} id={child.id} label={child.label} indent />
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
+                            <PermissionTreeList
+                                permissions={localUser.system_permissions || {}}
+                                onChange={(nextPerms) => setLocalUser(u => ({ ...u, system_permissions: nextPerms }))}
+                                expanded={permExpanded}
+                                onToggleExpand={(id) => setPermExpanded(e => ({ ...e, [id]: !(e[id] ?? true) }))}
+                                editing={editing}
+                            />
                         </div>
                     )}
                 </div>
@@ -1781,12 +1778,7 @@ const AdminPage = () => {
 
     const handleAddUser = async (formData) => {
         try {
-            const backendPerms = {};
-            const map = { 0: 'none', 1: 'view', 2: 'edit' };
-            for (const [k, v] of Object.entries(formData.system_permissions || {})) {
-                if (k.toLowerCase() === 'dashboard' || k.startsWith('project_')) continue;
-                backendPerms[k] = typeof v === 'number' ? (map[v] || 'none') : v;
-            }
+            const backendPerms = toBackendPermissionsMap(formData.system_permissions || {});
 
             await adminApi.createUser({
                 ...formData,
@@ -1820,12 +1812,7 @@ const AdminPage = () => {
 
     const handleUpdateUser = async (updated) => {
         try {
-            const backendPerms = {};
-            const map = { 0: 'none', 1: 'view', 2: 'edit' };
-            for (const [k, v] of Object.entries(updated.system_permissions || {})) {
-                if (k.toLowerCase() === 'dashboard' || k.startsWith('project_')) continue;
-                backendPerms[k] = typeof v === 'number' ? (map[v] || 'none') : v;
-            }
+            const backendPerms = toBackendPermissionsMap(updated.system_permissions || {});
 
             await adminApi.updateUser(updated.id, {
                 ...updated,
@@ -1900,15 +1887,8 @@ const AdminPage = () => {
 
     const handleAssignTemplateToUsers = async (template, selectedUserIds) => {
         try {
-            const rawPerms = template.permissions || template.system_permissions || {};
-            const parsedPerms = typeof rawPerms === 'string' ? JSON.parse(rawPerms) : rawPerms;
-
-            const backendPerms = {};
-            const map = { 0: 'none', 1: 'view', 2: 'edit', 'none': 'none', 'view': 'view', 'read': 'view', 'edit': 'edit', 'write': 'edit' };
-            for (const [k, v] of Object.entries(parsedPerms)) {
-                if (k.toLowerCase() === 'dashboard' || k.startsWith('project_')) continue;
-                backendPerms[k] = typeof v === 'number' ? (map[v] || 'none') : (map[v] || 'none');
-            }
+            const normalizedPerms = normalizePermissionsMap(template.permissions || template.system_permissions || {});
+            const backendPerms = toBackendPermissionsMap(normalizedPerms);
 
             for (const uid of selectedUserIds) {
                 const user = users.find(u => u.id === uid);

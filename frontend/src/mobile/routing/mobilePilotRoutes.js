@@ -10,7 +10,6 @@ export const MOBILE_PILOT_PATHS = Object.freeze([
     '/resources',
     '/resources/bulk-upload',
     '/spreadsheets',
-    '/collaboration',
     '/admin',
     '/drawing-test',
     '/drawing-viewer',

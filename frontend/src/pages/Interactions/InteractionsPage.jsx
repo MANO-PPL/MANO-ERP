@@ -387,11 +387,15 @@ const InteractionsPage = () => {
     const [logPartyType, setLogPartyType] = useState(requestedLogPartyType);
     const [logForm, setLogForm] = useState({
         contact_id: location.state?.contactId ? String(location.state.contactId) : '',
+        cp_id: '',
         type: 'Call',
         interaction_date: new Date().toISOString().split('T')[0],
         follow_up_date: '',
         remarks: ''
     });
+    const [logContactPersons, setLogContactPersons] = useState([]);
+    const [loadingLogContacts, setLoadingLogContacts] = useState(false);
+    const contactsFetchSeqRef = useRef(0);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const effectiveContactId = partyFilter?.id || selectedContactId || '';
@@ -776,6 +780,45 @@ const InteractionsPage = () => {
         loadPartyOptions();
     }, [logModal.isOpen, loadPartyOptions, canReadClients, canReadVendors]);
 
+    useEffect(() => {
+        if (!logModal.isOpen || !logForm.contact_id) {
+            setLogContactPersons([]);
+            setLoadingLogContacts(false);
+            return;
+        }
+        const seq = ++contactsFetchSeqRef.current;
+        const preferredCpId = logModal.mode === 'followup' && logModal.sourceInteraction?.cp_id
+            ? String(logModal.sourceInteraction.cp_id)
+            : '';
+        setLoadingLogContacts(true);
+        clientApi.listContacts(logForm.contact_id)
+            .then((res) => {
+                if (contactsFetchSeqRef.current !== seq) return;
+                const list = Array.isArray(res?.contacts) ? res.contacts : [];
+                setLogContactPersons(list);
+                setLogForm((prev) => {
+                    if (String(prev.contact_id) !== String(logForm.contact_id)) return prev;
+                    const hasPreferred = preferredCpId && list.some((c) => String(c.id) === preferredCpId);
+                    const hasExisting = prev.cp_id && list.some((c) => String(c.id) === String(prev.cp_id));
+                    const primary = list.find((c) => c.is_primary) || list[0];
+                    const nextCpId = hasPreferred
+                        ? preferredCpId
+                        : hasExisting
+                            ? prev.cp_id
+                            : (primary ? String(primary.id) : '');
+                    return { ...prev, cp_id: nextCpId };
+                });
+            })
+            .catch(() => {
+                if (contactsFetchSeqRef.current !== seq) return;
+                setLogContactPersons([]);
+                setLogForm((prev) => ({ ...prev, cp_id: '' }));
+            })
+            .finally(() => {
+                if (contactsFetchSeqRef.current === seq) setLoadingLogContacts(false);
+            });
+    }, [logModal.isOpen, logModal.mode, logModal.sourceInteraction, logForm.contact_id]);
+
     const toggleArrayValue = (setter, value) => {
         const norm = String(value).trim().toLowerCase();
         setter((prev) =>
@@ -923,20 +966,42 @@ const InteractionsPage = () => {
             .sort((a, b) => a.label.localeCompare(b.label));
     }, [logPartyType, clientParties, vendorParties]);
 
+    const contactPersonOptions = useMemo(() => {
+        return logContactPersons.map((cp) => ({
+            value: String(cp.id),
+            label: [
+                cp.name,
+                cp.designation ? `(${cp.designation})` : null,
+                cp.is_primary ? '— Primary' : null
+            ].filter(Boolean).join(' ')
+        }));
+    }, [logContactPersons]);
+
+    const isLockedToParty = Boolean(partyFilter?.id);
+    const lockedPartyType = isLockedToParty
+        ? (location.state?.mode === 'vendor' || partyScope === 'vendor' ? 'vendor' : 'client')
+        : logPartyType;
+    const showCategorySwitch = logModal.mode === 'new' && !isLockedToParty && partyScope === 'all' && canWriteClients && canWriteVendors;
+
     const openNewLogModal = () => {
         const defaultPartyType =
-            partyScope === 'vendor' && canWriteVendors
+            partyFilter?.id && location.state?.mode === 'vendor' && canWriteVendors
                 ? 'vendor'
-                : partyScope === 'client' && canWriteClients
+                : partyFilter?.id && location.state?.mode === 'client' && canWriteClients
                     ? 'client'
-                    : canWriteClients
-                        ? 'client'
-                        : 'vendor';
+                    : partyScope === 'vendor' && canWriteVendors
+                        ? 'vendor'
+                        : partyScope === 'client' && canWriteClients
+                            ? 'client'
+                            : canWriteClients
+                                ? 'client'
+                                : 'vendor';
         const targetList = defaultPartyType === 'vendor' ? vendorParties : clientParties;
         const sortedOptions = [...targetList].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
         setLogPartyType(defaultPartyType);
         setLogForm({
             contact_id: partyFilter?.id || (sortedOptions[0] ? String(sortedOptions[0].id) : ''),
+            cp_id: '',
             type: 'Call',
             interaction_date: new Date().toISOString().split('T')[0],
             follow_up_date: '',
@@ -956,6 +1021,7 @@ const InteractionsPage = () => {
         }
         setLogForm({
             contact_id: String(item.contact_id || ''),
+            cp_id: item.cp_id ? String(item.cp_id) : '',
             type: item.type || 'Call',
             interaction_date: new Date().toISOString().split('T')[0],
             follow_up_date: '',
@@ -967,12 +1033,17 @@ const InteractionsPage = () => {
     const handleSubmitLog = async (e) => {
         e.preventDefault();
         if (!logForm.contact_id) {
-            toast.warning(`Please select a ${logPartyType}`);
+            toast.warning(`Please select a ${lockedPartyType}`);
+            return;
+        }
+        if (!logForm.cp_id) {
+            toast.warning('Please select a contact person (add one to the party first if none exist)');
             return;
         }
         setIsSubmitting(true);
         try {
             const res = await api.post(`/parties/${logForm.contact_id}/interactions`, {
+                cp_id: Number(logForm.cp_id),
                 type: logForm.type,
                 interaction_date: logForm.interaction_date,
                 follow_up_date: logForm.follow_up_date || null,
@@ -1120,15 +1191,15 @@ const InteractionsPage = () => {
             : []),
         {
             key: 'contact',
-            label: 'Client / Vendor',
+            label: canReadClients && canReadVendors ? 'Client / Vendor' : canReadClients ? 'Client' : 'Vendor',
             multiple: false,
             defaultValue: '',
             options: contactFilterOptions,
             selected: selectedContactId,
             onSelect: handleContactFilterSelect,
             onClear: () => handleContactFilterSelect(selectedContactId),
-            placeholder: 'All Parties',
-            searchPlaceholder: 'Search party...',
+            placeholder: canReadClients && canReadVendors ? 'All Parties' : canReadClients ? 'All Clients' : 'All Vendors',
+            searchPlaceholder: canReadClients && canReadVendors ? 'Search party...' : canReadClients ? 'Search client...' : 'Search vendor...',
             emptyLabel: 'No parties found',
             noMatchLabel: 'No matching parties'
         },
@@ -1289,7 +1360,13 @@ const InteractionsPage = () => {
                         />
                         <input
                             type="text"
-                            placeholder="Search client & vendor interactions..."
+                            placeholder={
+                                canReadClients && canReadVendors
+                                    ? 'Search client & vendor interactions...'
+                                    : canReadClients
+                                        ? 'Search client interactions...'
+                                        : 'Search vendor interactions...'
+                            }
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="w-full pl-8 pr-7 py-1.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-lg text-xs text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -1857,7 +1934,7 @@ const InteractionsPage = () => {
                         <form onSubmit={handleSubmitLog} className="space-y-3">
                             {logModal.mode === 'new' && (
                                 <div className="space-y-2.5">
-                                    {canWriteClients && canWriteVendors && (
+                                    {showCategorySwitch && (
                                         <div>
                                             <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
                                                 CATEGORY
@@ -1872,7 +1949,8 @@ const InteractionsPage = () => {
                                                         )[0];
                                                         setLogForm((p) => ({
                                                             ...p,
-                                                            contact_id: first ? String(first.id) : ''
+                                                            contact_id: first ? String(first.id) : '',
+                                                            cp_id: ''
                                                         }));
                                                     }}
                                                     className={`px-3 py-1 rounded-md transition cursor-pointer ${logPartyType === 'client'
@@ -1891,7 +1969,8 @@ const InteractionsPage = () => {
                                                         )[0];
                                                         setLogForm((p) => ({
                                                             ...p,
-                                                            contact_id: first ? String(first.id) : ''
+                                                            contact_id: first ? String(first.id) : '',
+                                                            cp_id: ''
                                                         }));
                                                     }}
                                                     className={`px-3 py-1 rounded-md transition cursor-pointer ${logPartyType === 'vendor'
@@ -1905,15 +1984,48 @@ const InteractionsPage = () => {
                                         </div>
                                     )}
 
-                                    <CustomSelect
-                                        label={logPartyType === 'vendor' ? 'VENDOR' : 'CLIENT'}
-                                        options={partyOptions}
-                                        value={logForm.contact_id}
-                                        placeholder={`Select ${logPartyType}...`}
-                                        onChange={(e) => setLogForm((p) => ({ ...p, contact_id: e.target.value }))}
-                                    />
+                                    {isLockedToParty ? (
+                                        <div>
+                                            <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                                                {lockedPartyType === 'vendor' ? 'VENDOR' : 'CLIENT'}
+                                            </label>
+                                            <div className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 text-xs font-semibold text-gray-800 dark:text-gray-200">
+                                                {partyFilter?.name}
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <CustomSelect
+                                            label={logPartyType === 'vendor' ? 'VENDOR' : 'CLIENT'}
+                                            options={partyOptions}
+                                            value={logForm.contact_id}
+                                            placeholder={`Select ${logPartyType}...`}
+                                            onChange={(e) => setLogForm((p) => ({ ...p, contact_id: e.target.value, cp_id: '' }))}
+                                        />
+                                    )}
                                 </div>
                             )}
+
+                            <div>
+                                <CustomSelect
+                                    label="CONTACT PERSON"
+                                    options={contactPersonOptions}
+                                    value={logForm.cp_id}
+                                    disabled={loadingLogContacts || contactPersonOptions.length === 0}
+                                    placeholder={
+                                        loadingLogContacts
+                                            ? 'Loading contact persons...'
+                                            : contactPersonOptions.length === 0
+                                                ? 'No contact persons available'
+                                                : 'Select contact person...'
+                                    }
+                                    onChange={(e) => setLogForm((p) => ({ ...p, cp_id: e.target.value }))}
+                                />
+                                {logForm.contact_id && !loadingLogContacts && contactPersonOptions.length === 0 && (
+                                    <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">
+                                        Add at least one contact person to this {lockedPartyType} before logging an interaction.
+                                    </p>
+                                )}
+                            </div>
 
                             <div className="grid grid-cols-2 gap-2.5">
                                 <CustomSelect
@@ -1961,7 +2073,7 @@ const InteractionsPage = () => {
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={isSubmitting}
+                                    disabled={isSubmitting || loadingLogContacts || !logForm.cp_id}
                                     className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer"
                                 >
                                     {isSubmitting

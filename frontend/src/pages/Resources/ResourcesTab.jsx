@@ -16,6 +16,7 @@ import {
     X
 } from 'lucide-react';
 import catalogApi from '../../services/resourcesApi';
+import { useAuth } from '../../context/AuthContext';
 import catalogCache from './resourcesCache';
 import { showCatalogErrorToast } from './resourcesErrors';
 import { formatMoney, getTodayDateStr, CATALOG_CATEGORY_OPTIONS } from './resourcesFormat';
@@ -43,9 +44,12 @@ export default function ResourcesTab({
     projectId = null,
     projectName = '',
     units = [],
+    canWrite: propCanWrite,
     setExtraBreadcrumbs,
     viewToggle = null
 }) {
+    const { isAdmin, hasPermission } = useAuth();
+    const canWrite = typeof propCanWrite === 'boolean' ? propCanWrite : (isAdmin || hasPermission('resources', 2));
     const [searchParams, setSearchParams] = useSearchParams();
     const [resources, setResources] = useState([]);
     const [ratesMap, setRatesMap] = useState({});
@@ -314,6 +318,7 @@ export default function ResourcesTab({
                     scope={scope}
                     projectId={projectId}
                     units={units}
+                    canWrite={canWrite}
                     onBack={handleBackFromDetail}
                     onResourceUpdated={(fresh) => {
                         catalogCache.invalidateResources(scope, projectId);
@@ -335,8 +340,8 @@ export default function ResourcesTab({
                             setSearchParams(p);
                         }
                     }}
-                    onAction={handleOpenAction}
-                    onSync={setSyncItem}
+                    onAction={canWrite ? handleOpenAction : undefined}
+                    onSync={canWrite ? setSyncItem : undefined}
                 />
 
                 {/* Reason Modals for Delete / Archive / Restore */}
@@ -391,7 +396,7 @@ export default function ResourcesTab({
                         })}
                     />
                 )}
-                actions={(
+                actions={canWrite ? (
                     <>
                         <button
                             type="button"
@@ -430,7 +435,7 @@ export default function ResourcesTab({
                             </button>
                         )}
                     </>
-                )}
+                ) : null}
             />
 
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
@@ -495,7 +500,7 @@ export default function ResourcesTab({
                                     </th>
                                     <th className="py-2.5 px-3.5">Status</th>
                                     {scope === 'project' && <th className="py-2.5 px-3.5">Sync Status</th>}
-                                    <th className="py-2.5 px-3.5 text-right">Actions</th>
+                                    {canWrite && <th className="py-2.5 px-3.5 text-right">Actions</th>}
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
@@ -596,14 +601,20 @@ export default function ResourcesTab({
                                                 <td className="py-2.5 px-3.5">
                                                     {r.parent_id ? (
                                                         isBehind ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSyncItem(r)}
-                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
-                                                                title="Master has been updated. Click to review differences and sync."
-                                                            >
-                                                                <GitCompare size={12} /> Master Changed
-                                                            </button>
+                                                            canWrite ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSyncItem(r)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
+                                                                    title="Master has been updated. Click to review differences and sync."
+                                                                >
+                                                                    <GitCompare size={12} /> Master Changed
+                                                                </button>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 uppercase tracking-wider">
+                                                                    <GitCompare size={12} /> Master Changed
+                                                                </span>
+                                                            )
                                                         ) : (
                                                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
                                                                 In Sync (v{r.synced_version})
@@ -616,43 +627,45 @@ export default function ResourcesTab({
                                                     )}
                                                 </td>
                                             )}
-                                            <td className="py-2.5 px-3.5 text-right space-x-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleSelectResource(r, { startEditing: true })}
-                                                    className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                    title="Open Details & Edit"
-                                                >
-                                                    <Edit2 size={14} />
-                                                </button>
-                                                {r.status === 'active' ? (
+                                            {canWrite && (
+                                                <td className="py-2.5 px-3.5 text-right space-x-1">
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleOpenAction(r, 'archive')}
-                                                        className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                        title="Archive Resource"
+                                                        onClick={() => handleSelectResource(r, { startEditing: true })}
+                                                        className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                        title="Open Details & Edit"
                                                     >
-                                                        <Archive size={14} />
+                                                        <Edit2 size={14} />
                                                     </button>
-                                                ) : (
+                                                    {r.status === 'active' ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenAction(r, 'archive')}
+                                                            className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                            title="Archive Resource"
+                                                        >
+                                                            <Archive size={14} />
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenAction(r, 'restore')}
+                                                            className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                            title="Restore Resource"
+                                                        >
+                                                            <RotateCcw size={14} />
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleOpenAction(r, 'restore')}
-                                                        className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                        title="Restore Resource"
+                                                        onClick={() => handleOpenAction(r, 'delete')}
+                                                        className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                        title="Delete Resource (Blocked if in use)"
                                                     >
-                                                        <RotateCcw size={14} />
+                                                        <Trash2 size={14} />
                                                     </button>
-                                                )}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleOpenAction(r, 'delete')}
-                                                    className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                    title="Delete Resource (Blocked if in use)"
-                                                >
-                                                    <Trash2 size={14} />
-                                                </button>
-                                            </td>
+                                                </td>
+                                            )}
                                         </tr>
                                     );
                                 })}
@@ -663,21 +676,23 @@ export default function ResourcesTab({
             </div>
 
             {/* Import from Master Dialog */}
-            <ImportMasterDialog
-                isOpen={isImportModalOpen}
-                entityType="resource"
-                projectId={projectId}
-                projectName={projectName}
-                existingProjectItems={resources}
-                onClose={() => setIsImportModalOpen(false)}
-                onSuccess={() => {
-                    catalogCache.invalidateResources(scope, projectId);
-                    loadResources(true);
-                }}
-            />
+            {canWrite && (
+                <ImportMasterDialog
+                    isOpen={isImportModalOpen}
+                    entityType="resource"
+                    projectId={projectId}
+                    projectName={projectName}
+                    existingProjectItems={resources}
+                    onClose={() => setIsImportModalOpen(false)}
+                    onSuccess={() => {
+                        catalogCache.invalidateResources(scope, projectId);
+                        loadResources(true);
+                    }}
+                />
+            )}
 
             {/* Sync Review Modal */}
-            {syncItem && (
+            {canWrite && syncItem && (
                 <SyncReviewModal
                     isOpen={Boolean(syncItem)}
                     entityType="resource"
@@ -693,15 +708,17 @@ export default function ResourcesTab({
             )}
 
             {/* Import from Project Modal (Master Scope) */}
-            <ImportFromProjectDialog
-                isOpen={isImportFromProjectOpen}
-                existingMasterItems={resources}
-                onClose={() => setIsImportFromProjectOpen(false)}
-                onSuccess={() => {
-                    catalogCache.invalidateResources('master');
-                    loadResources(true);
-                }}
-            />
+            {canWrite && (
+                <ImportFromProjectDialog
+                    isOpen={isImportFromProjectOpen}
+                    existingMasterItems={resources}
+                    onClose={() => setIsImportFromProjectOpen(false)}
+                    onSuccess={() => {
+                        catalogCache.invalidateResources('master');
+                        loadResources(true);
+                    }}
+                />
+            )}
 
             {/* Reason Modals for Delete / Archive / Restore */}
             {reasonModalElement}

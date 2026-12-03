@@ -29,6 +29,7 @@ import {
     Wrench
 } from 'lucide-react';
 import catalogApi from '../../services/resourcesApi';
+import { useAuth } from '../../context/AuthContext';
 import catalogCache from './resourcesCache';
 import { showCatalogErrorToast } from './resourcesErrors';
 import { formatMoney, formatQuantity, formatDatePlain, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './resourcesFormat';
@@ -43,13 +44,16 @@ export default function ActivityDetailPage({
     scope = 'master',
     projectId = null,
     units = [],
+    canWrite: propCanWrite,
     onBack,
     onActivityUpdated,
     onActivityCreated,
     onAction,
     onSync
 }) {
-    const isNew = Boolean(initialActivity?.isNew);
+    const { isAdmin, hasPermission } = useAuth();
+    const canWrite = typeof propCanWrite === 'boolean' ? propCanWrite : (isAdmin || hasPermission('resources', 2));
+    const isNew = canWrite && Boolean(initialActivity?.isNew);
     const [activity, setActivity] = useState(initialActivity || {});
     const [activeSection, setActiveSection] = useState('calculator'); // 'calculator' | 'norms' | 'changelog'
     const [showDetails, setShowDetails] = useState(true); // Toggle to collapse/expand activity details panel
@@ -58,7 +62,7 @@ export default function ActivityDetailPage({
     const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
 
     // ─── Edit Activity Mode State ─────────────────────────────────────────────
-    const [isEditing, setIsEditing] = useState(Boolean(initialActivity?.isNew || initialActivity?.startEditing));
+    const [isEditing, setIsEditing] = useState(Boolean(canWrite && (initialActivity?.isNew || initialActivity?.startEditing)));
     const [editCode, setEditCode] = useState(initialActivity?.code || '');
     const [editName, setEditName] = useState(initialActivity?.name || '');
     const [editCategory, setEditCategory] = useState(initialActivity?.category || '');
@@ -768,7 +772,7 @@ export default function ActivityDetailPage({
                             </>
                         ) : (
                             <>
-                                {scope === 'project' && isBehind && onSync && (
+                                {canWrite && scope === 'project' && isBehind && onSync && (
                                     <button
                                         type="button"
                                         onClick={() => onSync(activity)}
@@ -797,16 +801,18 @@ export default function ActivityDetailPage({
                                     )}
                                 </button>
 
-                                <button
-                                    type="button"
-                                    onClick={enterEditMode}
-                                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gh-subtle dark:hover:bg-gh-hover text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gh-border transition-colors cursor-pointer shadow-2xs"
-                                >
-                                    <Edit2 size={12} />
-                                    <span>Edit</span>
-                                </button>
+                                {canWrite && (
+                                    <button
+                                        type="button"
+                                        onClick={enterEditMode}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gh-subtle dark:hover:bg-gh-hover text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gh-border transition-colors cursor-pointer shadow-2xs"
+                                    >
+                                        <Edit2 size={12} />
+                                        <span>Edit</span>
+                                    </button>
+                                )}
 
-                                {onAction && (
+                                {canWrite && onAction && (
                                     activity.status === 'active' ? (
                                         <button
                                             type="button"
@@ -1100,36 +1106,40 @@ export default function ActivityDetailPage({
                                                     <Maximize2 size={13} className="text-gray-500" />
                                                     <span>View Fullscreen</span>
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowImageMenu(false);
-                                                        fileInputRef.current?.click();
-                                                    }}
-                                                    disabled={uploadingImage}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
-                                                >
-                                                    <Camera size={13} className="text-gray-500" />
-                                                    <span>Change Photo</span>
-                                                </button>
-                                                <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowImageMenu(false);
-                                                        handleRemoveImage();
-                                                    }}
-                                                    disabled={uploadingImage}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left transition-colors cursor-pointer"
-                                                >
-                                                    <Trash2 size={13} />
-                                                    <span>Remove Photo</span>
-                                                </button>
+                                                {canWrite && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setShowImageMenu(false);
+                                                                fileInputRef.current?.click();
+                                                            }}
+                                                            disabled={uploadingImage}
+                                                            className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
+                                                        >
+                                                            <Camera size={13} className="text-gray-500" />
+                                                            <span>Change Photo</span>
+                                                        </button>
+                                                        <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setShowImageMenu(false);
+                                                                handleRemoveImage();
+                                                            }}
+                                                            disabled={uploadingImage}
+                                                            className="w-full flex items-center gap-2 px-3 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left transition-colors cursor-pointer"
+                                                        >
+                                                            <Trash2 size={13} />
+                                                            <span>Remove Photo</span>
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
                                         )}
                                     </div>
                                 </>
-                            ) : (
+                            ) : canWrite ? (
                                 <button
                                     type="button"
                                     onClick={() => fileInputRef.current?.click()}
@@ -1154,6 +1164,13 @@ export default function ActivityDetailPage({
                                         </>
                                     )}
                                 </button>
+                            ) : (
+                                <div className="w-full h-full min-h-[220px] border-2 border-dashed border-gray-200 dark:border-gh-border rounded-2xl flex flex-col items-center justify-center gap-2 p-6 text-gray-400 bg-gray-50/50 dark:bg-gh-subtle/40">
+                                    <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-gh-border/50 flex items-center justify-center">
+                                        <Camera size={20} className="text-gray-400" />
+                                    </div>
+                                    <span className="text-xs font-medium text-gray-500 dark:text-gray-400">No photo available</span>
+                                </div>
                             )}
                             <input
                                 ref={fileInputRef}
@@ -1506,6 +1523,7 @@ export default function ActivityDetailPage({
                 {activeSection === 'norms' && (
                     <div className="space-y-6">
                         {/* Add Norm Line Form */}
+                        {canWrite && (
                         <div className="bg-gray-50 dark:bg-gh-subtle p-4 rounded-xl border border-gray-200 dark:border-gh-border">
                             <h4 className="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-1.5">
                                 <Plus size={14} className="text-blue-500" />
@@ -1651,6 +1669,7 @@ export default function ActivityDetailPage({
                                 </div>
                             </form>
                         </div>
+                        )}
 
                         {/* Existing Norms Table */}
                         <div className="space-y-2">
@@ -1677,7 +1696,7 @@ export default function ActivityDetailPage({
                                                 <th className="py-2.5 px-3 font-mono">Wastage %</th>
                                                 <th className="py-2.5 px-3">Effective Period</th>
                                                 <th className="py-2.5 px-3">Note</th>
-                                                <th className="py-2.5 px-3 text-right">Actions</th>
+                                                {canWrite && <th className="py-2.5 px-3 text-right">Actions</th>}
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
@@ -1715,27 +1734,29 @@ export default function ActivityDetailPage({
                                                     <td className="py-2.5 px-3 text-[11px] text-gray-500">
                                                         {n.note || '—'}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right space-x-1">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenCorrectNorm(n)}
-                                                            className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                            title="Correct Norm"
-                                                        >
-                                                            <Edit2 size={13} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setRemovingNorm(n);
-                                                                setIsRemoveNormModalOpen(true);
-                                                            }}
-                                                            className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                            title="Remove Norm"
-                                                        >
-                                                            <Trash2 size={13} />
-                                                        </button>
-                                                    </td>
+                                                    {canWrite && (
+                                                        <td className="py-2.5 px-3 text-right space-x-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenCorrectNorm(n)}
+                                                                className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Correct Norm"
+                                                            >
+                                                                <Edit2 size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setRemovingNorm(n);
+                                                                    setIsRemoveNormModalOpen(true);
+                                                                }}
+                                                                className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Remove Norm"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </td>
+                                                    )}
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -1767,7 +1788,7 @@ export default function ActivityDetailPage({
             )}
 
             {/* ─── MODAL: CORRECT NORM LINE ─────────────────────────────────── */}
-            {isCorrectNormModalOpen && correctingNorm && (
+            {canWrite && isCorrectNormModalOpen && correctingNorm && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
                     <div className="relative w-full max-w-md bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-xl shadow-2xl p-5 max-h-[90vh] overflow-y-auto">
                         <button

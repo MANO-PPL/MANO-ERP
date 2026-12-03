@@ -7,7 +7,6 @@ import {
     CheckCircle2,
     ChevronRight,
     FileSpreadsheet,
-    MessageSquare,
     Plus,
     ShieldAlert,
     ShieldCheck,
@@ -153,14 +152,6 @@ export default function MobileDashboard({ authOverride, onNavigate }) {
                             Create Project
                         </button>
                     )}
-                    <button
-                        type="button"
-                        onClick={() => go('/collaboration')}
-                        className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-gray-200 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gh-border dark:text-gh-text dark:hover:bg-gh-card"
-                    >
-                        <MessageSquare size={15} className="text-purple-600 dark:text-purple-400" />
-                        Team Chat
-                    </button>
                     <button
                         type="button"
                         onClick={() => go('/spreadsheets')}
