@@ -2,7 +2,6 @@ export const MOBILE_NAV_ITEMS = Object.freeze([
     { id: 'dashboard', label: 'Dashboard', path: '/', pageId: 'dashboard', icon: 'dashboard' },
     { id: 'projects', label: 'Projects', path: '/projects', pageId: 'projects', icon: 'projects' },
     { id: 'spreadsheets', label: 'Spreadsheets', path: '/spreadsheets', pageId: 'spreadsheets', icon: 'spreadsheets' },
-    { id: 'collaboration', label: 'Collaboration', path: '/collaboration', pageId: 'collaboration', icon: 'collaboration' },
     { id: 'admin', label: 'Employee', path: '/admin', pageId: 'admin', icon: 'admin' },
 ]);
 

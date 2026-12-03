@@ -25,9 +25,10 @@ import {
     User,
     Wrench
 } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import { showCatalogErrorToast } from './catalogErrors';
-import { formatMoney, formatDatePlain, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
+import catalogApi from '../../services/resourcesApi';
+import { useAuth } from '../../context/AuthContext';
+import { showCatalogErrorToast } from './resourcesErrors';
+import { formatMoney, formatDatePlain, getTodayDateStr, CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './resourcesFormat';
 import { customToast } from '../../utils/toast';
 import ReasonModal from './ReasonModal';
 import ChangeLogSection from './ChangeLogSection';
@@ -38,13 +39,16 @@ export default function ResourceDetailPage({
     scope = 'master',
     projectId = null,
     units = [],
+    canWrite: propCanWrite,
     onBack,
     onResourceUpdated,
     onResourceCreated,
     onAction,
     onSync
 }) {
-    const isNew = Boolean(initialResource?.isNew);
+    const { isAdmin, hasPermission } = useAuth();
+    const canWrite = typeof propCanWrite === 'boolean' ? propCanWrite : (isAdmin || hasPermission('resources', 2));
+    const isNew = canWrite && Boolean(initialResource?.isNew);
     const [resource, setResource] = useState(initialResource || {});
     const [activeTab, setActiveTab] = useState('rates'); // 'rates' | 'packaging' | 'history'
     const [showDetails, setShowDetails] = useState(true); // Toggle to collapse/expand resource details panel
@@ -54,7 +58,7 @@ export default function ResourceDetailPage({
     const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
 
     // ─── Edit Mode State ──────────────────────────────────────────────────────
-    const [isEditing, setIsEditing] = useState(Boolean(initialResource?.isNew || initialResource?.startEditing));
+    const [isEditing, setIsEditing] = useState(Boolean(canWrite && (initialResource?.isNew || initialResource?.startEditing)));
     const [editKind, setEditKind] = useState(initialResource?.kind || 'material');
     const [editCategory, setEditCategory] = useState(initialResource?.category || '');
     const [editCode, setEditCode] = useState(initialResource?.code || '');
@@ -636,7 +640,7 @@ export default function ResourceDetailPage({
                             </>
                         ) : (
                             <>
-                                {scope === 'project' && isBehind && onSync && (
+                                {canWrite && scope === 'project' && isBehind && onSync && (
                                     <button
                                         type="button"
                                         onClick={() => onSync(resource)}
@@ -665,16 +669,18 @@ export default function ResourceDetailPage({
                                     )}
                                 </button>
 
-                                <button
-                                    type="button"
-                                    onClick={() => enterEditMode()}
-                                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gh-subtle dark:hover:bg-gh-hover text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gh-border transition-colors cursor-pointer shadow-2xs"
-                                >
-                                    <Edit2 size={12} />
-                                    <span>Edit</span>
-                                </button>
+                                {canWrite && (
+                                    <button
+                                        type="button"
+                                        onClick={() => enterEditMode()}
+                                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gh-subtle dark:hover:bg-gh-hover text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gh-border transition-colors cursor-pointer shadow-2xs"
+                                    >
+                                        <Edit2 size={12} />
+                                        <span>Edit</span>
+                                    </button>
+                                )}
 
-                                {onAction && (
+                                {canWrite && onAction && (
                                     resource.status === 'active' ? (
                                         <button
                                             type="button"
@@ -1031,36 +1037,40 @@ export default function ResourceDetailPage({
                                                     <Maximize2 size={13} className="text-gray-500" />
                                                     <span>View Fullscreen</span>
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowImageMenu(false);
-                                                        fileInputRef.current?.click();
-                                                    }}
-                                                    disabled={uploadingImage}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
-                                                >
-                                                    <Camera size={13} className="text-gray-500" />
-                                                    <span>Change Photo</span>
-                                                </button>
-                                                <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowImageMenu(false);
-                                                        handleRemoveImage();
-                                                    }}
-                                                    disabled={uploadingImage}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left transition-colors cursor-pointer"
-                                                >
-                                                    <Trash2 size={13} />
-                                                    <span>Remove Photo</span>
-                                                </button>
+                                                {canWrite && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setShowImageMenu(false);
+                                                                fileInputRef.current?.click();
+                                                            }}
+                                                            disabled={uploadingImage}
+                                                            className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
+                                                        >
+                                                            <Camera size={13} className="text-gray-500" />
+                                                            <span>Change Photo</span>
+                                                        </button>
+                                                        <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setShowImageMenu(false);
+                                                                handleRemoveImage();
+                                                            }}
+                                                            disabled={uploadingImage}
+                                                            className="w-full flex items-center gap-2 px-3 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left transition-colors cursor-pointer"
+                                                        >
+                                                            <Trash2 size={13} />
+                                                            <span>Remove Photo</span>
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
                                         )}
                                     </div>
                                 </>
-                            ) : (
+                            ) : canWrite ? (
                                 <button
                                     type="button"
                                     onClick={() => fileInputRef.current?.click()}
@@ -1085,6 +1095,13 @@ export default function ResourceDetailPage({
                                         </>
                                     )}
                                 </button>
+                            ) : (
+                                <div className="w-full h-full min-h-[220px] border-2 border-dashed border-gray-200 dark:border-gh-border rounded-2xl flex flex-col items-center justify-center gap-2 p-6 text-gray-400 bg-gray-50/50 dark:bg-gh-subtle/40">
+                                    <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-gh-border/50 flex items-center justify-center">
+                                        <Camera size={20} className="text-gray-400" />
+                                    </div>
+                                    <span className="text-xs font-medium text-gray-500 dark:text-gray-400">No photo available</span>
+                                </div>
                             )}
                             <input
                                 ref={fileInputRef}
@@ -1181,18 +1198,20 @@ export default function ResourceDetailPage({
                                 )}
                             </div>
 
-                            <button
-                                type="button"
-                                onClick={() => setShowAddRateForm(!showAddRateForm)}
-                                className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs"
-                            >
-                                <Plus size={12} />
-                                {showAddRateForm ? 'Close' : 'Add Rate'}
-                            </button>
+                            {canWrite && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAddRateForm(!showAddRateForm)}
+                                    className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs"
+                                >
+                                    <Plus size={12} />
+                                    {showAddRateForm ? 'Close' : 'Add Rate'}
+                                </button>
+                            )}
                         </div>
 
                         {/* Add Rate Form */}
-                        {showAddRateForm && (
+                        {canWrite && showAddRateForm && (
                             <form onSubmit={handleAddRate} className="p-4 rounded-xl border border-gray-200 dark:border-gh-border bg-gray-50/60 dark:bg-gh-subtle/30 space-y-3 animate-fade-in">
                                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                                     <div>
@@ -1285,20 +1304,20 @@ export default function ResourceDetailPage({
                                         <th className="py-2 px-3.5">Rate / Unit</th>
                                         <th className="py-2 px-3.5">Effective Window</th>
                                         <th className="py-2 px-3.5">Reference</th>
-                                        <th className="py-2 px-3.5 text-right">Actions</th>
+                                        {canWrite && <th className="py-2 px-3.5 text-right">Actions</th>}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
                                     {ratesLoading ? (
                                         <tr>
-                                            <td colSpan={5} className="py-8 text-center text-gray-400">
+                                            <td colSpan={canWrite ? 5 : 4} className="py-8 text-center text-gray-400">
                                                 <Loader2 size={18} className="animate-spin mx-auto mb-1 text-blue-500" />
                                                 Loading rates...
                                             </td>
                                         </tr>
                                     ) : rates.length === 0 ? (
                                         <tr>
-                                            <td colSpan={5} className="py-8 text-center text-gray-400 italic">
+                                            <td colSpan={canWrite ? 5 : 4} className="py-8 text-center text-gray-400 italic">
                                                 No rates recorded yet.
                                             </td>
                                         </tr>
@@ -1341,32 +1360,34 @@ export default function ResourceDetailPage({
                                                     <td className="py-2.5 px-3.5 text-gray-600 dark:text-gray-400">
                                                         {r.note || <span className="italic text-gray-400">—</span>}
                                                     </td>
-                                                    <td className="py-2.5 px-3.5 text-right space-x-1">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setCorrectingRate(r);
-                                                                setCorrectRateValue(String(r.rate));
-                                                                setCorrectRateFrom(formatDatePlain(r.effective_from));
-                                                                setCorrectRateTo(r.effective_to ? formatDatePlain(r.effective_to) : '');
-                                                                setCorrectRateNote(r.note || '');
-                                                                setIsCorrectRateModalOpen(true);
-                                                            }}
-                                                            className="px-2 py-0.5 rounded text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setRemovingRate(r);
-                                                                setIsRemoveRateModalOpen(true);
-                                                            }}
-                                                            className="px-2 py-0.5 rounded text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
-                                                        >
-                                                            Remove
-                                                        </button>
-                                                    </td>
+                                                    {canWrite && (
+                                                        <td className="py-2.5 px-3.5 text-right space-x-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setCorrectingRate(r);
+                                                                    setCorrectRateValue(String(r.rate));
+                                                                    setCorrectRateFrom(formatDatePlain(r.effective_from));
+                                                                    setCorrectRateTo(r.effective_to ? formatDatePlain(r.effective_to) : '');
+                                                                    setCorrectRateNote(r.note || '');
+                                                                    setIsCorrectRateModalOpen(true);
+                                                                }}
+                                                                className="px-2 py-0.5 rounded text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                                                            >
+                                                                Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setRemovingRate(r);
+                                                                    setIsRemoveRateModalOpen(true);
+                                                                }}
+                                                                className="px-2 py-0.5 rounded text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                                                            >
+                                                                Remove
+                                                            </button>
+                                                        </td>
+                                                    )}
                                                 </tr>
                                             );
                                         })
@@ -1385,18 +1406,20 @@ export default function ResourceDetailPage({
                                 Trade Packaging Rules
                             </span>
 
-                            <button
-                                type="button"
-                                onClick={() => setShowAddConvForm(!showAddConvForm)}
-                                className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs"
-                            >
-                                <Plus size={12} />
-                                {showAddConvForm ? 'Close' : 'Add Unit'}
-                            </button>
+                            {canWrite && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAddConvForm(!showAddConvForm)}
+                                    className="flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-xs"
+                                >
+                                    <Plus size={12} />
+                                    {showAddConvForm ? 'Close' : 'Add Unit'}
+                                </button>
+                            )}
                         </div>
 
                         {/* Add Conversion Form */}
-                        {showAddConvForm && (
+                        {canWrite && showAddConvForm && (
                             <form onSubmit={handleAddConversion} className="p-4 rounded-xl border border-gray-200 dark:border-gh-border bg-gray-50/60 dark:bg-gh-subtle/30 space-y-3 animate-fade-in">
                                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                                     <div>
@@ -1494,20 +1517,20 @@ export default function ResourceDetailPage({
                                         <th className="py-2 px-3.5">Packaging Unit</th>
                                         <th className="py-2 px-3.5">Ratio to Base</th>
                                         <th className="py-2 px-3.5">Note</th>
-                                        <th className="py-2 px-3.5 text-right">Action</th>
+                                        {canWrite && <th className="py-2 px-3.5 text-right">Action</th>}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
                                     {conversionsLoading ? (
                                         <tr>
-                                            <td colSpan={4} className="py-8 text-center text-gray-400">
+                                            <td colSpan={canWrite ? 4 : 3} className="py-8 text-center text-gray-400">
                                                 <Loader2 size={18} className="animate-spin mx-auto mb-1 text-blue-500" />
                                                 Loading packaging units...
                                             </td>
                                         </tr>
                                     ) : conversions.length === 0 ? (
                                         <tr>
-                                            <td colSpan={4} className="py-8 text-center text-gray-400 italic">
+                                            <td colSpan={canWrite ? 4 : 3} className="py-8 text-center text-gray-400 italic">
                                                 No packaging units declared for this resource.
                                             </td>
                                         </tr>
@@ -1523,19 +1546,21 @@ export default function ResourceDetailPage({
                                                 <td className="py-2.5 px-3.5 text-gray-600 dark:text-gray-400">
                                                     {c.reason || <span className="italic text-gray-400">—</span>}
                                                 </td>
-                                                <td className="py-2.5 px-3.5 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setRemovingConv(c);
-                                                            setIsRemoveConvModalOpen(true);
-                                                        }}
-                                                        className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                        title="Remove"
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </td>
+                                                {canWrite && (
+                                                    <td className="py-2.5 px-3.5 text-right">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setRemovingConv(c);
+                                                                setIsRemoveConvModalOpen(true);
+                                                            }}
+                                                            className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                            title="Remove"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </td>
+                                                )}
                                             </tr>
                                         ))
                                     )}

@@ -13,10 +13,12 @@ export default function PartyViewToggle({
     const navigate = useNavigate();
 
     const tabs = [
-        { key: 'client', label: 'Clients', disabled: !canReadClients },
-        { key: 'vendor', label: 'Vendors', disabled: !canReadVendors },
-        { key: 'interactions', label: 'Interactions', disabled: !canReadClients && !canReadVendors }
-    ];
+        canReadClients && { key: 'client', label: 'Clients' },
+        canReadVendors && { key: 'vendor', label: 'Vendors' },
+        (canReadClients || canReadVendors) && { key: 'interactions', label: 'Interactions' }
+    ].filter(Boolean);
+
+    if (tabs.length === 0) return null;
 
     const handleClick = (key) => {
         if (key === activeTab) return;
@@ -40,8 +42,7 @@ export default function PartyViewToggle({
                         key={tab.key}
                         type="button"
                         onClick={() => handleClick(tab.key)}
-                        disabled={tab.disabled}
-                        className={`px-2.5 py-1 rounded-md transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                        className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                             isActive
                                 ? 'bg-white dark:bg-[#161b22] text-blue-600 dark:text-blue-400 shadow-xs font-bold'
                                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'

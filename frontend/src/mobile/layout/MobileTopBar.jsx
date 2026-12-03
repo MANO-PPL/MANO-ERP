@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, List, LogOut, Menu, MessageSquare, Moon, Sun, User } from 'lucide-react';
+import { ChevronDown, List, LogOut, Menu, Moon, Sun, User } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from 'next-themes';
 import { useAuth } from '../../context/AuthContext';
@@ -26,7 +26,6 @@ const PAGE_TITLES = {
     '/clients/bulk-upload': 'Client Bulk Upload',
     '/resources': 'Resources',
     '/resources/bulk-upload': 'Resource Bulk Upload',
-    '/collaboration': 'Collaboration',
     '/admin': 'Admin Settings',
     '/spreadsheets': 'Spreadsheets',
     '/profile': 'My Profile',
@@ -184,20 +183,6 @@ export default function MobileTopBar({ menuButtonRef, navigationOpen, onOpenNavi
                             <List size={17} aria-hidden="true" />
                         </button>
                     )}
-
-                    <button
-                        type="button"
-                        aria-label="Chat and Collaboration"
-                        onClick={() => navigate('/collaboration')}
-                        className={`inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-gh-hover ${
-                            location.pathname === '/collaboration'
-                                ? 'text-[#5B60F6] dark:text-[#5B60F6]'
-                                : 'text-gray-600 dark:text-gh-muted'
-                        }`}
-                        title="Chat & Collaboration"
-                    >
-                        <MessageSquare size={16} aria-hidden="true" />
-                    </button>
 
                     <button
                         type="button"

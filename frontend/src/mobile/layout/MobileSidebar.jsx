@@ -7,7 +7,6 @@ import {
     CircleGauge,
     FileSpreadsheet,
     MapPinned,
-    MessageCircle,
     ShieldCheck,
     Users,
     X,
@@ -23,7 +22,6 @@ const ICONS = {
     clients: Users,
     resources: Boxes,
     spreadsheets: FileSpreadsheet,
-    collaboration: MessageCircle,
     admin: ShieldCheck,
 };
 

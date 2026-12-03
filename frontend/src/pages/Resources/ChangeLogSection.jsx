@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { History, ChevronDown, ChevronRight, User, Clock, Loader2 } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import { formatDatePlain } from './catalogFormat';
+import catalogApi from '../../services/resourcesApi';
+import { formatDatePlain } from './resourcesFormat';
 
 export default function ChangeLogSection({ entity, entityType, entityId }) {
     const targetEntity = entity || entityType;

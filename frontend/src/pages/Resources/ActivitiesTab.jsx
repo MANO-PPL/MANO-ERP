@@ -14,16 +14,17 @@ import {
     Loader2,
     X
 } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import catalogCache from './catalogCache';
-import { showCatalogErrorToast } from './catalogErrors';
-import { CATALOG_CATEGORY_OPTIONS } from './catalogFormat';
+import catalogApi from '../../services/resourcesApi';
+import { useAuth } from '../../context/AuthContext';
+import catalogCache from './resourcesCache';
+import { showCatalogErrorToast } from './resourcesErrors';
+import { CATALOG_CATEGORY_OPTIONS } from './resourcesFormat';
 import { customToast } from '../../utils/toast';
 import ActivityDetailPage from './ActivityDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
 import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
-import CatalogToolbar from './CatalogToolbar';
+import CatalogToolbar from './ResourcesToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
 import CategoryBadge from './CategoryBadge';
 import FilterPopover, {
@@ -42,9 +43,12 @@ export default function ActivitiesTab({
     projectId = null,
     projectName = '',
     units = [],
+    canWrite: propCanWrite,
     setExtraBreadcrumbs,
     viewToggle = null
 }) {
+    const { isAdmin, hasPermission } = useAuth();
+    const canWrite = typeof propCanWrite === 'boolean' ? propCanWrite : (isAdmin || hasPermission('resources', 2));
     const [searchParams, setSearchParams] = useSearchParams();
     const [activities, setActivities] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -205,6 +209,7 @@ export default function ActivitiesTab({
                     scope={scope}
                     projectId={projectId}
                     units={units}
+                    canWrite={canWrite}
                     onBack={handleBackFromDetail}
                     onActivityUpdated={(fresh) => {
                         catalogCache.invalidateActivities(scope, projectId);
@@ -226,8 +231,8 @@ export default function ActivitiesTab({
                             setSearchParams(p);
                         }
                     }}
-                    onAction={handleOpenAction}
-                    onSync={setSyncItem}
+                    onAction={canWrite ? handleOpenAction : undefined}
+                    onSync={canWrite ? setSyncItem : undefined}
                 />
 
                 {/* Reason Modal (Archive / Restore / Delete) */}
@@ -287,7 +292,7 @@ export default function ActivitiesTab({
                         })}
                     />
                 )}
-                actions={(
+                actions={canWrite ? (
                     <>
                         <button
                             type="button"
@@ -320,7 +325,7 @@ export default function ActivitiesTab({
                             </button>
                         )}
                     </>
-                )}
+                ) : null}
             />
 
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
@@ -465,14 +470,20 @@ export default function ActivitiesTab({
                                                 <td className="py-2.5 px-3.5">
                                                     {a.parent_id ? (
                                                         isBehind ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setSyncItem(a)}
-                                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
-                                                                title="Master has been updated. Click to review differences and sync."
-                                                            >
-                                                                <GitCompare size={12} /> Master Changed
-                                                            </button>
+                                                            canWrite ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSyncItem(a)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
+                                                                    title="Master has been updated. Click to review differences and sync."
+                                                                >
+                                                                    <GitCompare size={12} /> Master Changed
+                                                                </button>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 uppercase tracking-wider">
+                                                                    <GitCompare size={12} /> Master Changed
+                                                                </span>
+                                                            )
                                                         ) : (
                                                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
                                                                 In Sync (v{a.synced_version})
@@ -494,41 +505,45 @@ export default function ActivitiesTab({
                                                 >
                                                     <Calculator size={15} />
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleSelectActivity(a, { startEditing: true })}
-                                                    className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                    title="Edit Activity"
-                                                >
-                                                    <Edit2 size={15} />
-                                                </button>
-                                                {a.status === 'active' ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleOpenAction(a, 'archive')}
-                                                        className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                        title="Archive Activity"
-                                                    >
-                                                        <Archive size={15} />
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleOpenAction(a, 'restore')}
-                                                        className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                        title="Restore Activity"
-                                                    >
-                                                        <RotateCcw size={15} />
-                                                    </button>
+                                                {canWrite && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSelectActivity(a, { startEditing: true })}
+                                                            className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                            title="Edit Activity"
+                                                        >
+                                                            <Edit2 size={15} />
+                                                        </button>
+                                                        {a.status === 'active' ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenAction(a, 'archive')}
+                                                                className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Archive Activity"
+                                                            >
+                                                                <Archive size={15} />
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenAction(a, 'restore')}
+                                                                className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Restore Activity"
+                                                            >
+                                                                <RotateCcw size={15} />
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenAction(a, 'delete')}
+                                                            className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                            title="Delete Activity (Blocked if in use)"
+                                                        >
+                                                            <Trash2 size={15} />
+                                                        </button>
+                                                    </>
                                                 )}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleOpenAction(a, 'delete')}
-                                                    className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                    title="Delete Activity (Blocked if in use)"
-                                                >
-                                                    <Trash2 size={15} />
-                                                </button>
                                             </td>
                                         </tr>
                                     );
@@ -540,33 +555,37 @@ export default function ActivitiesTab({
             </div>
 
             {/* Import from Master Dialog */}
-            <ImportMasterDialog
-                isOpen={isImportModalOpen}
-                entityType="activity"
-                projectId={projectId}
-                projectName={projectName}
-                existingProjectItems={activities}
-                onClose={() => setIsImportModalOpen(false)}
-                onSuccess={() => {
-                    catalogCache.invalidateActivities(scope, projectId);
-                    loadActivities(true);
-                }}
-            />
+            {canWrite && (
+                <ImportMasterDialog
+                    isOpen={isImportModalOpen}
+                    entityType="activity"
+                    projectId={projectId}
+                    projectName={projectName}
+                    existingProjectItems={activities}
+                    onClose={() => setIsImportModalOpen(false)}
+                    onSuccess={() => {
+                        catalogCache.invalidateActivities(scope, projectId);
+                        loadActivities(true);
+                    }}
+                />
+            )}
 
             {/* Import from Project Dialog (Master Scope) */}
-            <ImportFromProjectDialog
-                isOpen={isImportFromProjectOpen}
-                entityType="activity"
-                existingMasterItems={activities}
-                onClose={() => setIsImportFromProjectOpen(false)}
-                onSuccess={() => {
-                    catalogCache.invalidateActivities('master');
-                    loadActivities(true);
-                }}
-            />
+            {canWrite && (
+                <ImportFromProjectDialog
+                    isOpen={isImportFromProjectOpen}
+                    entityType="activity"
+                    existingMasterItems={activities}
+                    onClose={() => setIsImportFromProjectOpen(false)}
+                    onSuccess={() => {
+                        catalogCache.invalidateActivities('master');
+                        loadActivities(true);
+                    }}
+                />
+            )}
 
             {/* Sync Review Modal */}
-            {syncItem && (
+            {canWrite && syncItem && (
                 <SyncReviewModal
                     isOpen={Boolean(syncItem)}
                     entityType="activity"

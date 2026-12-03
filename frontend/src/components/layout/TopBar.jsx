@@ -103,7 +103,7 @@ const TopBar = () => {
       case '/projects': return 'Projects';
       case '/vendor-client-list': return 'Parties';
       case '/interactions': return 'Interactions';
-      case '/catalog': return 'Resources';
+      case '/resources': return 'Resources';
       case '/settings': return 'Settings';
       default: {
         const seg = location.pathname.replace('/', '');

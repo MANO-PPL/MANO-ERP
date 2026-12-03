@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import catalogApi from '../../services/catalogApi';
+import catalogApi from '../../services/resourcesApi';
+import { useAuth } from '../../context/AuthContext';
 import { useBreadcrumbs } from '../../context/BreadcrumbContext';
-import { CATALOG_TAB_ITEMS } from '../../config/breadcrumbRoutes';
-import { showCatalogErrorToast } from './catalogErrors';
-import CatalogToolbar, { CatalogViewToggle } from './CatalogToolbar';
+import { RESOURCES_TAB_ITEMS } from '../../config/breadcrumbRoutes';
+import { showCatalogErrorToast } from './resourcesErrors';
+import CatalogToolbar, { CatalogViewToggle } from './ResourcesToolbar';
 import ResourcesTab from './ResourcesTab';
 import ActivitiesTab from './ActivitiesTab';
 import UnitsTab from './UnitsTab';
@@ -14,6 +15,8 @@ import UnitsTab from './UnitsTab';
  * Simplified, fast, zero redundant header banners.
  */
 export default function CatalogPage() {
+    const { isAdmin, hasPermission } = useAuth();
+    const canWrite = isAdmin || hasPermission('resources', 2);
     const [searchParams, setSearchParams] = useSearchParams();
     const resParam = searchParams.get('res');
     const actParam = searchParams.get('act');
@@ -61,7 +64,7 @@ export default function CatalogPage() {
         setSearchParams(nextParams);
     }, [searchParams, setSearchParams]);
 
-    const activeTabMeta = CATALOG_TAB_ITEMS.find((t) => t.id === activeTab) || CATALOG_TAB_ITEMS[0];
+    const activeTabMeta = RESOURCES_TAB_ITEMS.find((t) => t.id === activeTab) || RESOURCES_TAB_ITEMS[0];
     const detailParam = resParam || actParam;
 
     useBreadcrumbs(
@@ -69,8 +72,8 @@ export default function CatalogPage() {
             const items = [
                 {
                     label: 'Resources',
-                    to: '/catalog',
-                    children: CATALOG_TAB_ITEMS.map(({ label, to }) => ({ label, to }))
+                    to: '/resources',
+                    children: RESOURCES_TAB_ITEMS.map(({ label, to }) => ({ label, to }))
                 },
                 {
                     label: activeTabMeta.label,
@@ -107,6 +110,7 @@ export default function CatalogPage() {
                 <ResourcesTab
                     scope="master"
                     units={units}
+                    canWrite={canWrite}
                     setExtraBreadcrumbs={setExtraBreadcrumbs}
                     viewToggle={viewToggle}
                 />
@@ -119,6 +123,7 @@ export default function CatalogPage() {
                 <ActivitiesTab
                     scope="master"
                     units={units}
+                    canWrite={canWrite}
                     setExtraBreadcrumbs={setExtraBreadcrumbs}
                     viewToggle={viewToggle}
                 />
@@ -132,6 +137,7 @@ export default function CatalogPage() {
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
                     <UnitsTab
                         units={units}
+                        canWrite={canWrite}
                         onUnitsUpdated={loadUnits}
                     />
                 </div>

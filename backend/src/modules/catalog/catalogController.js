@@ -84,9 +84,12 @@ export function assertMasterWritePermission(req, module = 'resources') {
     if (typeof permissions === 'string') {
         try { permissions = JSON.parse(permissions); } catch (_) { permissions = {}; }
     }
-    const role = module === 'units'
-        ? (permissions?.units ?? permissions?.resources ?? permissions?.materials ?? permissions?.['Material Management'] ?? 'none')
-        : (permissions?.resources ?? permissions?.materials ?? permissions?.['Material Management'] ?? 'none');
+    const hasExplicitResourcesPerm = permissions?.resources !== undefined && permissions?.resources !== null && permissions?.resources !== '';
+    const role = hasExplicitResourcesPerm
+        ? permissions.resources
+        : module === 'units'
+        ? (permissions?.units ?? permissions?.catalog ?? permissions?.materials ?? permissions?.['Material Management'] ?? 'none')
+        : (permissions?.catalog ?? permissions?.materials ?? permissions?.['Material Management'] ?? 'none');
 
     if (role !== null && role !== undefined && role !== 'none' && role !== 0) {
         const roleStr = String(role).toLowerCase().trim();
@@ -1051,6 +1054,7 @@ export async function importResourceToProject(req, res) {
 
 export async function promoteResourceToMaster(req, res) {
     try {
+        assertMasterWritePermission(req);
         const resourceId = Number(req.params.id);
         const options = req.body || {};
         const data = await catalogService.promoteResourceToMaster(
@@ -1065,6 +1069,7 @@ export async function promoteResourceToMaster(req, res) {
 
 export async function promoteActivityToMaster(req, res) {
     try {
+        assertMasterWritePermission(req);
         const activityId = Number(req.params.id);
         const options = req.body || {};
         const data = await catalogService.promoteActivityToMaster(

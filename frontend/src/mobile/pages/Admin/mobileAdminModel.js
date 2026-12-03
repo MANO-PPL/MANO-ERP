@@ -1,14 +1,11 @@
 export const SYSTEM_PERMISSION_TREE = Object.freeze([
     { id: 'projects', label: 'Projects' },
-    { id: 'vendors', label: 'Vendors' },
-    { id: 'clients', label: 'Clients' },
+    { id: 'parties', label: 'Parties', hideParentControls: true, children: [
+        { id: 'clients', label: 'Clients' },
+        { id: 'vendors', label: 'Vendors' },
+    ] },
     { id: 'resources', label: 'Resources' },
     { id: 'spreadsheets', label: 'Spreadsheets' },
-    { id: 'units', label: 'Units' },
-    { id: 'collaboration', label: 'Collaboration', children: [
-        { id: 'collaboration.chat', label: 'Chat' },
-        { id: 'collaboration.calendar', label: 'Calendar' },
-    ] },
     { id: 'admin', label: 'Admin' },
 ]);
 
@@ -32,7 +29,13 @@ export function normalizePermissionLevel(value) {
 
 export function defaultSystemPermissions(source = {}) {
     const parsed = parsePermissionMap(source);
-    return Object.fromEntries(SYSTEM_PERMISSION_KEYS.map((key) => [key, normalizePermissionLevel(parsed[key])]));
+    const result = Object.fromEntries(SYSTEM_PERMISSION_KEYS.map((key) => [key, normalizePermissionLevel(parsed[key])]));
+    SYSTEM_PERMISSION_TREE.forEach((group) => {
+        if (group.hideParentControls && group.children?.length) {
+            result[group.id] = Math.max(...group.children.map((child) => result[child.id] ?? 0));
+        }
+    });
+    return result;
 }
 
 export function serializeSystemPermissions(source = {}) {

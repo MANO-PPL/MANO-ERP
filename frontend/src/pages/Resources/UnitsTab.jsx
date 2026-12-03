@@ -14,9 +14,10 @@ import {
     Info,
     Search
 } from 'lucide-react';
-import catalogApi from '../../services/catalogApi';
-import catalogCache from './catalogCache';
-import { showCatalogErrorToast } from './catalogErrors';
+import catalogApi from '../../services/resourcesApi';
+import { useAuth } from '../../context/AuthContext';
+import catalogCache from './resourcesCache';
+import { showCatalogErrorToast } from './resourcesErrors';
 import { customToast } from '../../utils/toast';
 import ConfirmModal from '../../components/ConfirmModal';
 
@@ -150,8 +151,11 @@ export const CATEGORY_CONFIG = {
 
 export default function UnitsTab({
     units = [],
+    canWrite: propCanWrite,
     onUnitsUpdated
 }) {
+    const { isAdmin, hasPermission } = useAuth();
+    const canWrite = typeof propCanWrite === 'boolean' ? propCanWrite : (isAdmin || hasPermission('resources', 2));
     // Partition units into real physical metric dimensions and packaging/trade measures
     const physicalMetricUnits = useMemo(() => units.filter(u => !isPackagingUnit(u)), [units]);
     const packagingUnits = useMemo(() => units.filter(u => isPackagingUnit(u)), [units]);
@@ -548,14 +552,16 @@ export default function UnitsTab({
                             </div>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={openCreatePhysicalUnit}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
-                        >
-                            <Plus size={14} />
-                            Add Metric Unit
-                        </button>
+                        {canWrite && (
+                            <button
+                                type="button"
+                                onClick={openCreatePhysicalUnit}
+                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
+                            >
+                                <Plus size={14} />
+                                Add Metric Unit
+                            </button>
+                        )}
                     </div>
 
                     {/* Category Filter Pills & Search */}
@@ -649,22 +655,26 @@ export default function UnitsTab({
                                                                 <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 mr-1">
                                                                     Custom
                                                                 </span>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => openEditUnit(u)}
-                                                                    className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                    title="Edit Unit"
-                                                                >
-                                                                    <Edit2 size={13} />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setUnitToDelete(u)}
-                                                                    className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                    title="Delete Unit"
-                                                                >
-                                                                    <Trash2 size={13} />
-                                                                </button>
+                                                                {canWrite && (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => openEditUnit(u)}
+                                                                            className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                            title="Edit Unit"
+                                                                        >
+                                                                            <Edit2 size={13} />
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setUnitToDelete(u)}
+                                                                            className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                            title="Delete Unit"
+                                                                        >
+                                                                            <Trash2 size={13} />
+                                                                        </button>
+                                                                    </>
+                                                                )}
                                                             </div>
                                                         ) : (
                                                             <span className="inline-flex items-center gap-1 text-[10px] text-gray-400 font-medium">
@@ -702,14 +712,16 @@ export default function UnitsTab({
                             </div>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={openCreatePackagingUnit}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
-                        >
-                            <Plus size={14} />
-                            Add Packaging Unit
-                        </button>
+                        {canWrite && (
+                            <button
+                                type="button"
+                                onClick={openCreatePackagingUnit}
+                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
+                            >
+                                <Plus size={14} />
+                                Add Packaging Unit
+                            </button>
+                        )}
                     </div>
 
                     {/* Explanatory Info Card */}
@@ -778,22 +790,26 @@ export default function UnitsTab({
                                                                 <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 mr-1">
                                                                     Custom
                                                                 </span>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => openEditUnit(u)}
-                                                                    className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                    title="Edit Unit"
-                                                                >
-                                                                    <Edit2 size={13} />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setUnitToDelete(u)}
-                                                                    className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                    title="Delete Unit"
-                                                                >
-                                                                    <Trash2 size={13} />
-                                                                </button>
+                                                                {canWrite && (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => openEditUnit(u)}
+                                                                            className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                            title="Edit Unit"
+                                                                        >
+                                                                            <Edit2 size={13} />
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setUnitToDelete(u)}
+                                                                            className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                            title="Delete Unit"
+                                                                        >
+                                                                            <Trash2 size={13} />
+                                                                        </button>
+                                                                    </>
+                                                                )}
                                                             </div>
                                                         ) : (
                                                             <span className="inline-flex items-center gap-1 text-[10px] text-gray-400 font-medium">
@@ -813,7 +829,7 @@ export default function UnitsTab({
             </div>
 
             {/* Create/Edit Unit Modal */}
-            {isUnitModalOpen && (
+            {canWrite && isUnitModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
                     <div className="relative w-full max-w-lg bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-xl shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
                         <button
@@ -1040,25 +1056,27 @@ export default function UnitsTab({
             )}
 
             {/* ─── Delete Confirmation Modal ─────────────────────────────────── */}
-            <ConfirmModal
-                isOpen={Boolean(unitToDelete)}
-                onClose={() => setUnitToDelete(null)}
-                onConfirm={handleConfirmDeleteUnit}
-                title={`Delete Custom Unit "${unitToDelete?.code}"?`}
-                message={
-                    <span>
-                        Are you sure you want to permanently delete custom unit <strong className="text-gray-900 dark:text-white">{unitToDelete?.name} ({unitToDelete?.code})</strong>?
-                        <br />
-                        <span className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 block">
-                            Units can only be deleted if they are not in use by any resource, activity norm, commercial rate, or packaging conversion.
+            {canWrite && (
+                <ConfirmModal
+                    isOpen={Boolean(unitToDelete)}
+                    onClose={() => setUnitToDelete(null)}
+                    onConfirm={handleConfirmDeleteUnit}
+                    title={`Delete Custom Unit "${unitToDelete?.code}"?`}
+                    message={
+                        <span>
+                            Are you sure you want to permanently delete custom unit <strong className="text-gray-900 dark:text-white">{unitToDelete?.name} ({unitToDelete?.code})</strong>?
+                            <br />
+                            <span className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 block">
+                                Units can only be deleted if they are not in use by any resource, activity norm, commercial rate, or packaging conversion.
+                            </span>
                         </span>
-                    </span>
-                }
-                confirmText="Delete Unit"
-                cancelText="Cancel"
-                variant="danger"
-                isLoading={deletingUnit}
-            />
+                    }
+                    confirmText="Delete Unit"
+                    cancelText="Cancel"
+                    variant="danger"
+                    isLoading={deletingUnit}
+                />
+            )}
         </div>
     );
 }

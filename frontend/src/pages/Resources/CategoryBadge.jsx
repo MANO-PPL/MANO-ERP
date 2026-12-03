@@ -14,7 +14,7 @@ import {
     Receipt,
     Layers
 } from 'lucide-react';
-import { CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './catalogFormat';
+import { CATALOG_CATEGORY_OPTIONS, formatCategoryLabel } from './resourcesFormat';
 
 export const CATEGORY_ICON_MAP = {
     civil_works: Building2,
