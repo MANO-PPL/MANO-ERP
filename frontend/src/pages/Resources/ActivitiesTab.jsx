@@ -19,7 +19,7 @@ import catalogCache from './resourcesCache';
 import { showCatalogErrorToast } from './resourcesErrors';
 import { CATALOG_CATEGORY_OPTIONS } from './resourcesFormat';
 import { customToast } from '../../utils/toast';
-import ActivityDetailPage from './ActivityDetailPage';
+import CatalogDetailPage from './CatalogDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
 import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
@@ -286,18 +286,19 @@ export default function ActivitiesTab({
         }
     };
 
-    // When an activity is selected, enter full-page ActivityDetailPage
+    // When an activity is selected, enter full-page CatalogDetailPage
     if (selectedActivity) {
         return (
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
-                <ActivityDetailPage
-                    activity={selectedActivity}
+                <CatalogDetailPage
+                    type="activity"
+                    entity={selectedActivity}
                     scope={scope}
                     projectId={projectId}
                     units={units}
                     canWrite={canWrite}
                     onBack={handleBackFromDetail}
-                    onActivityUpdated={(fresh) => {
+                    onUpdated={(fresh) => {
                         catalogCache.invalidateActivities(scope, projectId);
                         loadActivities(true);
                         if (fresh?.code) {
@@ -307,7 +308,7 @@ export default function ActivitiesTab({
                             setSearchParams(p);
                         }
                     }}
-                    onActivityCreated={(created) => {
+                    onCreated={(created) => {
                         catalogCache.invalidateActivities(scope, projectId);
                         loadActivities(true);
                         if (created?.code) {
@@ -396,7 +397,7 @@ export default function ActivitiesTab({
                                 className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
                             >
                                 <Download size={13} className="text-indigo-500" />
-                                <span>Import from Project</span>
+                                <span>Import</span>
                             </button>
                         )}
 

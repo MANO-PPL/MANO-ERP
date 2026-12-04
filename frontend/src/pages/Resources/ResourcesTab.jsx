@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     Plus,
@@ -20,7 +20,7 @@ import catalogCache from './resourcesCache';
 import { showCatalogErrorToast } from './resourcesErrors';
 import { formatMoney, getTodayDateStr, CATALOG_CATEGORY_OPTIONS } from './resourcesFormat';
 import { customToast } from '../../utils/toast';
-import ResourceDetailPage from './ResourceDetailPage';
+import CatalogDetailPage from './CatalogDetailPage';
 import ImportMasterDialog from './ImportMasterDialog';
 import SyncReviewModal from './SyncReviewModal';
 import ReasonModal from './ReasonModal';
@@ -60,16 +60,26 @@ export default function ResourcesTab({
     const [filters, setFilters] = useState(() => ({ ...DEFAULT_CATALOG_FILTERS }));
     const [statusFilter, setStatusFilter] = useState('active'); // 'all' | 'active' | 'archived'
     const [sortConfig, setSortConfig] = useState(() => ({ ...DEFAULT_CATALOG_SORT }));
-    const [categories, setCategories] = useState(CATALOG_CATEGORY_OPTIONS);
+    const [categories, setCategories] = useState(() => catalogCache.getCategories() || CATALOG_CATEGORY_OPTIONS);
 
     useEffect(() => {
+        const cachedCats = catalogCache.getCategories();
+        if (cachedCats && cachedCats.length > 0) {
+            setCategories(cachedCats);
+            return;
+        }
         catalogApi.listCategories().then(list => {
-            if (Array.isArray(list) && list.length > 0) setCategories(list);
+            if (Array.isArray(list) && list.length > 0) {
+                catalogCache.setCategories(list);
+                setCategories(list);
+            }
         }).catch(() => {});
     }, []);
 
     // Modals & Details
     const [selectedResource, setSelectedResource] = useState(null);
+    const selectedResourceRef = useRef(null);
+    const hoverPrefetchTimerRef = useRef(null);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     const [syncItem, setSyncItem] = useState(null);
     const [isImportFromProjectOpen, setIsImportFromProjectOpen] = useState(false);
@@ -110,9 +120,11 @@ export default function ResourcesTab({
 
         if (missing.length === 0) return;
 
-        // Fetch uncached rates in parallel batches of 5 to avoid overwhelming connection pool
+        // Fetch uncached rates in parallel batches of 5, pausing immediately when a detail view opens
+        // so ResourceDetailPage rate/conversion calls never wait behind background list requests.
         const batchSize = 5;
         for (let i = 0; i < missing.length; i += batchSize) {
+            if (selectedResourceRef.current) break;
             const batch = missing.slice(i, i + batchSize);
             await Promise.all(batch.map(async (r) => {
                 try {
@@ -126,6 +138,17 @@ export default function ResourcesTab({
             }));
         }
     }, [todayStr]);
+
+    useEffect(() => {
+        selectedResourceRef.current = selectedResource;
+        if (!selectedResource && resources.length > 0) {
+            loadRatesInBackground(resources);
+        }
+    }, [selectedResource, resources, loadRatesInBackground]);
+
+    useEffect(() => () => {
+        if (hoverPrefetchTimerRef.current) clearTimeout(hoverPrefetchTimerRef.current);
+    }, []);
 
     // Load Resources (uses in-memory cache on tab switch; fetches once per scope)
     const loadResources = useCallback(async (forceRefresh = false) => {
@@ -152,8 +175,11 @@ export default function ResourcesTab({
             setResources(list);
             setLoading(false);
 
-            // Fetch current rates in background
-            loadRatesInBackground(list);
+            // Fetch current rates in background only while staying on the list view
+            const resParam = searchParams.get('res');
+            if (!selectedResourceRef.current && !resParam) {
+                loadRatesInBackground(list);
+            }
         } catch (err) {
             showCatalogErrorToast(err, 'Failed to load resources');
             setLoading(false);
@@ -166,6 +192,12 @@ export default function ResourcesTab({
 
     // Handlers for opening and closing resource detail page
     const handleSelectResource = useCallback((r, extra = {}) => {
+        if (hoverPrefetchTimerRef.current) {
+            clearTimeout(hoverPrefetchTimerRef.current);
+            hoverPrefetchTimerRef.current = null;
+        }
+        selectedResourceRef.current = { ...r, ...extra };
+        catalogCache.prefetchResourceDetails(r.id);
         setSelectedResource({ ...r, ...extra });
         const p = new URLSearchParams(searchParams);
         p.set('res', r.code);
@@ -423,18 +455,19 @@ export default function ResourcesTab({
         />
     );
 
-    // When a resource is selected, enter full-page ResourceDetailPage
+    // When a resource is selected, enter full-page CatalogDetailPage
     if (selectedResource) {
         return (
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
-                <ResourceDetailPage
-                    resource={selectedResource}
+                <CatalogDetailPage
+                    type="resource"
+                    entity={selectedResource}
                     scope={scope}
                     projectId={projectId}
                     units={units}
                     canWrite={canWrite}
                     onBack={handleBackFromDetail}
-                    onResourceUpdated={(fresh) => {
+                    onUpdated={(fresh) => {
                         catalogCache.invalidateResources(scope, projectId);
                         loadResources(true);
                         if (fresh?.code) {
@@ -444,7 +477,7 @@ export default function ResourcesTab({
                             setSearchParams(p);
                         }
                     }}
-                    onResourceCreated={(created) => {
+                    onCreated={(created) => {
                         catalogCache.invalidateResources(scope, projectId);
                         loadResources(true);
                         if (created?.code) {
@@ -534,7 +567,7 @@ export default function ResourcesTab({
                                 className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-bold transition cursor-pointer"
                             >
                                 <Download size={13} className="text-indigo-500" />
-                                <span>Import from Project</span>
+                                <span>Import</span>
                             </button>
                         )}
 
@@ -574,6 +607,18 @@ export default function ResourcesTab({
                     return (
                         <tr
                             key={r.id}
+                            onMouseEnter={() => {
+                                if (hoverPrefetchTimerRef.current) clearTimeout(hoverPrefetchTimerRef.current);
+                                hoverPrefetchTimerRef.current = setTimeout(() => {
+                                    catalogCache.prefetchResourceDetails(r.id);
+                                }, 80);
+                            }}
+                            onMouseLeave={() => {
+                                if (hoverPrefetchTimerRef.current) {
+                                    clearTimeout(hoverPrefetchTimerRef.current);
+                                    hoverPrefetchTimerRef.current = null;
+                                }
+                            }}
                             onClick={() => {
                                 if (window.getSelection?.()?.toString().trim()) return;
                                 handleSelectResource(r);

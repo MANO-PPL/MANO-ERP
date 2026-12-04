@@ -12,7 +12,7 @@ import { toast } from 'react-toastify';
 import { adminApi } from '../../services/adminApi';
 
 import EmployeeDirectory from './EmployeeDirectory';
-import { AssignmentFields } from './ReferenceManager';
+import { AssignmentFields, ReferenceManager } from './ReferenceManager';
 import { useAuth } from '../../context/AuthContext';
 import { downloadEmployeeTemplate } from '../../utils/employeeTemplate';
 import EmployeeBulkUpload from './EmployeeBulkUpload';
@@ -1702,6 +1702,7 @@ const AdminPage = () => {
     const { isAdmin } = useAuth();
     const canWrite = isAdmin;
 
+    const [manageReferences, setManageReferences] = useState(false);
     const [mainTab, setMainTab] = useState('employees'); // 'employees' or 'templates'
     const [users, setUsers] = useState([]);
 
@@ -1979,6 +1980,7 @@ const AdminPage = () => {
             {mainTab === 'employees' ? (
                 <EmployeeDirectory users={users} loading={isLoadingUsers} canWrite={canWrite}
                     onOpen={openViewUser} onDelete={setDeletingUser}
+                    onManage={() => setManageReferences(true)}
                     onCreate={() => { setDrawerTab('form'); setAddOpen(true); }}
                     onBulk={() => { setDrawerTab('bulk'); setAddOpen(true); }} />
             ) : (
@@ -2004,6 +2006,7 @@ const AdminPage = () => {
                 />
             )}
 
+            {manageReferences && canWrite && <ReferenceManager onClose={() => setManageReferences(false)} onChanged={fetchUsers} />}
             {/* Employee Drawers & Modals */}
             <AddUserDrawer
                 open={addOpen}
