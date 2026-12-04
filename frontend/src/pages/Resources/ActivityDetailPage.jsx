@@ -38,6 +38,7 @@ import ReasonModal from './ReasonModal';
 import ChangeLogSection from './ChangeLogSection';
 import { PACKAGING_UNIT_CODES } from './ActivityDetailView';
 import CategoryBadge from './CategoryBadge';
+import ImageAdjustModal from '../../components/ImageAdjustModal';
 
 export default function ActivityDetailPage({
     activity: initialActivity,
@@ -121,8 +122,13 @@ export default function ActivityDetailPage({
     const [uploadingImage, setUploadingImage] = useState(false);
     const [showImageMenu, setShowImageMenu] = useState(false);
     const [showLightbox, setShowLightbox] = useState(false);
+    const [adjustSource, setAdjustSource] = useState(null);
     const fileInputRef = useRef(null);
     const imageMenuRef = useRef(null);
+    const adjustUrlRef = useRef(null);
+    const pendingPreviewUrlRef = useRef(null);
+    const optimisticUrlRef = useRef(null);
+    const uploadSeqRef = useRef(0);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -141,6 +147,9 @@ export default function ActivityDetailPage({
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
             document.removeEventListener('keydown', handleKeyDown);
+            if (adjustUrlRef.current) URL.revokeObjectURL(adjustUrlRef.current);
+            if (pendingPreviewUrlRef.current) URL.revokeObjectURL(pendingPreviewUrlRef.current);
+            if (optimisticUrlRef.current) URL.revokeObjectURL(optimisticUrlRef.current);
         };
     }, []);
 
@@ -164,14 +173,16 @@ export default function ActivityDetailPage({
             });
             const updated = (list || []).find(a => a.id === activity.id);
             if (updated) {
-                setActivity(updated);
+                const preservedUrl = optimisticUrlRef.current;
+                const merged = preservedUrl ? { ...updated, image_url: preservedUrl } : updated;
+                setActivity(merged);
                 setEditCode(updated.code);
                 setEditName(updated.name);
                 setEditCategory(updated.category || '');
                 setEditOutputUnitId(String(updated.output_unit_id));
                 setEditDescription(updated.description || '');
                 setEditRemarks(updated.remarks || '');
-                return updated;
+                return merged;
             }
         } catch (_) {}
     };
@@ -628,6 +639,93 @@ export default function ActivityDetailPage({
     const isBehind = scope === 'project' && activity.parent_id && Number(activity.master_version) > Number(activity.synced_version || 0);
 
     // ─── Image Upload Handlers ──────────────────────────────────────────────
+    const clearAdjustSource = () => {
+        if (adjustUrlRef.current) {
+            URL.revokeObjectURL(adjustUrlRef.current);
+            adjustUrlRef.current = null;
+        }
+        setAdjustSource(null);
+    };
+
+    const setPendingImage = (file) => {
+        if (pendingPreviewUrlRef.current) {
+            URL.revokeObjectURL(pendingPreviewUrlRef.current);
+            pendingPreviewUrlRef.current = null;
+        }
+        if (file) {
+            const url = URL.createObjectURL(file);
+            pendingPreviewUrlRef.current = url;
+            setPendingImageFile(file);
+            setPendingImagePreview(url);
+        } else {
+            setPendingImageFile(null);
+            setPendingImagePreview(null);
+        }
+    };
+
+    const commitUploadedImage = async (file) => {
+        if (isNew) {
+            setPendingImage(file);
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            return;
+        }
+
+        if (!activity?.id) return;
+        const seq = ++uploadSeqRef.current;
+        const previousImageUrl = activity.image_url;
+        if (optimisticUrlRef.current) {
+            URL.revokeObjectURL(optimisticUrlRef.current);
+            optimisticUrlRef.current = null;
+        }
+        const localUrl = URL.createObjectURL(file);
+        optimisticUrlRef.current = localUrl;
+        setActivity(prev => ({ ...prev, image_url: localUrl }));
+
+        try {
+            setUploadingImage(true);
+            const updated = await catalogApi.uploadActivityImage(activity.id, file);
+            if (seq !== uploadSeqRef.current) {
+                URL.revokeObjectURL(localUrl);
+                return;
+            }
+            if (updated?.image_url) {
+                const swapRemote = () => {
+                    if (seq !== uploadSeqRef.current) {
+                        URL.revokeObjectURL(localUrl);
+                        return;
+                    }
+                    setActivity(prev => (prev?.image_url === localUrl ? { ...prev, image_url: updated.image_url } : prev));
+                    if (optimisticUrlRef.current === localUrl) {
+                        URL.revokeObjectURL(localUrl);
+                        optimisticUrlRef.current = null;
+                    }
+                };
+                const preload = new Image();
+                preload.onload = swapRemote;
+                preload.onerror = swapRemote;
+                preload.src = updated.image_url;
+                customToast.success('Activity image updated successfully', 'Image Saved');
+                if (onActivityUpdated) onActivityUpdated();
+            }
+        } catch (err) {
+            if (seq === uploadSeqRef.current) {
+                setActivity(prev => (prev?.image_url === localUrl ? { ...prev, image_url: previousImageUrl } : prev));
+                if (optimisticUrlRef.current === localUrl) {
+                    URL.revokeObjectURL(localUrl);
+                    optimisticUrlRef.current = null;
+                }
+                showCatalogErrorToast(err, 'Failed to upload image');
+            } else {
+                URL.revokeObjectURL(localUrl);
+            }
+        } finally {
+            if (seq === uploadSeqRef.current) {
+                setUploadingImage(false);
+            }
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+    };
+
     const handleImageUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -637,47 +735,53 @@ export default function ActivityDetailPage({
             return;
         }
 
-        if (isNew) {
-            setPendingImageFile(file);
-            setPendingImagePreview(URL.createObjectURL(file));
-            if (fileInputRef.current) fileInputRef.current.value = '';
+        if (file.type === 'image/gif') {
+            customToast.info('GIFs are uploaded as-is', 'GIF Upload');
+            await commitUploadedImage(file);
             return;
         }
 
-        if (!activity?.id) return;
-        try {
-            setUploadingImage(true);
-            const updated = await catalogApi.uploadActivityImage(activity.id, file);
-            if (updated) {
-                setActivity(prev => ({ ...prev, image_url: updated.image_url }));
-                customToast.success('Activity image updated successfully', 'Image Saved');
-                if (onActivityUpdated) onActivityUpdated();
-            }
-        } catch (err) {
-            showCatalogErrorToast(err, 'Failed to upload image');
-        } finally {
-            setUploadingImage(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
+        if (adjustUrlRef.current) {
+            URL.revokeObjectURL(adjustUrlRef.current);
         }
+        const url = URL.createObjectURL(file);
+        adjustUrlRef.current = url;
+        setAdjustSource({ file, url });
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    const handleAdjustApply = async (file) => {
+        clearAdjustSource();
+        await commitUploadedImage(file);
     };
 
     const handleRemoveImage = async () => {
         if (isNew) {
-            setPendingImageFile(null);
-            setPendingImagePreview(null);
+            setPendingImage(null);
+            setShowImageMenu(false);
+            setShowLightbox(false);
             return;
         }
         if (!activity?.id) return;
+        const seq = ++uploadSeqRef.current;
+        if (optimisticUrlRef.current) {
+            URL.revokeObjectURL(optimisticUrlRef.current);
+            optimisticUrlRef.current = null;
+        }
+        const previousImageUrl = activity.image_url;
+        setActivity(prev => ({ ...prev, image_url: null }));
+        setShowImageMenu(false);
+        setShowLightbox(false);
+        catalogCache.invalidateActivities(scope, projectId);
+        customToast.success('Activity image removed', 'Image Removed');
         try {
-            setUploadingImage(true);
             await catalogApi.removeActivityImage(activity.id);
-            setActivity(prev => ({ ...prev, image_url: null }));
-            customToast.success('Activity image removed', 'Image Removed');
             if (onActivityUpdated) onActivityUpdated();
         } catch (err) {
+            if (seq === uploadSeqRef.current) {
+                setActivity(prev => (prev?.image_url === null ? { ...prev, image_url: previousImageUrl } : prev));
+            }
             showCatalogErrorToast(err, 'Failed to remove image');
-        } finally {
-            setUploadingImage(false);
         }
     };
 
@@ -746,6 +850,7 @@ export default function ActivityDetailPage({
                                             onBack();
                                         } else {
                                             setIsEditing(false);
+                                            setShowImageMenu(false);
                                             setEditCode(activity.code || '');
                                             setEditName(activity.name || '');
                                             setEditCategory(activity.category || '');
@@ -846,305 +951,299 @@ export default function ActivityDetailPage({
                             <img
                                 src={activity.image_url}
                                 alt=""
-                                className="w-5 h-5 rounded-md object-cover border border-gray-200 dark:border-gh-border shrink-0"
+                                className="w-5 h-5 rounded-md object-contain bg-white border border-gray-200 dark:border-gh-border shrink-0"
                             />
                         )}
                         <span>Category: <strong className="text-gray-800 dark:text-gray-200">{formatCategoryLabel(activity.category, categories)}</strong></span>
                         <span>&bull;</span>
                         <span>Output: <strong className="font-mono text-gray-800 dark:text-gray-200">{activity.output_unit_code || '—'}</strong> ({activity.output_unit_name || 'Unit'})</span>
                         <span>&bull;</span>
-                        <span>Scope: <strong className="text-gray-800 dark:text-gray-200">{activity.project_id ? `Project #${activity.project_id}` : 'Master Standard'}</strong></span>
+                        <span>Recipe: <strong className="text-blue-600 dark:text-blue-400">{normsLoading ? 'Loading...' : `${norms.length} lines`}</strong></span>
                         <span>&bull;</span>
                         <span>Unit Cost: <strong className="font-mono text-gray-800 dark:text-gray-200">{calculating || !costData ? 'Computing...' : `₹ ${formatMoney(costData?.total || 0)} / ${activity.output_unit_code || 'unit'}`}</strong></span>
                         <span>&bull;</span>
-                        <span>Recipe: <strong className="text-blue-600 dark:text-blue-400">{normsLoading ? 'Loading...' : `${norms.length} lines`}</strong></span>
+                        <span>Scope: <strong className="text-gray-800 dark:text-gray-200">{activity.project_id ? `Project #${activity.project_id}` : 'Master Standard'}</strong></span>
                     </div>
                 ) : (
                     /* Unified 2-Column Specs + Right Image Card (Exact same layout for View, Edit, and Create) */
-                    <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-stretch pt-2">
+                    <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start pt-2">
                         {/* Left: Technical Specifications (2-Column Grid) */}
                         <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-2 gap-x-8 lg:gap-x-12 gap-y-3.5">
-                            {/* Left Column */}
-                            <div className="space-y-3">
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
-                                        Activity Code {(isEditing || isNew) && <span className="text-red-500">*</span>}
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                    Activity Code {(isEditing || isNew) && <span className="text-red-500">*</span>}
+                                </span>
+                                {isEditing || isNew ? (
+                                    <input
+                                        type="text"
+                                        value={editCode}
+                                        onChange={(e) => setEditCode(e.target.value.toUpperCase())}
+                                        placeholder="e.g. ACT-EXC-01"
+                                        className="w-full sm:w-60 px-2.5 py-1.5 text-xs font-mono font-bold uppercase rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                        required
+                                    />
+                                ) : (
+                                    <span className="font-mono font-bold text-gray-900 dark:text-gray-100 bg-gray-100 dark:bg-gh-subtle/80 px-2 py-0.5 rounded text-xs border border-gray-200 dark:border-gh-border inline-block">
+                                        {activity.code}
                                     </span>
-                                    {isEditing || isNew ? (
-                                        <input
-                                            type="text"
-                                            value={editCode}
-                                            onChange={(e) => setEditCode(e.target.value.toUpperCase())}
-                                            placeholder="e.g. ACT-EXC-01"
-                                            className="w-full sm:w-60 px-2.5 py-1.5 text-xs font-mono font-bold uppercase rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                            required
-                                        />
-                                    ) : (
-                                        <span className="font-mono font-bold text-gray-900 dark:text-gray-100 bg-gray-100 dark:bg-gh-subtle/80 px-2 py-0.5 rounded text-xs border border-gray-200 dark:border-gh-border inline-block">
-                                            {activity.code}
-                                        </span>
-                                    )}
-                                </div>
-
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
-                                        Category {(isEditing || isNew) && <span className="text-red-500">*</span>}
-                                    </span>
-                                    {isEditing || isNew ? (
-                                        <select
-                                            value={editCategory}
-                                            onChange={(e) => setEditCategory(e.target.value)}
-                                            disabled={!isNew && Boolean(activity.category)}
-                                            className="w-full sm:w-60 px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-default"
-                                            required
-                                        >
-                                            <option value="">Select Category...</option>
-                                            {categories.map((c) => (
-                                                <option key={c.value} value={c.value}>
-                                                    {c.label}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    ) : (
-                                        <CategoryBadge category={activity.category} categories={categories} />
-                                    )}
-                                </div>
-
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
-                                        Output Unit {(isEditing || isNew) && <span className="text-red-500">*</span>}
-                                    </span>
-                                    {isEditing || isNew ? (
-                                        <select
-                                            value={editOutputUnitId}
-                                            onChange={(e) => setEditOutputUnitId(e.target.value)}
-                                            className="w-full sm:w-60 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                            required
-                                        >
-                                            <option value="">Select Output Unit...</option>
-                                            {units.map((u) => (
-                                                <option key={u.id} value={u.id}>
-                                                    {u.code} &mdash; {u.name} ({u.category})
-                                                </option>
-                                            ))}
-                                        </select>
-                                    ) : (
-                                        <div className="flex items-baseline gap-1.5">
-                                            <span className="font-mono font-bold text-gray-900 dark:text-gray-100 text-xs">
-                                                {activity.output_unit_code || '—'}
-                                            </span>
-                                            <span className="text-xs text-gray-500 dark:text-gray-400">
-                                                ({activity.output_unit_name || 'Output Unit'})
-                                            </span>
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-0.5">
-                                        Scope
-                                    </span>
-                                    <span className="font-semibold text-gray-700 dark:text-gray-300 text-xs">
-                                        {activity.project_id ? `Project #${activity.project_id}` : 'Master Standard'}
-                                    </span>
-                                </div>
-
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-0.5">
-                                        Status
-                                    </span>
-                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                                        isNew || activity.status === 'active'
-                                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40'
-                                            : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 border border-gray-200 dark:border-gray-700'
-                                    }`}>
-                                        {isNew ? 'active (new)' : activity.status}
-                                    </span>
-                                </div>
-
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
-                                        Description &amp; Scope Notes
-                                    </span>
-                                    {isEditing || isNew ? (
-                                        <textarea
-                                            rows={2}
-                                            value={editDescription}
-                                            onChange={(e) => setEditDescription(e.target.value)}
-                                            placeholder="Specification, work scope, compliance requirements..."
-                                            className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                        />
-                                    ) : (
-                                        <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">
-                                            {activity.description || <span className="text-gray-400 italic">None specified</span>}
-                                        </p>
-                                    )}
-                                </div>
+                                )}
                             </div>
 
-                            {/* Right Column */}
-                            <div className="space-y-3">
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
-                                        Dynamic Unit Cost (As of Today)
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                    Category {(isEditing || isNew) && <span className="text-red-500">*</span>}
+                                </span>
+                                {isEditing || isNew ? (
+                                    <select
+                                        value={editCategory}
+                                        onChange={(e) => setEditCategory(e.target.value)}
+                                        disabled={!isNew && Boolean(activity.category)}
+                                        className="w-full sm:w-60 px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-default"
+                                        required
+                                    >
+                                        <option value="">Select Category...</option>
+                                        {categories.map((c) => (
+                                            <option key={c.value} value={c.value}>
+                                                {c.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <CategoryBadge category={activity.category} categories={categories} />
+                                )}
+                            </div>
+
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                    Output Unit {(isEditing || isNew) && <span className="text-red-500">*</span>}
+                                </span>
+                                {isEditing || isNew ? (
+                                    <select
+                                        value={editOutputUnitId}
+                                        onChange={(e) => setEditOutputUnitId(e.target.value)}
+                                        className="w-full sm:w-60 px-2.5 py-1.5 text-xs font-mono rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                        required
+                                    >
+                                        <option value="">Select Output Unit...</option>
+                                        {units.map((u) => (
+                                            <option key={u.id} value={u.id}>
+                                                {u.code} &mdash; {u.name} ({u.category})
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <div className="flex items-baseline gap-1.5">
+                                        <span className="font-mono font-bold text-gray-900 dark:text-gray-100 text-xs">
+                                            {activity.output_unit_code || '—'}
+                                        </span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                                            ({activity.output_unit_name || 'Output Unit'})
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-0.5">
+                                    Recipe Composition
+                                </span>
+                                {isNew ? (
+                                    <span className="text-xs text-gray-400 italic block">
+                                        0 norm lines (add materials, labour, equipment after creation)
                                     </span>
-                                    {isNew ? (
-                                        <span className="text-xs text-gray-400 italic block">
-                                            Computed automatically once recipe norms are configured
-                                        </span>
-                                    ) : calculating || !costData ? (
-                                        <span className="text-xs text-gray-400 italic flex items-center gap-1.5">
-                                            <Loader2 size={12} className="animate-spin text-blue-500" /> Computing unit rate...
-                                        </span>
-                                    ) : (
-                                        <div className="space-y-1">
-                                            <div className="flex items-baseline gap-2">
-                                                <span className="text-lg font-mono font-bold text-gray-900 dark:text-gray-100">
-                                                    ₹ {formatMoney(costData.total || 0)}
+                                ) : normsLoading ? (
+                                    <span className="text-xs text-gray-400 italic flex items-center gap-1.5">
+                                        <Loader2 size={12} className="animate-spin text-blue-500" /> Loading recipe norms...
+                                    </span>
+                                ) : (
+                                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-xs">
+                                        {norms.length} resource norm lines active
+                                    </span>
+                                )}
+                            </div>
+
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                    Dynamic Unit Cost (As of Today)
+                                </span>
+                                {isNew ? (
+                                    <span className="text-xs text-gray-400 italic block">
+                                        Computed automatically once recipe norms are configured
+                                    </span>
+                                ) : calculating || !costData ? (
+                                    <span className="text-xs text-gray-400 italic flex items-center gap-1.5">
+                                        <Loader2 size={12} className="animate-spin text-blue-500" /> Computing unit rate...
+                                    </span>
+                                ) : (
+                                    <div className="space-y-1">
+                                        <div className="flex items-baseline gap-2">
+                                            <span className="text-lg font-mono font-bold text-gray-900 dark:text-gray-100">
+                                                ₹ {formatMoney(costData.total || 0)}
+                                            </span>
+                                            <span className="text-xs text-gray-500">
+                                                / {activity.output_unit_code || 'unit'}
+                                            </span>
+                                            {costData.complete ? (
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
+                                                    <CheckCircle2 size={11} /> Fully Priced
                                                 </span>
-                                                <span className="text-xs text-gray-500">
-                                                    / {activity.output_unit_code || 'unit'}
+                                            ) : costData.warnings && costData.warnings.length > 0 ? (
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
+                                                    <AlertTriangle size={11} /> {costData.warnings.length} Rate{costData.warnings.length === 1 ? '' : 's'} Missing
                                                 </span>
-                                                {costData.complete ? (
-                                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
-                                                        <CheckCircle2 size={11} /> Fully Priced
-                                                    </span>
-                                                ) : costData.warnings && costData.warnings.length > 0 ? (
-                                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
-                                                        <AlertTriangle size={11} /> {costData.warnings.length} Rate{costData.warnings.length === 1 ? '' : 's'} Missing
-                                                    </span>
-                                                ) : null}
-                                            </div>
+                                            ) : null}
                                         </div>
-                                    )}
-                                </div>
+                                    </div>
+                                )}
+                            </div>
 
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-0.5">
-                                        Recipe Composition
-                                    </span>
-                                    {isNew ? (
-                                        <span className="text-xs text-gray-400 italic block">
-                                            0 norm lines (add materials, labour, equipment after creation)
-                                        </span>
-                                    ) : normsLoading ? (
-                                        <span className="text-xs text-gray-400 italic flex items-center gap-1.5">
-                                            <Loader2 size={12} className="animate-spin text-blue-500" /> Loading recipe norms...
-                                        </span>
-                                    ) : (
-                                        <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-xs">
-                                            {norms.length} resource norm lines active
-                                        </span>
-                                    )}
-                                </div>
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-0.5">
+                                    Scope
+                                </span>
+                                <span className="font-semibold text-gray-700 dark:text-gray-300 text-xs">
+                                    {activity.project_id ? `Project #${activity.project_id}` : 'Master Standard'}
+                                </span>
+                            </div>
 
-                                <div>
-                                    <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
-                                        Remarks
-                                    </span>
-                                    {isEditing || isNew ? (
-                                        <textarea
-                                            rows={2}
-                                            value={editRemarks}
-                                            onChange={(e) => setEditRemarks(e.target.value)}
-                                            placeholder="Internal execution notes or machinery remarks..."
-                                            className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                        />
-                                    ) : (
-                                        <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">
-                                            {activity.remarks || <span className="text-gray-400 italic">No execution notes</span>}
-                                        </p>
-                                    )}
-                                </div>
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-0.5">
+                                    Status
+                                </span>
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                                    isNew || activity.status === 'active'
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40'
+                                        : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 border border-gray-200 dark:border-gray-700'
+                                }`}>
+                                    {isNew ? 'active (new)' : activity.status}
+                                </span>
+                            </div>
+
+                            <div className="md:col-start-1">
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                    Description &amp; Scope Notes
+                                </span>
+                                {isEditing || isNew ? (
+                                    <textarea
+                                        rows={2}
+                                        value={editDescription}
+                                        onChange={(e) => setEditDescription(e.target.value)}
+                                        placeholder="Specification, work scope, compliance requirements..."
+                                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                    />
+                                ) : (
+                                    <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">
+                                        {activity.description || <span className="text-gray-400 italic">None specified</span>}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div>
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1">
+                                    Remarks
+                                </span>
+                                {isEditing || isNew ? (
+                                    <textarea
+                                        rows={2}
+                                        value={editRemarks}
+                                        onChange={(e) => setEditRemarks(e.target.value)}
+                                        placeholder="Internal execution notes or machinery remarks..."
+                                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117] text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                    />
+                                ) : (
+                                    <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">
+                                        {activity.remarks || <span className="text-gray-400 italic">No execution notes</span>}
+                                    </p>
+                                )}
                             </div>
                         </div>
 
-                        {/* Right: Prominent Activity Image Card (Fills height vertically) */}
-                        <div className="relative group shrink-0 w-full lg:w-64 xl:w-72 self-stretch min-h-[220px] rounded-2xl border border-gray-200 dark:border-gh-border bg-gray-50 dark:bg-gh-subtle overflow-hidden shadow-xs flex flex-col justify-center">
+                        {/* Right: Prominent Activity Image Card (Fixed 1:1 Square, White) */}
+                        <div className="relative group shrink-0 w-full lg:w-64 xl:w-72 aspect-square rounded-2xl border border-gray-200 dark:border-gh-border bg-white overflow-hidden shadow-xs flex flex-col">
                             {(isNew ? pendingImagePreview : activity.image_url) ? (
                                 <>
                                     {/* Clickable Image -> Fullscreen Lightbox */}
                                     <div
-                                        className="w-full h-full min-h-[220px] cursor-pointer overflow-hidden"
+                                        className="relative flex-1 w-full h-full cursor-pointer overflow-hidden"
                                         onClick={() => setShowLightbox(true)}
                                         title="Click to view fullscreen"
                                     >
                                         <img
                                             src={isNew ? pendingImagePreview : activity.image_url}
                                             alt={activity.name || 'Activity photo'}
-                                            className="w-full h-full object-cover min-h-[220px] transition-transform duration-300 group-hover:scale-105"
+                                            decoding="async"
+                                            fetchPriority="high"
+                                            className="absolute inset-0 w-full h-full object-contain bg-white p-1.5"
                                         />
                                     </div>
 
-                                    {/* Discreet Triple-Dot Menu in Top-Right Corner */}
-                                    <div className="absolute top-2.5 right-2.5 z-10" ref={imageMenuRef}>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setShowImageMenu(prev => !prev);
-                                            }}
-                                            className="p-1.5 rounded-lg bg-black/40 hover:bg-black/65 text-white backdrop-blur-md transition-all shadow-xs cursor-pointer"
-                                            title="Image options"
-                                        >
-                                            <MoreVertical size={15} />
-                                        </button>
-
-                                        {showImageMenu && (
-                                            <div
-                                                className="absolute right-0 mt-1.5 w-40 rounded-xl bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border shadow-xl py-1 z-20 text-xs animate-scale-in"
-                                                onClick={(e) => e.stopPropagation()}
+                                    {/* Discreet Triple-Dot Menu in Top-Right Corner (Edit / Create mode only) */}
+                                    {canWrite && (isEditing || isNew) && (
+                                        <div className="absolute top-2.5 right-2.5 z-10" ref={imageMenuRef}>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setShowImageMenu(prev => !prev);
+                                                }}
+                                                className="p-1.5 rounded-lg bg-black/40 hover:bg-black/65 text-white backdrop-blur-md transition-all shadow-xs cursor-pointer"
+                                                title="Image options"
                                             >
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowImageMenu(false);
-                                                        setShowLightbox(true);
-                                                    }}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
+                                                <MoreVertical size={15} />
+                                            </button>
+
+                                            {showImageMenu && (
+                                                <div
+                                                    className="absolute right-0 mt-1.5 w-40 rounded-xl bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border shadow-xl py-1 z-20 text-xs animate-scale-in"
+                                                    onClick={(e) => e.stopPropagation()}
                                                 >
-                                                    <Maximize2 size={13} className="text-gray-500" />
-                                                    <span>View Fullscreen</span>
-                                                </button>
-                                                {canWrite && (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setShowImageMenu(false);
-                                                                fileInputRef.current?.click();
-                                                            }}
-                                                            disabled={uploadingImage}
-                                                            className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
-                                                        >
-                                                            <Camera size={13} className="text-gray-500" />
-                                                            <span>Change Photo</span>
-                                                        </button>
-                                                        <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setShowImageMenu(false);
-                                                                handleRemoveImage();
-                                                            }}
-                                                            disabled={uploadingImage}
-                                                            className="w-full flex items-center gap-2 px-3 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left transition-colors cursor-pointer"
-                                                        >
-                                                            <Trash2 size={13} />
-                                                            <span>Remove Photo</span>
-                                                        </button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setShowImageMenu(false);
+                                                            setShowLightbox(true);
+                                                        }}
+                                                        className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
+                                                    >
+                                                        <Maximize2 size={13} className="text-gray-500" />
+                                                        <span>View Fullscreen</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setShowImageMenu(false);
+                                                            fileInputRef.current?.click();
+                                                        }}
+                                                        disabled={uploadingImage}
+                                                        className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gh-hover text-left transition-colors cursor-pointer"
+                                                    >
+                                                        <Camera size={13} className="text-gray-500" />
+                                                        <span>Change Photo</span>
+                                                    </button>
+                                                    <div className="my-1 border-t border-gray-100 dark:border-gh-border" />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setShowImageMenu(false);
+                                                            handleRemoveImage();
+                                                        }}
+                                                        disabled={uploadingImage}
+                                                        className="w-full flex items-center gap-2 px-3 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-left transition-colors cursor-pointer"
+                                                    >
+                                                        <Trash2 size={13} />
+                                                        <span>Remove Photo</span>
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
                                 </>
-                            ) : canWrite ? (
+                            ) : canWrite && (isEditing || isNew) ? (
                                 <button
                                     type="button"
                                     onClick={() => fileInputRef.current?.click()}
                                     disabled={uploadingImage}
-                                    className="w-full h-full min-h-[220px] border-2 border-dashed border-gray-300 dark:border-gh-border hover:border-blue-500 dark:hover:border-blue-400 rounded-2xl flex flex-col items-center justify-center gap-2.5 p-6 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer group bg-gray-50/50 dark:bg-gh-subtle/40"
+                                    className="w-full h-full flex-1 border-2 border-dashed border-gray-300 dark:border-gh-border hover:border-blue-500 dark:hover:border-blue-400 rounded-2xl flex flex-col items-center justify-center gap-2.5 p-6 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer group bg-gray-50/50 dark:bg-gh-subtle/40"
                                     title="Upload Activity Photo"
                                 >
                                     {uploadingImage ? (
@@ -1165,7 +1264,7 @@ export default function ActivityDetailPage({
                                     )}
                                 </button>
                             ) : (
-                                <div className="w-full h-full min-h-[220px] border-2 border-dashed border-gray-200 dark:border-gh-border rounded-2xl flex flex-col items-center justify-center gap-2 p-6 text-gray-400 bg-gray-50/50 dark:bg-gh-subtle/40">
+                                <div className="w-full h-full flex-1 border-2 border-dashed border-gray-200 dark:border-gh-border rounded-2xl flex flex-col items-center justify-center gap-2 p-6 text-gray-400 bg-gray-50/50 dark:bg-gh-subtle/40">
                                     <div className="w-12 h-12 rounded-full bg-gray-100 dark:bg-gh-border/50 flex items-center justify-center">
                                         <Camera size={20} className="text-gray-400" />
                                     </div>
@@ -1939,6 +2038,18 @@ export default function ActivityDetailPage({
                 }}
                 onConfirm={handleConfirmRemoveNorm}
             />
+
+            {/* Image Adjust Modal */}
+            {adjustSource?.file && (
+                <ImageAdjustModal
+                    file={adjustSource.file}
+                    initialUrl={adjustSource.url}
+                    maxSize={1200}
+                    onCancel={clearAdjustSource}
+                    onApply={handleAdjustApply}
+                    title={activity?.name || 'Activity Photo'}
+                />
+            )}
 
             {/* Fullscreen Image Lightbox Modal */}
             {showLightbox && (isNew ? pendingImagePreview : activity.image_url) && (

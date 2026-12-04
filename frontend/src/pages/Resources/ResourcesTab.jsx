@@ -11,7 +11,6 @@ import {
     Archive,
     RotateCcw,
     GitCompare,
-    Loader2,
     Eye,
     X
 } from 'lucide-react';
@@ -28,6 +27,7 @@ import ReasonModal from './ReasonModal';
 import CatalogToolbar from './ResourcesToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
 import CategoryBadge from './CategoryBadge';
+import CustomTable from '../../components/CustomTable';
 import FilterPopover, {
     DEFAULT_CATALOG_FILTERS,
     buildCatalogFilterProps,
@@ -214,6 +214,120 @@ export default function ResourcesTab({
         return sortCatalogItems(filtered, sortConfig, { ratesMap });
     }, [resources, filters, statusFilter, searchTerm, ratesMap, sortConfig]);
 
+    const resourceColumns = useMemo(() => ([
+        { key: 'sno', label: 'S.No', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
+        {
+            key: 'code',
+            width: 120,
+            minWidth: 90,
+            label: (
+                <SortableColumnHeader
+                    label="Code"
+                    sortKey="code"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'name',
+            width: 280,
+            minWidth: 200,
+            label: (
+                <SortableColumnHeader
+                    label="Name"
+                    sortKey="name"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                    options={NAME_SORT_OPTIONS}
+                    menuWidth={176}
+                />
+            )
+        },
+        {
+            key: 'kind',
+            width: 120,
+            minWidth: 100,
+            label: (
+                <SortableColumnHeader
+                    label="Kind"
+                    sortKey="kind"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'category',
+            width: 150,
+            minWidth: 110,
+            label: (
+                <SortableColumnHeader
+                    label="Category"
+                    sortKey="category"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'base_unit_code',
+            width: 115,
+            minWidth: 90,
+            label: (
+                <SortableColumnHeader
+                    label="Base Unit"
+                    sortKey="base_unit_code"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'current_rate',
+            width: 165,
+            minWidth: 130,
+            label: (
+                <SortableColumnHeader
+                    label="Current Rate (Today)"
+                    sortKey="current_rate"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'status',
+            width: 100,
+            minWidth: 85,
+            label: (
+                <SortableColumnHeader
+                    label="Status"
+                    sortKey="status"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        ...(scope === 'project' ? [{ key: 'sync_status', label: 'Sync Status', width: 140, minWidth: 120 }] : []),
+        ...(canWrite ? [{
+            key: 'actions',
+            label: 'Actions',
+            resizable: false,
+            width: 112,
+            minWidth: 112,
+            headerClassName:
+                'w-28 text-center sticky right-0 z-20 bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]'
+        }] : [])
+    ]), [sortConfig, scope, canWrite]);
+
     // Kind Badge Helper
     const renderKindBadge = (kind) => {
         switch (kind) {
@@ -374,7 +488,7 @@ export default function ResourcesTab({
     }
 
     return (
-        <div className="flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0d1117]">
             {/* Top Unified Header Bar */}
             <CatalogToolbar
                 viewToggle={viewToggle}
@@ -438,242 +552,203 @@ export default function ResourcesTab({
                 ) : null}
             />
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
             {/* Resources Table */}
-            <div className="bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-xl shadow-xs overflow-hidden">
-                {loading ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-gray-400">
-                        <Loader2 size={28} className="animate-spin mb-2 text-blue-500" />
-                        <span className="text-xs font-medium">Loading catalog resources...</span>
-                    </div>
-                ) : filteredResources.length === 0 ? (
-                    <div className="text-center py-12 text-gray-400">
-                        <Package size={32} className="mx-auto mb-2 opacity-30" />
-                        <p className="text-xs font-medium text-gray-600 dark:text-gray-300">
-                            {resources.length === 0 ? 'No resources defined in this scope' : 'No resources match current filter'}
-                        </p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-left">
-                            <thead className="bg-gray-50/80 dark:bg-gh-subtle border-b border-gray-200 dark:border-gh-border text-gray-600 dark:text-gray-400 font-semibold uppercase tracking-wider">
-                                <tr>
-                                    <th className="py-2.5 px-3.5">
-                                        <SortableColumnHeader
-                                            label="Code"
-                                            sortKey="code"
-                                            sortConfig={sortConfig}
-                                            onSortChange={setSortConfig}
-                                            defaultSort={DEFAULT_CATALOG_SORT}
-                                        />
-                                    </th>
-                                    <th className="py-2.5 px-3.5">
-                                        <SortableColumnHeader
-                                            label="Name"
-                                            sortKey="name"
-                                            sortConfig={sortConfig}
-                                            onSortChange={setSortConfig}
-                                            defaultSort={DEFAULT_CATALOG_SORT}
-                                            options={NAME_SORT_OPTIONS}
-                                            menuWidth={176}
-                                        />
-                                    </th>
-                                    <th className="py-2.5 px-3.5">Kind</th>
-                                    <th className="py-2.5 px-3.5">Category</th>
-                                    <th className="py-2.5 px-3.5">
-                                        <SortableColumnHeader
-                                            label="Base Unit"
-                                            sortKey="base_unit_code"
-                                            sortConfig={sortConfig}
-                                            onSortChange={setSortConfig}
-                                            defaultSort={DEFAULT_CATALOG_SORT}
-                                        />
-                                    </th>
-                                    <th className="py-2.5 px-3.5">
-                                        <SortableColumnHeader
-                                            label="Current Rate (Today)"
-                                            sortKey="current_rate"
-                                            sortConfig={sortConfig}
-                                            onSortChange={setSortConfig}
-                                            defaultSort={DEFAULT_CATALOG_SORT}
-                                        />
-                                    </th>
-                                    <th className="py-2.5 px-3.5">Status</th>
-                                    {scope === 'project' && <th className="py-2.5 px-3.5">Sync Status</th>}
-                                    {canWrite && <th className="py-2.5 px-3.5 text-right">Actions</th>}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
-                                {filteredResources.map((r) => {
-                                    const currentRate = ratesMap[r.id];
-                                    const isBehind = scope === 'project' && r.parent_id && Number(r.master_version) > Number(r.synced_version || 0);
+            <CustomTable
+                columns={resourceColumns}
+                isLoading={loading}
+                loadingText="Loading catalog resources..."
+                skeletonRows={8}
+                isEmpty={filteredResources.length === 0}
+                emptyText={resources.length === 0 ? 'No resources defined in this scope.' : 'No resources match the current filter.'}
+                emptyColSpan={resourceColumns.length}
+                stickyHeader={true}
+                density="compact"
+                containerClassName="flex-1 min-h-0 overflow-auto"
+                minWidth={scope === 'project' ? 1240 : 1100}
+                storageKey={`mano_resources_table_widths_v1:${scope}`}
+            >
+                {filteredResources.map((r, idx) => {
+                    const currentRate = ratesMap[r.id];
+                    const isBehind = scope === 'project' && r.parent_id && Number(r.master_version) > Number(r.synced_version || 0);
 
-                                    return (
-                                        <tr
-                                            key={r.id}
-                                            className="hover:bg-gray-50/70 dark:hover:bg-gh-hover/30 transition-colors group"
+                    return (
+                        <tr
+                            key={r.id}
+                            onClick={() => {
+                                if (window.getSelection?.()?.toString().trim()) return;
+                                handleSelectResource(r);
+                            }}
+                            className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02] transition-colors group cursor-pointer"
+                        >
+                            <td className="px-3 py-2.5 text-center align-top tabular-nums text-gray-400 dark:text-gray-500 font-medium">
+                                {idx + 1}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono font-bold text-gray-900 dark:text-gray-100 align-top">
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSelectResource(r);
+                                    }}
+                                    className="hover:text-blue-600 hover:underline text-left cursor-pointer"
+                                    title="Open Resource Details & Management"
+                                >
+                                    {r.code}
+                                </button>
+                            </td>
+                            <td className="px-3 py-2.5 text-gray-800 dark:text-gray-200 align-top">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    {r.image_url ? (
+                                        <div className="relative w-7 h-7 rounded-lg shrink-0 overflow-hidden border border-gray-200 dark:border-gh-border bg-gray-50 dark:bg-gh-subtle group/img">
+                                            <img
+                                                src={r.image_url}
+                                                alt={r.name}
+                                                loading="lazy"
+                                                decoding="async"
+                                                className="w-full h-full object-contain"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setPreviewImage({ url: r.image_url, name: r.name, code: r.code });
+                                                }}
+                                                className="absolute inset-0 bg-black/55 opacity-0 group-hover/img:opacity-100 flex items-center justify-center transition-opacity cursor-pointer text-white"
+                                                title="View full image"
+                                            >
+                                                <Eye size={13} />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-gray-100 dark:bg-gh-subtle border border-gray-200 dark:border-gh-border text-gray-400">
+                                            {r.kind === 'material' ? <Package size={14} /> : r.kind === 'labour' ? <HardHat size={14} /> : <Truck size={14} />}
+                                        </div>
+                                    )}
+                                    <div className="min-w-0">
+                                        <div
+                                            className="font-medium hover:text-blue-600 transition-colors truncate"
+                                            title="Open Resource Details & Management"
                                         >
-                                            <td className="py-2.5 px-3.5 font-mono font-bold text-gray-900 dark:text-gray-100">
+                                            {r.name}
+                                        </div>
+                                        {r.description && (
+                                            <div className="text-[11px] text-gray-400 truncate max-w-sm">
+                                                {r.description}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                                {renderKindBadge(r.kind)}
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                                <CategoryBadge category={r.category} categories={categories} />
+                            </td>
+                            <td className="px-3 py-2.5 font-mono text-gray-700 dark:text-gray-300 align-top">
+                                {r.base_unit_code || '—'}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono align-top">
+                                {currentRate ? (
+                                    <div className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                        ₹ {formatMoney(currentRate.rate)}{' '}
+                                        <span className="text-[11px] font-normal text-gray-500">
+                                            / {currentRate.unit_code}
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <span className="text-gray-400 italic">No rate</span>
+                                )}
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                                {r.status === 'active' ? (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 uppercase">
+                                        Active
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400 uppercase">
+                                        Archived
+                                    </span>
+                                )}
+                            </td>
+                            {scope === 'project' && (
+                                <td className="px-3 py-2.5 align-top" onClick={(e) => e.stopPropagation()}>
+                                    {r.parent_id ? (
+                                        isBehind ? (
+                                            canWrite ? (
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleSelectResource(r)}
-                                                    className="hover:text-blue-600 hover:underline text-left cursor-pointer"
-                                                    title="Open Resource Details & Management"
+                                                    onClick={() => setSyncItem(r)}
+                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
+                                                    title="Master has been updated. Click to review differences and sync."
                                                 >
-                                                    {r.code}
+                                                    <GitCompare size={12} /> Master Changed
                                                 </button>
-                                            </td>
-                                            <td className="py-2.5 px-3.5 text-gray-800 dark:text-gray-200">
-                                                <div className="flex items-center gap-2.5">
-                                                    {r.image_url ? (
-                                                        <div className="relative w-7 h-7 rounded-lg shrink-0 overflow-hidden border border-gray-200 dark:border-gh-border bg-gray-50 dark:bg-gh-subtle group/img">
-                                                            <img
-                                                                src={r.image_url}
-                                                                alt={r.name}
-                                                                className="w-full h-full object-cover"
-                                                            />
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setPreviewImage({ url: r.image_url, name: r.name, code: r.code });
-                                                                }}
-                                                                className="absolute inset-0 bg-black/55 opacity-0 group-hover/img:opacity-100 flex items-center justify-center transition-opacity cursor-pointer text-white"
-                                                                title="View full image"
-                                                            >
-                                                                <Eye size={13} />
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <div className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-gray-100 dark:bg-gh-subtle border border-gray-200 dark:border-gh-border text-gray-400">
-                                                            {r.kind === 'material' ? <Package size={14} /> : r.kind === 'labour' ? <HardHat size={14} /> : <Truck size={14} />}
-                                                        </div>
-                                                    )}
-                                                    <div className="min-w-0">
-                                                        <div
-                                                            className="font-medium cursor-pointer hover:text-blue-600 transition-colors truncate"
-                                                            onClick={() => handleSelectResource(r)}
-                                                            title="Open Resource Details & Management"
-                                                        >
-                                                            {r.name}
-                                                        </div>
-                                                        {r.description && (
-                                                            <div className="text-[11px] text-gray-400 truncate max-w-sm">
-                                                                {r.description}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="py-2.5 px-3.5">
-                                                {renderKindBadge(r.kind)}
-                                            </td>
-                                            <td className="py-2.5 px-3.5">
-                                                <CategoryBadge category={r.category} categories={categories} />
-                                            </td>
-                                            <td className="py-2.5 px-3.5 font-mono text-gray-700 dark:text-gray-300">
-                                                {r.base_unit_code || '—'}
-                                            </td>
-                                            <td className="py-2.5 px-3.5 font-mono">
-                                                {currentRate ? (
-                                                    <div className="font-semibold text-emerald-600 dark:text-emerald-400">
-                                                        ₹ {formatMoney(currentRate.rate)}{' '}
-                                                        <span className="text-[11px] font-normal text-gray-500">
-                                                            / {currentRate.unit_code}
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-gray-400 italic">No rate</span>
-                                                )}
-                                            </td>
-                                            <td className="py-2.5 px-3.5">
-                                                {r.status === 'active' ? (
-                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 uppercase">
-                                                        Active
-                                                    </span>
-                                                ) : (
-                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400 uppercase">
-                                                        Archived
-                                                    </span>
-                                                )}
-                                            </td>
-                                            {scope === 'project' && (
-                                                <td className="py-2.5 px-3.5">
-                                                    {r.parent_id ? (
-                                                        isBehind ? (
-                                                            canWrite ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setSyncItem(r)}
-                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
-                                                                    title="Master has been updated. Click to review differences and sync."
-                                                                >
-                                                                    <GitCompare size={12} /> Master Changed
-                                                                </button>
-                                                            ) : (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 uppercase tracking-wider">
-                                                                    <GitCompare size={12} /> Master Changed
-                                                                </span>
-                                                            )
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                                                                In Sync (v{r.synced_version})
-                                                            </span>
-                                                        )
-                                                    ) : (
-                                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-white/10">
-                                                            Project Local
-                                                        </span>
-                                                    )}
-                                                </td>
-                                            )}
-                                            {canWrite && (
-                                                <td className="py-2.5 px-3.5 text-right space-x-1">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleSelectResource(r, { startEditing: true })}
-                                                        className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                        title="Open Details & Edit"
-                                                    >
-                                                        <Edit2 size={14} />
-                                                    </button>
-                                                    {r.status === 'active' ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenAction(r, 'archive')}
-                                                            className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                            title="Archive Resource"
-                                                        >
-                                                            <Archive size={14} />
-                                                        </button>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenAction(r, 'restore')}
-                                                            className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                            title="Restore Resource"
-                                                        >
-                                                            <RotateCcw size={14} />
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleOpenAction(r, 'delete')}
-                                                        className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                        title="Delete Resource (Blocked if in use)"
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </td>
-                                            )}
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 uppercase tracking-wider">
+                                                    <GitCompare size={12} /> Master Changed
+                                                </span>
+                                            )
+                                        ) : (
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                                In Sync (v{r.synced_version})
+                                            </span>
+                                        )
+                                    ) : (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-white/10">
+                                            Project Local
+                                        </span>
+                                    )}
+                                </td>
+                            )}
+                            {canWrite && (
+                                <td
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="sticky right-0 z-[1] px-3 py-2.5 text-center align-top transition-colors bg-white dark:bg-[#0d1117] group-hover:bg-gray-50 dark:group-hover:bg-[#131820] shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)]"
+                                >
+                                    <div className="inline-flex items-center justify-center gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectResource(r, { startEditing: true })}
+                                            className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                            title="Open Details & Edit"
+                                        >
+                                            <Edit2 size={14} />
+                                        </button>
+                                        {r.status === 'active' ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenAction(r, 'archive')}
+                                                className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                title="Archive Resource"
+                                            >
+                                                <Archive size={14} />
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenAction(r, 'restore')}
+                                                className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                title="Restore Resource"
+                                            >
+                                                <RotateCcw size={14} />
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => handleOpenAction(r, 'delete')}
+                                            className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                            title="Delete Resource (Blocked if in use)"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
+                                </td>
+                            )}
+                        </tr>
+                    );
+                })}
+            </CustomTable>
 
             {/* Import from Master Dialog */}
             {canWrite && (
@@ -753,7 +828,6 @@ export default function ResourcesTab({
                     </div>
                 </div>
             )}
-            </div>
         </div>
     );
 }

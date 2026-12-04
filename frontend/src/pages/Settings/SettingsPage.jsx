@@ -3,8 +3,12 @@ import {
     Settings,
     Briefcase,
     Layers,
+    Building2,
+    BadgeCheck,
     Search,
     Plus,
+    Edit3,
+    Check,
     Trash2,
     RefreshCw,
     X,
@@ -27,6 +31,8 @@ const SETTINGS_SECTIONS = [
         endpoint: '/admin/job-natures',
         listKey: 'job_natures',
         nameKey: 'job_name',
+        singularLabel: 'Nature of Job',
+        supportsRename: false,
         addPlaceholder: 'Add new nature of job...',
         searchPlaceholder: 'Search nature of jobs...',
         emptyLabel: 'No job natures configured yet',
@@ -41,10 +47,44 @@ const SETTINGS_SECTIONS = [
         endpoint: '/admin/sectors',
         listKey: 'sectors',
         nameKey: 'sector_name',
+        singularLabel: 'Sector',
+        supportsRename: false,
         addPlaceholder: 'Add new sector...',
         searchPlaceholder: 'Search sectors...',
         emptyLabel: 'No sectors configured yet',
         noMatchLabel: 'No matching sectors'
+    },
+    {
+        id: 'departments',
+        label: 'Departments',
+        subtitle: 'Company teams & organizational units',
+        description: 'Manage departments assigned to employee accounts across the organization.',
+        icon: Building2,
+        endpoint: '/admin/departments',
+        listKey: 'departments',
+        nameKey: 'dept_name',
+        singularLabel: 'Department',
+        supportsRename: true,
+        addPlaceholder: 'Add new department...',
+        searchPlaceholder: 'Search departments...',
+        emptyLabel: 'No departments configured yet',
+        noMatchLabel: 'No matching departments'
+    },
+    {
+        id: 'designations',
+        label: 'Designations',
+        subtitle: 'Employee job titles & roles',
+        description: 'Manage employee designations and role titles assigned across teams.',
+        icon: BadgeCheck,
+        endpoint: '/admin/designations',
+        listKey: 'designations',
+        nameKey: 'desg_name',
+        singularLabel: 'Designation',
+        supportsRename: true,
+        addPlaceholder: 'Add new designation...',
+        searchPlaceholder: 'Search designations...',
+        emptyLabel: 'No designations configured yet',
+        noMatchLabel: 'No matching designations'
     }
 ];
 
@@ -58,6 +98,9 @@ const MetadataSettingsSection = ({ section, canManage }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [editingId, setEditingId] = useState(null);
+    const [editingName, setEditingName] = useState('');
+    const [isRenaming, setIsRenaming] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
@@ -68,6 +111,8 @@ const MetadataSettingsSection = ({ section, canManage }) => {
         endpoint,
         listKey,
         nameKey,
+        singularLabel,
+        supportsRename,
         addPlaceholder,
         searchPlaceholder,
         emptyLabel,
@@ -93,6 +138,8 @@ const MetadataSettingsSection = ({ section, canManage }) => {
     useEffect(() => {
         setNewItemName('');
         setSearchTerm('');
+        setEditingId(null);
+        setEditingName('');
         setDeleteTarget(null);
         fetchItems();
     }, [fetchItems]);
@@ -133,6 +180,42 @@ const MetadataSettingsSection = ({ section, canManage }) => {
             toast.error(err.response?.data?.message || `Failed to add ${label.toLowerCase()} item`);
         } finally {
             setIsSubmitting(false);
+        }
+    };
+
+    const handleRename = async (item) => {
+        const trimmed = editingName.trim();
+        if (!trimmed || isRenaming || !canManage) return;
+
+        if (trimmed === String(item?.[nameKey] || '').trim()) {
+            setEditingId(null);
+            setEditingName('');
+            return;
+        }
+
+        const exists = items.some(
+            (other) =>
+                other.id !== item.id &&
+                String(other?.[nameKey] || '').trim().toLowerCase() === trimmed.toLowerCase()
+        );
+        if (exists) {
+            toast.warning(`"${trimmed}" already exists in ${label}`);
+            return;
+        }
+
+        setIsRenaming(true);
+        try {
+            const res = await api.put(`${endpoint}/${item.id}`, { [nameKey]: trimmed });
+            if (res.data?.success !== false) {
+                toast.success(`Renamed to "${trimmed}"`);
+                setEditingId(null);
+                setEditingName('');
+                await fetchItems();
+            }
+        } catch (err) {
+            toast.error(err.response?.data?.message || `Failed to rename ${singularLabel.toLowerCase()}`);
+        } finally {
+            setIsRenaming(false);
         }
     };
 
@@ -251,26 +334,91 @@ const MetadataSettingsSection = ({ section, canManage }) => {
                                 <LogoLoader text={`Loading ${label}...`} size="sm" fullPage={false} />
                             </div>
                         ) : filteredItems.length > 0 ? (
-                            filteredItems.map((item) => (
-                                <div
-                                    key={item.id}
-                                    className="px-4 py-2.5 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-white/[0.02] transition-colors group"
-                                >
-                                    <span className="text-xs font-medium text-gray-800 dark:text-gray-200">
-                                        {item[nameKey]}
-                                    </span>
-                                    {canManage && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setDeleteTarget(item)}
-                                            className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md opacity-70 group-hover:opacity-100 transition-all cursor-pointer"
-                                            title={`Delete ${item[nameKey]}`}
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
-                                    )}
-                                </div>
-                            ))
+                            filteredItems.map((item) => {
+                                const isEditingRow = supportsRename && editingId === item.id;
+                                return (
+                                    <div
+                                        key={item.id}
+                                        className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-gray-50 dark:hover:bg-white/[0.02] transition-colors group"
+                                    >
+                                        {isEditingRow ? (
+                                            <form
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    handleRename(item);
+                                                }}
+                                                className="flex-1 flex items-center gap-2"
+                                            >
+                                                <input
+                                                    type="text"
+                                                    autoFocus
+                                                    value={editingName}
+                                                    disabled={isRenaming}
+                                                    onChange={(e) => setEditingName(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Escape') {
+                                                            setEditingId(null);
+                                                            setEditingName('');
+                                                        }
+                                                    }}
+                                                    className="flex-1 bg-white dark:bg-[#0d1117] border border-blue-500 rounded-md px-2.5 py-1 text-xs font-medium text-gray-900 dark:text-white focus:outline-none"
+                                                />
+                                                <button
+                                                    type="submit"
+                                                    disabled={isRenaming || !editingName.trim()}
+                                                    className="p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-md transition cursor-pointer disabled:opacity-50"
+                                                    title="Save"
+                                                >
+                                                    {isRenaming ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={isRenaming}
+                                                    onClick={() => {
+                                                        setEditingId(null);
+                                                        setEditingName('');
+                                                    }}
+                                                    className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-md transition cursor-pointer"
+                                                    title="Cancel"
+                                                >
+                                                    <X size={14} />
+                                                </button>
+                                            </form>
+                                        ) : (
+                                            <>
+                                                <span className="text-xs font-medium text-gray-800 dark:text-gray-200">
+                                                    {item[nameKey]}
+                                                </span>
+                                                {canManage && (
+                                                    <div className="flex items-center gap-1">
+                                                        {supportsRename && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setEditingId(item.id);
+                                                                    setEditingName(item[nameKey] || '');
+                                                                }}
+                                                                className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md opacity-70 group-hover:opacity-100 transition-all cursor-pointer"
+                                                                title={`Rename ${item[nameKey]}`}
+                                                            >
+                                                                <Edit3 size={14} />
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDeleteTarget(item)}
+                                                            className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md opacity-70 group-hover:opacity-100 transition-all cursor-pointer"
+                                                            title={`Delete ${item[nameKey]}`}
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
+                                );
+                            })
                         ) : (
                             <div className="text-center py-12 text-xs text-gray-500 dark:text-gray-400">
                                 {searchTerm ? noMatchLabel : emptyLabel}
@@ -286,7 +434,7 @@ const MetadataSettingsSection = ({ section, canManage }) => {
                     if (!isDeleting) setDeleteTarget(null);
                 }}
                 onConfirm={handleConfirmDelete}
-                title={`Delete ${label === 'Sectors' ? 'Sector' : 'Nature of Job'}?`}
+                title={`Delete ${singularLabel}?`}
                 message={`Are you sure you want to delete "${deleteTarget?.[nameKey] || ''}"? Existing records referencing it may lose this classification.`}
                 confirmText="Delete"
                 variant="danger"

@@ -1489,28 +1489,28 @@ const VendorClientListPage = () => {
     const partyTableColumns = [
         ...(bulkSelectionMode
             ? [
-                  {
-                      key: 'select',
-                      resizable: false,
-                      width: 40,
-                      minWidth: 40,
-                      headerClassName: 'w-10 text-center',
-                      headerStyle: { width: '40px' },
-                      label: (
-                          <input
-                              type="checkbox"
-                              checked={allVisibleSelected}
-                              onChange={toggleSelectAll}
-                              className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
-                              aria-label={`Select all ${entityPlural.toLowerCase()}`}
-                          />
-                      )
-                  }
-              ]
+                {
+                    key: 'select',
+                    resizable: false,
+                    width: 40,
+                    minWidth: 40,
+                    headerClassName: 'w-10 text-center',
+                    headerStyle: { width: '40px' },
+                    label: (
+                        <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            onChange={toggleSelectAll}
+                            className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
+                            aria-label={`Select all ${entityPlural.toLowerCase()}`}
+                        />
+                    )
+                }
+            ]
             : []),
         {
             key: 'sno',
-            label: 'S.No.',
+            label: 'S.NO',
             resizable: false,
             width: 56,
             minWidth: 56,
@@ -1541,8 +1541,8 @@ const VendorClientListPage = () => {
                             col.key === 'name'
                                 ? COMPANY_NAME_SORT_OPTIONS
                                 : col.key === 'created_at'
-                                  ? CREATED_AT_SORT_OPTIONS
-                                  : null
+                                    ? CREATED_AT_SORT_OPTIONS
+                                    : null
                         }
                         menuWidth={col.key === 'name' ? 176 : 168}
                     />
@@ -2001,91 +2001,91 @@ const VendorClientListPage = () => {
                         </div>
                     </div>
 
-            {/* Main Table */}
-            <CustomTable
-                columns={partyTableColumns}
-                isLoading={false}
-                isEmpty={!isLoading && records.length === 0}
-                emptyText={
-                    <div className="max-w-md mx-auto py-6">
-                        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
-                            {hasActiveSearchOrFilters
-                                ? `No matching ${entityPlural.toLowerCase()} found`
-                                : `No ${entityPlural.toLowerCase()} found`}
-                        </p>
-                        <p className="text-xs text-gray-400 mt-1">
-                            {hasActiveSearchOrFilters
-                                ? 'Adjust or clear your search or column filters.'
-                                : `Try adjusting your search or filter criteria, or add a new ${entityLabel.toLowerCase()}.`}
-                        </p>
-                    </div>
-                }
-                emptyColSpan={totalTableColumns}
-                stickyHeader={true}
-                density="compact"
-                containerClassName="flex-1 min-h-0 overflow-y-auto"
-                tableClassName="table-fixed"
-                minWidth={tableMinWidth}
-                storageKey={`mano_party_table_widths_v1:${orgScope}:${mode}`}
-            >
-                {isLoading
-                    ? Array.from({ length: Math.min(pageSize, 12) }).map((_, skIdx) => {
-                          const shimmerCls = 'animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]';
-                          return (
-                              <tr key={`skeleton-${skIdx}`} aria-hidden="true">
-                                  {bulkSelectionMode && (
-                                      <td className="px-3 py-2.5 text-center">
-                                          <div className={`h-3.5 w-3.5 mx-auto ${shimmerCls}`} />
-                                      </td>
-                                  )}
-                                  <td className="px-3 py-2.5 text-center">
-                                      <div className={`h-3 w-6 mx-auto ${shimmerCls}`} />
-                                  </td>
-                                  {visibleColumns.map((col) => (
-                                      <td key={col.key} className="px-3 py-2.5">
-                                          {col.key === 'contact_person' ? (
-                                              <>
-                                                  <div className={`h-3 w-2/3 ${shimmerCls}`} />
-                                                  {!showDesignationColumn && (
-                                                      <div className={`h-2.5 w-1/2 mt-1.5 ${shimmerCls}`} />
-                                                  )}
-                                              </>
-                                          ) : (
-                                              <div className={`h-3 ${col.skeletonWidth || 'w-24'} ${shimmerCls}`} />
-                                          )}
-                                      </td>
-                                  ))}
-                                  <td className="sticky right-0 z-[1] px-3 py-2.5 text-center bg-white dark:bg-[#0d1117] shadow-[-1px_0_0_0_rgba(229,231,235,0.9)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08)]">
-                                      <div className="inline-flex items-center justify-center gap-1">
-                                          <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
-                                          {canWrite && (
-                                              <>
-                                                  <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
-                                                  <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
-                                              </>
-                                          )}
-                                      </div>
-                                  </td>
-                              </tr>
-                          );
-                      })
-                    : records.map((row, idx) => (
-                          <PartyTableRow
-                              key={row.id}
-                              row={row}
-                              serialNumber={startIndex + idx + 1}
-                              isVendor={isVendor}
-                              canWrite={canWrite}
-                              bulkSelectionMode={bulkSelectionMode}
-                              isSelected={selectedIds.has(row.id)}
-                              visibleColumns={visibleColumns}
-                              showDesignationColumn={showDesignationColumn}
-                              onToggleSelect={toggleSelectRow}
-                              onViewDetail={handleOpenFullDetail}
-                              onRowAction={handleRowAction}
-                          />
-                      ))}
-            </CustomTable>
+                    {/* Main Table */}
+                    <CustomTable
+                        columns={partyTableColumns}
+                        isLoading={false}
+                        isEmpty={!isLoading && records.length === 0}
+                        emptyText={
+                            <div className="max-w-md mx-auto py-6">
+                                <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">
+                                    {hasActiveSearchOrFilters
+                                        ? `No matching ${entityPlural.toLowerCase()} found`
+                                        : `No ${entityPlural.toLowerCase()} found`}
+                                </p>
+                                <p className="text-xs text-gray-400 mt-1">
+                                    {hasActiveSearchOrFilters
+                                        ? 'Adjust or clear your search or column filters.'
+                                        : `Try adjusting your search or filter criteria, or add a new ${entityLabel.toLowerCase()}.`}
+                                </p>
+                            </div>
+                        }
+                        emptyColSpan={totalTableColumns}
+                        stickyHeader={true}
+                        density="compact"
+                        containerClassName="flex-1 min-h-0 overflow-y-auto"
+                        tableClassName="table-fixed"
+                        minWidth={tableMinWidth}
+                        storageKey={`mano_party_table_widths_v1:${orgScope}:${mode}`}
+                    >
+                        {isLoading
+                            ? Array.from({ length: Math.min(pageSize, 12) }).map((_, skIdx) => {
+                                const shimmerCls = 'animate-pulse rounded bg-gray-200 dark:bg-white/[0.06]';
+                                return (
+                                    <tr key={`skeleton-${skIdx}`} aria-hidden="true">
+                                        {bulkSelectionMode && (
+                                            <td className="px-3 py-2.5 text-center">
+                                                <div className={`h-3.5 w-3.5 mx-auto ${shimmerCls}`} />
+                                            </td>
+                                        )}
+                                        <td className="px-3 py-2.5 text-center">
+                                            <div className={`h-3 w-6 mx-auto ${shimmerCls}`} />
+                                        </td>
+                                        {visibleColumns.map((col) => (
+                                            <td key={col.key} className="px-3 py-2.5">
+                                                {col.key === 'contact_person' ? (
+                                                    <>
+                                                        <div className={`h-3 w-2/3 ${shimmerCls}`} />
+                                                        {!showDesignationColumn && (
+                                                            <div className={`h-2.5 w-1/2 mt-1.5 ${shimmerCls}`} />
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <div className={`h-3 ${col.skeletonWidth || 'w-24'} ${shimmerCls}`} />
+                                                )}
+                                            </td>
+                                        ))}
+                                        <td className="sticky right-0 z-[1] px-3 py-2.5 text-center bg-white dark:bg-[#0d1117] shadow-[-1px_0_0_0_rgba(229,231,235,0.9)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08)]">
+                                            <div className="inline-flex items-center justify-center gap-1">
+                                                <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
+                                                {canWrite && (
+                                                    <>
+                                                        <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
+                                                        <div className={`h-5 w-5 rounded-md ${shimmerCls}`} />
+                                                    </>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })
+                            : records.map((row, idx) => (
+                                <PartyTableRow
+                                    key={row.id}
+                                    row={row}
+                                    serialNumber={startIndex + idx + 1}
+                                    isVendor={isVendor}
+                                    canWrite={canWrite}
+                                    bulkSelectionMode={bulkSelectionMode}
+                                    isSelected={selectedIds.has(row.id)}
+                                    visibleColumns={visibleColumns}
+                                    showDesignationColumn={showDesignationColumn}
+                                    onToggleSelect={toggleSelectRow}
+                                    onViewDetail={handleOpenFullDetail}
+                                    onRowAction={handleRowAction}
+                                />
+                            ))}
+                    </CustomTable>
 
                     {/* Footer Pagination & Status Bar */}
                     <div className="px-4 py-2 border-t border-gray-200 dark:border-white/10 bg-gray-50/60 dark:bg-white/[0.01] text-[11px] text-gray-500 dark:text-gray-400 flex flex-wrap items-center justify-between gap-3 shrink-0">

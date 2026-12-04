@@ -544,13 +544,13 @@ const Projects = () => {
                 const parsed = JSON.parse(cached);
                 const sanitized = Array.isArray(parsed)
                     ? parsed.map((proj) => ({
-                          ...proj,
-                          owner: stripEmojis(proj.owner) || 'System',
-                          employer: stripEmojis(proj.employer || proj.owner) || 'System',
-                          status: formatProjectStatus(proj.status),
-                          statusColor: getProjectStatusColor(proj.status),
-                          statusBadgeColor: getProjectStatusBadgeColor(proj.status)
-                      }))
+                        ...proj,
+                        owner: stripEmojis(proj.owner) || 'System',
+                        employer: stripEmojis(proj.employer || proj.owner) || 'System',
+                        status: formatProjectStatus(proj.status),
+                        statusColor: getProjectStatusColor(proj.status),
+                        statusBadgeColor: getProjectStatusBadgeColor(proj.status)
+                    }))
                     : [];
                 setProjectData(sanitized);
                 setIsLoading(false);
@@ -926,7 +926,7 @@ const Projects = () => {
 
     const projectColumns = useMemo(
         () => [
-            { key: 'sno', label: 'S.No.', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
+            { key: 'sno', label: 'S.NO', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
             {
                 key: 'name',
                 width: 240,

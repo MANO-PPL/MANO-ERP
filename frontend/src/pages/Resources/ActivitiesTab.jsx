@@ -11,7 +11,6 @@ import {
     GitCompare,
     Eye,
     Calculator,
-    Loader2,
     X
 } from 'lucide-react';
 import catalogApi from '../../services/resourcesApi';
@@ -27,6 +26,7 @@ import ReasonModal from './ReasonModal';
 import CatalogToolbar from './ResourcesToolbar';
 import ImportFromProjectDialog from './ImportFromProjectDialog';
 import CategoryBadge from './CategoryBadge';
+import CustomTable from '../../components/CustomTable';
 import FilterPopover, {
     DEFAULT_CATALOG_FILTERS,
     buildCatalogFilterProps,
@@ -63,7 +63,7 @@ export default function ActivitiesTab({
     useEffect(() => {
         catalogApi.listCategories().then(list => {
             if (Array.isArray(list) && list.length > 0) setCategories(list);
-        }).catch(() => {});
+        }).catch(() => { });
     }, []);
 
     // Modals & Details
@@ -171,6 +171,92 @@ export default function ActivitiesTab({
         return sortCatalogItems(filtered, sortConfig);
     }, [activities, statusFilter, filters, searchTerm, sortConfig]);
 
+    const activityColumns = useMemo(() => ([
+        { key: 'sno', label: 'S.NO', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
+        {
+            key: 'code',
+            width: 120,
+            minWidth: 90,
+            label: (
+                <SortableColumnHeader
+                    label="Code"
+                    sortKey="code"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'name',
+            width: 300,
+            minWidth: 200,
+            label: (
+                <SortableColumnHeader
+                    label="Name"
+                    sortKey="name"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                    options={NAME_SORT_OPTIONS}
+                    menuWidth={176}
+                />
+            )
+        },
+        {
+            key: 'category',
+            width: 160,
+            minWidth: 110,
+            label: (
+                <SortableColumnHeader
+                    label="Category"
+                    sortKey="category"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'output_unit_code',
+            width: 125,
+            minWidth: 95,
+            label: (
+                <SortableColumnHeader
+                    label="Output Unit"
+                    sortKey="output_unit_code"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'status',
+            width: 105,
+            minWidth: 85,
+            label: (
+                <SortableColumnHeader
+                    label="Status"
+                    sortKey="status"
+                    sortConfig={sortConfig}
+                    onSortChange={setSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        ...(scope === 'project' ? [{ key: 'sync_status', label: 'Sync Status', width: 145, minWidth: 120 }] : []),
+        {
+            key: 'actions',
+            label: 'Actions',
+            resizable: false,
+            width: 124,
+            minWidth: 124,
+            headerClassName:
+                'w-32 text-center sticky right-0 z-20 bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]'
+        }
+    ]), [sortConfig, scope]);
+
     const handleOpenAction = (act, type) => {
         setActionActivity(act);
         setActionType(type);
@@ -270,7 +356,7 @@ export default function ActivitiesTab({
     }
 
     return (
-        <div className="flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0d1117]">
             {/* Top Unified Header Bar */}
             <CatalogToolbar
                 viewToggle={viewToggle}
@@ -328,231 +414,197 @@ export default function ActivitiesTab({
                 ) : null}
             />
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
             {/* Activities Table */}
-            <div className="bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gh-border rounded-xl shadow-xs overflow-hidden">
-                {loading ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-gray-400">
-                        <Loader2 size={28} className="animate-spin mb-2 text-blue-500" />
-                        <span className="text-xs font-medium">Loading catalog activities...</span>
-                    </div>
-                ) : filteredActivities.length === 0 ? (
-                    <div className="text-center py-12 text-gray-400">
-                        <Layers size={32} className="mx-auto mb-2 opacity-30" />
-                        <p className="text-xs font-medium text-gray-600 dark:text-gray-300">
-                            {activities.length === 0 ? 'No activities found' : 'No activities match the current filter'}
-                        </p>
-                        <p className="text-[11px] text-gray-400 mt-0.5">
-                            {scope === 'project'
-                                ? 'Import master activities or define project-specific activities.'
-                                : 'Create your first construction activity to begin building norms.'}
-                        </p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-left">
-                            <thead className="bg-gray-50/80 dark:bg-gh-subtle border-b border-gray-200 dark:border-gh-border text-gray-600 dark:text-gray-400 font-semibold uppercase tracking-wider">
-                                <tr>
-                                    <th className="py-2.5 px-3.5">
-                                        <SortableColumnHeader
-                                            label="Code"
-                                            sortKey="code"
-                                            sortConfig={sortConfig}
-                                            onSortChange={setSortConfig}
-                                            defaultSort={DEFAULT_CATALOG_SORT}
-                                        />
-                                    </th>
-                                    <th className="py-2.5 px-3.5">
-                                        <SortableColumnHeader
-                                            label="Name"
-                                            sortKey="name"
-                                            sortConfig={sortConfig}
-                                            onSortChange={setSortConfig}
-                                            defaultSort={DEFAULT_CATALOG_SORT}
-                                            options={NAME_SORT_OPTIONS}
-                                            menuWidth={176}
-                                        />
-                                    </th>
-                                    <th className="py-2.5 px-3.5">Category</th>
-                                    <th className="py-2.5 px-3.5">
-                                        <SortableColumnHeader
-                                            label="Output Unit"
-                                            sortKey="output_unit_code"
-                                            sortConfig={sortConfig}
-                                            onSortChange={setSortConfig}
-                                            defaultSort={DEFAULT_CATALOG_SORT}
-                                        />
-                                    </th>
-                                    <th className="py-2.5 px-3.5">Status</th>
-                                    {scope === 'project' && <th className="py-2.5 px-3.5">Sync Status</th>}
-                                    <th className="py-2.5 px-3.5 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
-                                {filteredActivities.map((a) => {
-                                    const isBehind = scope === 'project' && a.parent_id && Number(a.master_version) > Number(a.synced_version || 0);
+            <CustomTable
+                columns={activityColumns}
+                isLoading={loading}
+                loadingText="Loading catalog activities..."
+                skeletonRows={8}
+                isEmpty={filteredActivities.length === 0}
+                emptyText={activities.length === 0 ? 'No activities found.' : 'No activities match the current filter.'}
+                emptyColSpan={activityColumns.length}
+                stickyHeader={true}
+                density="compact"
+                containerClassName="flex-1 min-h-0 overflow-auto"
+                minWidth={scope === 'project' ? 1160 : 1020}
+                storageKey={`mano_activities_table_widths_v1:${scope}`}
+            >
+                {filteredActivities.map((a, idx) => {
+                    const isBehind = scope === 'project' && a.parent_id && Number(a.master_version) > Number(a.synced_version || 0);
 
-                                    return (
-                                        <tr
-                                            key={a.id}
-                                            className="hover:bg-gray-50/70 dark:hover:bg-gh-hover/30 transition-colors group"
+                    return (
+                        <tr
+                            key={a.id}
+                            onClick={() => {
+                                if (window.getSelection?.()?.toString().trim()) return;
+                                handleSelectActivity(a);
+                            }}
+                            className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02] transition-colors group cursor-pointer"
+                        >
+                            <td className="px-3 py-2.5 text-center align-top tabular-nums text-gray-400 dark:text-gray-500 font-medium">
+                                {idx + 1}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono font-bold text-gray-900 dark:text-gray-100 align-top">
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSelectActivity(a);
+                                    }}
+                                    className="hover:text-blue-600 hover:underline text-left cursor-pointer"
+                                    title="Click to view norms and dynamic cost calculator"
+                                >
+                                    {a.code}
+                                </button>
+                            </td>
+                            <td className="px-3 py-2.5 text-gray-800 dark:text-gray-200 align-top">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    {a.image_url ? (
+                                        <div className="relative w-7 h-7 rounded-lg shrink-0 overflow-hidden border border-gray-200 dark:border-gh-border bg-gray-50 dark:bg-gh-subtle group/img">
+                                            <img
+                                                src={a.image_url}
+                                                alt={a.name}
+                                                loading="lazy"
+                                                decoding="async"
+                                                className="w-full h-full object-contain"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setPreviewImage({ url: a.image_url, name: a.name, code: a.code });
+                                                }}
+                                                className="absolute inset-0 bg-black/55 opacity-0 group-hover/img:opacity-100 flex items-center justify-center transition-opacity cursor-pointer text-white"
+                                                title="View full image"
+                                            >
+                                                <Eye size={13} />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-blue-50 dark:bg-blue-950/30 border border-blue-200/50 dark:border-blue-800/40 text-blue-500">
+                                            <Layers size={14} />
+                                        </div>
+                                    )}
+                                    <div className="min-w-0">
+                                        <div
+                                            className="font-medium hover:text-blue-600 transition-colors truncate"
+                                            title="Open Activity Details & Recipe"
                                         >
-                                            <td className="py-2.5 px-3.5 font-mono font-bold text-gray-900 dark:text-gray-100">
+                                            {a.name}
+                                        </div>
+                                        {a.description && (
+                                            <div className="text-[11px] text-gray-400 truncate max-w-sm mt-0.5">
+                                                {a.description}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                                <CategoryBadge category={a.category} categories={categories} />
+                            </td>
+                            <td className="px-3 py-2.5 font-mono text-gray-700 dark:text-gray-300 align-top">
+                                {a.output_unit_code || '—'}
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                                {a.status === 'active' ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 uppercase">
+                                        Active
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400 uppercase">
+                                        Archived
+                                    </span>
+                                )}
+                            </td>
+                            {scope === 'project' && (
+                                <td className="px-3 py-2.5 align-top" onClick={(e) => e.stopPropagation()}>
+                                    {a.parent_id ? (
+                                        isBehind ? (
+                                            canWrite ? (
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleSelectActivity(a)}
-                                                    className="hover:text-blue-600 hover:underline text-left cursor-pointer"
-                                                    title="Click to view norms and dynamic cost calculator"
+                                                    onClick={() => setSyncItem(a)}
+                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
+                                                    title="Master has been updated. Click to review differences and sync."
                                                 >
-                                                    {a.code}
+                                                    <GitCompare size={12} /> Master Changed
                                                 </button>
-                                            </td>
-                                            <td className="py-2.5 px-3.5 text-gray-800 dark:text-gray-200">
-                                                <div className="flex items-center gap-2.5">
-                                                    {a.image_url ? (
-                                                        <div className="relative w-7 h-7 rounded-lg shrink-0 overflow-hidden border border-gray-200 dark:border-gh-border bg-gray-50 dark:bg-gh-subtle group/img">
-                                                            <img
-                                                                src={a.image_url}
-                                                                alt={a.name}
-                                                                className="w-full h-full object-cover"
-                                                            />
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setPreviewImage({ url: a.image_url, name: a.name, code: a.code });
-                                                                }}
-                                                                className="absolute inset-0 bg-black/55 opacity-0 group-hover/img:opacity-100 flex items-center justify-center transition-opacity cursor-pointer text-white"
-                                                                title="View full image"
-                                                            >
-                                                                <Eye size={13} />
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <div className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-blue-50 dark:bg-blue-950/30 border border-blue-200/50 dark:border-blue-800/40 text-blue-500">
-                                                            <Layers size={14} />
-                                                        </div>
-                                                    )}
-                                                    <div className="min-w-0">
-                                                        <div
-                                                            className="font-medium cursor-pointer hover:text-blue-600 transition-colors truncate"
-                                                            onClick={() => handleSelectActivity(a)}
-                                                            title="Open Activity Details & Recipe"
-                                                        >
-                                                            {a.name}
-                                                        </div>
-                                                        {a.description && (
-                                                            <div className="text-[11px] text-gray-400 truncate max-w-sm mt-0.5">
-                                                                {a.description}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="py-2.5 px-3.5">
-                                                <CategoryBadge category={a.category} categories={categories} />
-                                            </td>
-                                            <td className="py-2.5 px-3.5 font-mono text-gray-700 dark:text-gray-300">
-                                                {a.output_unit_code || '—'}
-                                            </td>
-                                            <td className="py-2.5 px-3.5">
-                                                {a.status === 'active' ? (
-                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 uppercase">
-                                                        Active
-                                                    </span>
-                                                ) : (
-                                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400 uppercase">
-                                                        Archived
-                                                    </span>
-                                                )}
-                                            </td>
-                                            {scope === 'project' && (
-                                                <td className="py-2.5 px-3.5">
-                                                    {a.parent_id ? (
-                                                        isBehind ? (
-                                                            canWrite ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setSyncItem(a)}
-                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-200 transition-colors uppercase tracking-wider cursor-pointer"
-                                                                    title="Master has been updated. Click to review differences and sync."
-                                                                >
-                                                                    <GitCompare size={12} /> Master Changed
-                                                                </button>
-                                                            ) : (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 uppercase tracking-wider">
-                                                                    <GitCompare size={12} /> Master Changed
-                                                                </span>
-                                                            )
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                                                                In Sync (v{a.synced_version})
-                                                            </span>
-                                                        )
-                                                    ) : (
-                                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-white/10">
-                                                            Project Local
-                                                        </span>
-                                                    )}
-                                                </td>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 uppercase tracking-wider">
+                                                    <GitCompare size={12} /> Master Changed
+                                                </span>
+                                            )
+                                        ) : (
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                                In Sync (v{a.synced_version})
+                                            </span>
+                                        )
+                                    ) : (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-white/10">
+                                            Project Local
+                                        </span>
+                                    )}
+                                </td>
+                            )}
+                            <td
+                                onClick={(e) => e.stopPropagation()}
+                                className="sticky right-0 z-[1] px-3 py-2.5 text-center align-top transition-colors bg-white dark:bg-[#0d1117] group-hover:bg-gray-50 dark:group-hover:bg-[#131820] shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)]"
+                            >
+                                <div className="inline-flex items-center justify-center gap-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectActivity(a)}
+                                        className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                        title="View Norms & Cost Calculator"
+                                    >
+                                        <Calculator size={15} />
+                                    </button>
+                                    {canWrite && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectActivity(a, { startEditing: true })}
+                                                className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                title="Edit Activity"
+                                            >
+                                                <Edit2 size={15} />
+                                            </button>
+                                            {a.status === 'active' ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenAction(a, 'archive')}
+                                                    className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                    title="Archive Activity"
+                                                >
+                                                    <Archive size={15} />
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenAction(a, 'restore')}
+                                                    className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                    title="Restore Activity"
+                                                >
+                                                    <RotateCcw size={15} />
+                                                </button>
                                             )}
-                                            <td className="py-2.5 px-3.5 text-right space-x-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleSelectActivity(a)}
-                                                    className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                    title="View Norms & Cost Calculator"
-                                                >
-                                                    <Calculator size={15} />
-                                                </button>
-                                                {canWrite && (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleSelectActivity(a, { startEditing: true })}
-                                                            className="p-1 rounded text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                            title="Edit Activity"
-                                                        >
-                                                            <Edit2 size={15} />
-                                                        </button>
-                                                        {a.status === 'active' ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleOpenAction(a, 'archive')}
-                                                                className="p-1 rounded text-gray-500 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                title="Archive Activity"
-                                                            >
-                                                                <Archive size={15} />
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleOpenAction(a, 'restore')}
-                                                                className="p-1 rounded text-gray-500 hover:text-teal-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                title="Restore Activity"
-                                                            >
-                                                                <RotateCcw size={15} />
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenAction(a, 'delete')}
-                                                            className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                            title="Delete Activity (Blocked if in use)"
-                                                        >
-                                                            <Trash2 size={15} />
-                                                        </button>
-                                                    </>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenAction(a, 'delete')}
+                                                className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                title="Delete Activity (Blocked if in use)"
+                                            >
+                                                <Trash2 size={15} />
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            </td>
+                        </tr>
+                    );
+                })}
+            </CustomTable>
 
             {/* Import from Master Dialog */}
             {canWrite && (
@@ -645,7 +697,6 @@ export default function ActivitiesTab({
                     </div>
                 </div>
             )}
-            </div>
         </div>
     );
 }

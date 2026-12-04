@@ -106,10 +106,10 @@ const buildPartySummaryText = (party, isVendor, entityLabel) => {
 const formatDateShort = (val) =>
     val
         ? new Date(val).toLocaleDateString('en-GB', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric'
-          })
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        })
         : null;
 
 /**
@@ -516,16 +516,16 @@ export default function PartyFullDetailPage({
         gridClass: isVendor ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3',
         fields: isVendor
             ? [
-                  { label: 'Company Name', value: party.name },
-                  { label: 'Category', value: party.category || 'Vendor' },
-                  { label: 'GST Number', value: party.gst_no, mono: true },
-                  { label: 'Nature of Job', value: party.job_name || party.job_nature }
-              ]
+                { label: 'Company Name', value: party.name },
+                { label: 'Category', value: party.category || 'Vendor' },
+                { label: 'GST Number', value: party.gst_no, mono: true },
+                { label: 'Nature of Job', value: party.job_name || party.job_nature }
+            ]
             : [
-                  { label: 'Company Name', value: party.name },
-                  { label: 'Sector', value: party.sector_name || party.sector },
-                  { label: 'Nature of Job', value: party.job_name || party.job_nature }
-              ]
+                { label: 'Company Name', value: party.name },
+                { label: 'Sector', value: party.sector_name || party.sector },
+                { label: 'Nature of Job', value: party.job_name || party.job_nature }
+            ]
     };
 
     const trailingSections = [
@@ -605,11 +605,10 @@ export default function PartyFullDetailPage({
                                     </span>
                                 )}
                                 <span
-                                    className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
-                                        party.status === 'archived'
+                                    className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${party.status === 'archived'
                                             ? 'bg-amber-50 text-amber-700 border-amber-200/70 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
                                             : 'bg-emerald-50 text-emerald-700 border-emerald-200/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
-                                    }`}
+                                        }`}
                                 >
                                     {party.status === 'archived' ? 'Archived' : 'Active'}
                                 </span>
@@ -676,25 +675,25 @@ export default function PartyFullDetailPage({
                             {canWrite && (
                                 party.status === 'archived'
                                     ? onRestore && (
-                                          <button
-                                              type="button"
-                                              onClick={() => onRestore(party)}
-                                              className="p-1.5 rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                              title={`Restore ${entityLabel}`}
-                                          >
-                                              <RotateCcw size={15} />
-                                          </button>
-                                      )
+                                        <button
+                                            type="button"
+                                            onClick={() => onRestore(party)}
+                                            className="p-1.5 rounded-lg text-gray-400 hover:text-emerald-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                            title={`Restore ${entityLabel}`}
+                                        >
+                                            <RotateCcw size={15} />
+                                        </button>
+                                    )
                                     : onArchive && (
-                                          <button
-                                              type="button"
-                                              onClick={() => onArchive(party)}
-                                              className="p-1.5 rounded-lg text-gray-400 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                              title={`Archive ${entityLabel}`}
-                                          >
-                                              <Archive size={15} />
-                                          </button>
-                                      )
+                                        <button
+                                            type="button"
+                                            onClick={() => onArchive(party)}
+                                            className="p-1.5 rounded-lg text-gray-400 hover:text-amber-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                            title={`Archive ${entityLabel}`}
+                                        >
+                                            <Archive size={15} />
+                                        </button>
+                                    )
                             )}
 
                             {canWrite && onDelete && (
@@ -737,11 +736,10 @@ export default function PartyFullDetailPage({
                                             }}
                                             placeholder="Enter company name"
                                             aria-invalid={Boolean(nameError)}
-                                            className={`${editInputClasses} ${isCheckingName ? 'pr-8' : ''} ${
-                                                nameError
+                                            className={`${editInputClasses} ${isCheckingName ? 'pr-8' : ''} ${nameError
                                                     ? '!border-rose-500 dark:!border-rose-500 focus:!ring-rose-500/30 focus:!border-rose-500'
                                                     : ''
-                                            }`}
+                                                }`}
                                             required
                                         />
                                         {isCheckingName && (
@@ -780,9 +778,8 @@ export default function PartyFullDetailPage({
                                                     </span>
                                                     <ChevronDown
                                                         size={14}
-                                                        className={`text-gray-400 transition-transform duration-200 ${
-                                                            openCategoryMenu ? 'rotate-180' : ''
-                                                        }`}
+                                                        className={`text-gray-400 transition-transform duration-200 ${openCategoryMenu ? 'rotate-180' : ''
+                                                            }`}
                                                     />
                                                 </div>
 
@@ -1020,11 +1017,10 @@ export default function PartyFullDetailPage({
                                     key={id}
                                     type="button"
                                     onClick={() => setActiveTab(id)}
-                                    className={`pb-2.5 px-1 text-xs font-semibold border-b-2 flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${
-                                        isActive
+                                    className={`pb-2.5 px-1 text-xs font-semibold border-b-2 flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${isActive
                                             ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400 font-bold'
                                             : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                                    }`}
+                                        }`}
                                 >
                                     <Icon size={15} />
                                     <span>{label}</span>
@@ -1141,7 +1137,7 @@ export default function PartyFullDetailPage({
 
                             <CustomTable
                                 columns={[
-                                    { label: 'S.No.', headerClassName: 'w-14 text-center' },
+                                    { label: 'S.NO', headerClassName: 'w-14 text-center' },
                                     { label: 'Name' },
                                     { label: 'Designation' },
                                     { label: 'Phone' },
@@ -1239,51 +1235,51 @@ export default function PartyFullDetailPage({
                     {/* TAB 2: INTERACTIONS */}
                     {activeTab === 'interactions' && (
                         <CustomTable
-                                columns={[
-                                    { label: 'S.No.', headerClassName: 'w-14 text-center' },
-                                    { label: 'Type', headerClassName: 'w-28' },
-                                    { label: 'Date', headerClassName: 'w-32' },
-                                    { label: 'Remarks' },
-                                    { label: 'Follow-up', headerClassName: 'w-32' },
-                                    { label: 'By', headerClassName: 'w-36' }
-                                ]}
-                                isLoading={interactionsLoading}
-                                loadingText="Loading interactions..."
-                                isEmpty={interactions.length === 0}
-                                emptyText="No interactions logged yet."
-                            >
-                                {interactions.map((item, idx) => (
-                                    <tr
-                                        key={item.id || idx}
-                                        className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02] transition-colors"
-                                    >
-                                        <td className="px-3 py-2.5 text-center tabular-nums text-gray-400 dark:text-gray-500 font-medium">
-                                            {idx + 1}
-                                        </td>
-                                        <td className="px-3 py-2.5 font-semibold text-blue-700 dark:text-blue-400 whitespace-nowrap">
-                                            {item.type}
-                                        </td>
-                                        <td className="px-3 py-2.5 text-gray-700 dark:text-gray-300 tabular-nums whitespace-nowrap">
-                                            {formatDateShort(item.interaction_date) || '—'}
-                                        </td>
-                                        <td className="px-3 py-2.5 text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words">
-                                            {item.remarks || <span className="text-gray-400 italic">No remarks</span>}
-                                        </td>
-                                        <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">
-                                            {item.follow_up_date ? (
-                                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
-                                                    {formatDateShort(item.follow_up_date)}
-                                                </span>
-                                            ) : (
-                                                <span className="text-gray-400">—</span>
-                                            )}
-                                        </td>
-                                        <td className="px-3 py-2.5 text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                                            {item.interacted_by_name || 'System'}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </CustomTable>
+                            columns={[
+                                { label: 'S.NO', headerClassName: 'w-14 text-center' },
+                                { label: 'Type', headerClassName: 'w-28' },
+                                { label: 'Date', headerClassName: 'w-32' },
+                                { label: 'Remarks' },
+                                { label: 'Follow-up', headerClassName: 'w-32' },
+                                { label: 'By', headerClassName: 'w-36' }
+                            ]}
+                            isLoading={interactionsLoading}
+                            loadingText="Loading interactions..."
+                            isEmpty={interactions.length === 0}
+                            emptyText="No interactions logged yet."
+                        >
+                            {interactions.map((item, idx) => (
+                                <tr
+                                    key={item.id || idx}
+                                    className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02] transition-colors"
+                                >
+                                    <td className="px-3 py-2.5 text-center tabular-nums text-gray-400 dark:text-gray-500 font-medium">
+                                        {idx + 1}
+                                    </td>
+                                    <td className="px-3 py-2.5 font-semibold text-blue-700 dark:text-blue-400 whitespace-nowrap">
+                                        {item.type}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-gray-700 dark:text-gray-300 tabular-nums whitespace-nowrap">
+                                        {formatDateShort(item.interaction_date) || '—'}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words">
+                                        {item.remarks || <span className="text-gray-400 italic">No remarks</span>}
+                                    </td>
+                                    <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">
+                                        {item.follow_up_date ? (
+                                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                                                {formatDateShort(item.follow_up_date)}
+                                            </span>
+                                        ) : (
+                                            <span className="text-gray-400">—</span>
+                                        )}
+                                    </td>
+                                    <td className="px-3 py-2.5 text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                        {item.interacted_by_name || 'System'}
+                                    </td>
+                                </tr>
+                            ))}
+                        </CustomTable>
                     )}
 
                     {/* TAB 3: AUDIT LOGS */}

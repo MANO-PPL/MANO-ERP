@@ -1,119 +1,169 @@
-import React, { useState, useMemo } from 'react';
-import { Edit3, Plus, Search, Trash2 } from 'lucide-react';
-import CustomSelect from '../../components/CustomSelect';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Edit3, Plus, Search, Trash2, X } from 'lucide-react';
+import CustomTable from '../../components/CustomTable';
+import FilterPopover, { uniqueSorted } from '../../components/FilterPopover';
+import SortableColumnHeader, { DEFAULT_CATALOG_SORT, NAME_SORT_OPTIONS, sortCatalogItems } from '../../components/SortableColumnHeader';
+import { adminApi } from '../../services/adminApi';
 import { ExcelExportButton } from '../../components/common/ExcelExportButton';
 
-export default function EmployeeDirectory({ users, loading, canWrite, onOpen, onDelete, onCreate, onBulk, onManage }) {
+const STICKY_ACTION_CLS = 'sticky right-0 z-[1] px-3 py-2 text-center whitespace-nowrap transition-colors bg-white dark:bg-[#0d1117] group-hover:bg-gray-50 dark:group-hover:bg-[#131820] shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)]';
+const EXPORT_COLS = [
+    { key: 'name', label: 'Employee Name' },
+    { key: 'email', label: 'Email Address' },
+    { key: 'department', label: 'Department' },
+    { key: 'desg_name', label: 'Designation / Role' },
+    { key: 'phone_no', label: 'Phone Number' },
+    { key: 'user_type', label: 'Account Type' }
+];
+const FILTER_DEFS = [
+    { key: 'departments', refKey: 'departments', refField: 'dept_name', userField: 'department', label: 'Departments', singular: 'department' },
+    { key: 'designations', refKey: 'designations', refField: 'desg_name', userField: 'desg_name', label: 'Designations', singular: 'designation' }
+];
+const COL_DEFS = [
+    { key: 'name', label: 'Employee', width: 220, minWidth: 160, sortOptions: NAME_SORT_OPTIONS },
+    { key: 'email', label: 'Email Address', width: 230, minWidth: 170, sortable: false },
+    { key: 'department', label: 'Department', width: 170, minWidth: 130 },
+    { key: 'desg_name', label: 'Designation', width: 170, minWidth: 130 },
+    { key: 'phone_no', label: 'Phone', width: 145, minWidth: 120, sortable: false },
+    { key: 'user_type', label: 'Account Type', width: 125, minWidth: 105 }
+];
+
+const cleanVal = (v) => (v && v !== '-' ? v : '');
+
+export default function EmployeeDirectory({ users = [], loading = false, canWrite = false, onOpen, onDelete, onCreate }) {
     const [query, setQuery] = useState('');
-    const [department, setDepartment] = useState('');
-    const [designation, setDesignation] = useState('');
-    const options = key => [...new Set(users.map(user => user[key]).filter(value => value && value !== '-'))].sort();
-    const term = query.trim().toLowerCase();
-    const rows = users.filter(user =>
-        (!department || user.department === department) &&
-        (!designation || user.desg_name === designation) &&
-        [user.name, user.email, user.phone_no, user.user_code].some(value => String(value ?? '').toLowerCase().includes(term))
-    );
-    const control = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-gh-border dark:bg-gh-subtle';
-    const filterSelectButton = 'h-[38px] w-full flex items-center justify-between px-3 py-2 bg-white dark:bg-gh-subtle border border-slate-200 dark:border-gh-border rounded-lg text-sm text-slate-700 dark:text-slate-200 transition-all cursor-pointer shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 text-left';
+    const [filters, setFilters] = useState({ departments: [], designations: [] });
+    const [sortConfig, setSortConfig] = useState(() => ({ ...DEFAULT_CATALOG_SORT }));
+    const [refs, setRefs] = useState({ departments: [], designations: [] });
 
-    const departmentOptions = useMemo(() => [
-        { value: '', label: 'All Departments' },
-        ...options('department').map(value => ({ value, label: value }))
-    ], [users]);
+    useEffect(() => {
+        let active = true;
+        Promise.allSettled([adminApi.listReference('departments'), adminApi.listReference('designations')]).then(([d, g]) => {
+            if (active) setRefs({
+                departments: d.status === 'fulfilled' && Array.isArray(d.value) ? d.value : [],
+                designations: g.status === 'fulfilled' && Array.isArray(g.value) ? g.value : []
+            });
+        });
+        return () => { active = false; };
+    }, []);
 
-    const designationOptions = useMemo(() => [
-        { value: '', label: 'All Designations' },
-        ...options('desg_name').map(value => ({ value, label: value }))
-    ], [users]);
+    const filterFields = useMemo(() => FILTER_DEFS.map(({ key, refField, userField, label, singular }) => {
+        const opts = uniqueSorted([...refs[key].map((r) => r?.[refField]), ...users.map((u) => u?.[userField])], cleanVal);
+        return {
+            key, label, searchable: true, menuMaxHeightClass: 'max-h-60',
+            options: opts.map((v) => ({ value: v, label: v })),
+            placeholder: `All ${label}`, searchPlaceholder: `Search ${singular}...`,
+            emptyLabel: `No ${key} found`, noMatchLabel: `No matching ${key}`,
+            selected: filters[key],
+            onToggle: (val) => setFilters((p) => ({ ...p, [key]: p[key].includes(val) ? p[key].filter((x) => x !== val) : [...p[key], val] })),
+            onClear: () => setFilters((p) => ({ ...p, [key]: [] }))
+        };
+    }), [refs, users, filters]);
 
-    return <section className="flex-1 overflow-auto bg-slate-50 p-4 dark:bg-gh-bg">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-            <label className={control + ' flex items-center gap-2'}>
-                <Search size={16} className="text-slate-400" />
-                <input aria-label="Search employees" placeholder="Search employees..." value={query} onChange={e => setQuery(e.target.value)} className="w-44 bg-transparent outline-none" />
-            </label>
-            <div className="w-48 sm:w-52">
-                <CustomSelect
-                    value={department}
-                    placeholder="All Departments"
-                    options={departmentOptions}
-                    onChange={e => setDepartment(e.target.value)}
-                    buttonClassName={filterSelectButton}
-                />
+    const sortedRows = useMemo(() => {
+        const term = query.trim().toLowerCase();
+        const filtered = users.filter((u) =>
+            (!filters.departments.length || filters.departments.includes(u.department)) &&
+            (!filters.designations.length || filters.designations.includes(u.desg_name)) &&
+            (!term || [u.name, u.email, u.phone_no, u.user_code, u.department, u.desg_name].some((v) => String(v ?? '').toLowerCase().includes(term)))
+        );
+        if (!sortConfig?.key || !sortConfig?.direction) return filtered;
+        const normalized = filtered.map((u) => ({ ...u, department: cleanVal(u.department), desg_name: cleanVal(u.desg_name), _raw: u }));
+        return sortCatalogItems(normalized, sortConfig).map((x) => x._raw);
+    }, [users, filters, query, sortConfig]);
+
+    const columns = useMemo(() => [
+        { key: 'sno', label: '#', width: 54, minWidth: 48, resizable: false, headerClassName: 'text-center' },
+        ...COL_DEFS.map(({ key, label, width, minWidth, sortable = true, sortOptions }) => ({
+            key, width, minWidth,
+            label: sortable
+                ? <SortableColumnHeader label={label} sortKey={key} sortConfig={sortConfig} onSortChange={setSortConfig} options={sortOptions} defaultSort={DEFAULT_CATALOG_SORT} />
+                : label
+        })),
+        ...(canWrite ? [{
+            key: 'actions', label: 'Actions', resizable: false, width: 96, minWidth: 96,
+            headerClassName: 'w-24 text-center sticky right-0 z-20 bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]'
+        }] : [])
+    ], [sortConfig, canWrite]);
+
+    return (
+        <section className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0d1117]">
+            <div className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5 border-b border-gray-200 dark:border-white/5 bg-white dark:bg-[#0d1117] shrink-0">
+                <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                    <div className="relative w-full max-w-xs">
+                        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                        <input aria-label="Search employees" placeholder="Search employees..." value={query} onChange={(e) => setQuery(e.target.value)}
+                            className="w-full pl-8 pr-7 py-1.5 bg-gray-50 dark:bg-gh-subtle border border-gray-200 dark:border-gh-border rounded-lg text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                        {query && (
+                            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer">
+                                <X size={12} />
+                            </button>
+                        )}
+                    </div>
+                    <FilterPopover label="Filter" title="Filter Employees" align="left" fields={filterFields}
+                        activeCount={filters.departments.length + filters.designations.length}
+                        onReset={() => setFilters({ departments: [], designations: [] })} />
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                    <ExcelExportButton data={sortedRows} columns={EXPORT_COLS} entityName="Employees" theme="navy" />
+                    {canWrite && (
+                        <button type="button" onClick={onCreate} className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition shadow-xs cursor-pointer">
+                            <Plus size={14} /> Add Employee
+                        </button>
+                    )}
+                </div>
             </div>
-            <div className="w-48 sm:w-52">
-                <CustomSelect
-                    value={designation}
-                    placeholder="All Designations"
-                    options={designationOptions}
-                    onChange={e => setDesignation(e.target.value)}
-                    buttonClassName={filterSelectButton}
-                />
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-                <ExcelExportButton
-                    data={rows}
-                    columns={[
-                        { key: 'name', label: 'Employee Name' },
-                        { key: 'email', label: 'Email Address' },
-                        { key: 'department', label: 'Department' },
-                        { key: 'desg_name', label: 'Designation / Role' },
-                        { key: 'phone_no', label: 'Phone Number' },
-                        { key: 'user_type', label: 'Account Type' }
-                    ]}
-                    entityName="Employees"
-                    theme="navy"
-                />
-                {canWrite && <>
-                    <button className={control} onClick={onManage}>Departments &amp; Designations</button>
-                    <button className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700" onClick={onCreate}><Plus size={16} /> Add Employee</button>
-                </>}
-            </div>
-        </div>
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-gh-border dark:bg-gh-subtle">
-            <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-gh-input"><tr>
-                    {['Employee', 'Email Address', 'Role & Department', 'Phone', 'Account type', 'Actions'].map(label => <th className="px-5 py-4" key={label}>{label}</th>)}
-                </tr></thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-gh-border">
-                    {loading || !rows.length ? <tr><td colSpan={6} className="p-10 text-center text-slate-500">{loading ? 'Loading employees…' : 'No employees match these filters.'}</td></tr> : rows.map(user => <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-gh-hover cursor-pointer" onClick={() => onOpen(user)}>
-                        <td className="px-5 py-3"><div className="flex items-center gap-3 text-left group">
-                            {user.profile_image_url ? (
-                                <img
-                                    src={user.profile_image_url}
-                                    alt={user.name}
-                                    onError={(e) => { e.currentTarget.style.display = 'none'; if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'grid'; }}
-                                    className="h-9 w-9 rounded-full object-cover border border-slate-200 dark:border-gh-border shadow-2xs shrink-0"
-                                />
-                            ) : null}
-                            <span
-                                style={{ display: user.profile_image_url ? 'none' : 'grid' }}
-                                className="h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-50 dark:bg-indigo-950/40 font-semibold text-indigo-700 dark:text-indigo-300 text-xs"
-                            >
-                                {user.name?.trim().split(/\s+/).slice(0,2).map(part => part[0]).join('')}
-                            </span>
-                            <strong className="block font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{user.name}</strong>
-                        </div></td>
-                        <td className="px-5 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{user.email || '—'}</td>
-                        <td className="px-5 py-3">{user.desg_name || '—'}<span className="block text-xs text-slate-500 dark:text-slate-400">{user.department}</span></td>
-                        <td className="px-5 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{user.phone_no || '—'}</td>
-                        <td className="px-5 py-3">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                                user.user_type?.toLowerCase() === 'admin'
-                                    ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300'
-                                    : 'bg-slate-100 text-slate-700 dark:bg-white/5 dark:text-slate-300'
-                            }`}>
+
+            <CustomTable columns={columns} isLoading={loading} loadingText="Loading employees..." skeletonRows={8}
+                isEmpty={sortedRows.length === 0} emptyText={users.length === 0 ? 'No employees found.' : 'No employees match these filters.'}
+                emptyColSpan={columns.length} stickyHeader={true} density="compact" bordered={true}
+                containerClassName="flex-1 min-h-0 overflow-auto" minWidth={980} storageKey="mano_employees_table_widths_v1">
+                {sortedRows.map((user, idx) => (
+                    <tr key={user.id} onClick={() => !window.getSelection?.()?.toString().trim() && onOpen?.(user)}
+                        className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02] transition-colors group cursor-pointer">
+                        <td className="px-3 py-2 text-center tabular-nums text-gray-400 dark:text-gray-500 font-medium">{idx + 1}</td>
+                        <td className="px-3 py-2">
+                            <div className="flex items-center gap-2.5 text-left min-w-0">
+                                {user.profile_image_url && (
+                                    <img src={user.profile_image_url} alt={user.name}
+                                        onError={(e) => { e.currentTarget.style.display = 'none'; if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'grid'; }}
+                                        className="h-8 w-8 rounded-full object-cover border border-slate-200 dark:border-gh-border shadow-2xs shrink-0" />
+                                )}
+                                <span style={{ display: user.profile_image_url ? 'none' : 'grid' }}
+                                    className="h-8 w-8 shrink-0 place-items-center rounded-full bg-indigo-50 dark:bg-indigo-950/40 font-semibold text-indigo-700 dark:text-indigo-300 text-[11px]">
+                                    {user.name?.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('') || '?'}
+                                </span>
+                                <span className="font-semibold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors truncate">
+                                    {user.name}
+                                </span>
+                            </div>
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs text-gray-600 dark:text-gray-300 truncate">{user.email || '—'}</td>
+                        <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{cleanVal(user.department) || <span className="text-gray-400">—</span>}</td>
+                        <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{cleanVal(user.desg_name) || <span className="text-gray-400">—</span>}</td>
+                        <td className="px-3 py-2 font-mono text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">{user.phone_no || '—'}</td>
+                        <td className="px-3 py-2">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${user.user_type?.toLowerCase() === 'admin' ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300' : 'bg-slate-100 text-slate-700 dark:bg-white/5 dark:text-slate-300'}`}>
                                 {user.user_type}
                             </span>
                         </td>
-                        <td className="px-5 py-3" onClick={e => e.stopPropagation()}><div className="flex gap-3">
-                            {canWrite && <><button className="text-slate-400 hover:text-blue-600 transition-colors cursor-pointer" aria-label={'Edit ' + user.name} onClick={(e) => { e.stopPropagation(); onOpen(user, true); }}><Edit3 size={16} /></button>
-                            <button className="text-slate-400 hover:text-red-600 transition-colors cursor-pointer" aria-label={'Delete ' + user.name} onClick={(e) => { e.stopPropagation(); onDelete(user); }}><Trash2 size={16} /></button></>}
-                        </div></td>
-                    </tr>)}
-                </tbody>
-            </table>
-        </div>
-    </section>;
+                        {canWrite && (
+                            <td onClick={(e) => e.stopPropagation()} className={STICKY_ACTION_CLS}>
+                                <div className="flex items-center justify-center gap-1.5">
+                                    <button type="button" className="p-1.5 rounded text-slate-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                        aria-label={'Edit ' + user.name} title="Edit employee" onClick={(e) => { e.stopPropagation(); onOpen?.(user, true); }}>
+                                        <Edit3 size={14} />
+                                    </button>
+                                    <button type="button" className="p-1.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                                        aria-label={'Delete ' + user.name} title="Delete employee" onClick={(e) => { e.stopPropagation(); onDelete?.(user); }}>
+                                        <Trash2 size={14} />
+                                    </button>
+                                </div>
+                            </td>
+                        )}
+                    </tr>
+                ))}
+            </CustomTable>
+        </section>
+    );
 }
