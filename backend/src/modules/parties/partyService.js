@@ -1,4 +1,5 @@
 import { db } from '../../config/database.js';
+import { withTransaction } from '../../db/withTransaction.js';
 import AppError from '../../utils/AppError.js';
 import { findOrCreateSector } from '../shared/sectorService.js';
 import { findOrCreateJobNature } from '../shared/jobNatureService.js';
@@ -405,7 +406,7 @@ export function applyPartyScopeFilter(qb, scopeMode = 'all', alias = 'c') {
     return qb;
 }
 
-function positiveId(value, field) {
+export function positiveId(value, field) {
     const num = Number(value);
     if (!Number.isInteger(num) || num <= 0) {
         throw new AppError(`${field} must be a positive integer`, 400);
@@ -433,6 +434,21 @@ async function getScopedContact(connection, contactId, orgId) {
     return contact;
 }
 
+export async function assertSectorAndJobNatureInOrg(orgId, { sectorId = null, jobNatureId = null } = {}, connection = db) {
+    if (sectorId !== null && sectorId !== undefined && sectorId !== '') {
+        const sector = await connection('crm_sectors').where({ id: Number(sectorId), org_id: orgId }).first();
+        if (!sector) {
+            throw new AppError('Sector not found or belongs to another organization', 400);
+        }
+    }
+    if (jobNatureId !== null && jobNatureId !== undefined && jobNatureId !== '') {
+        const jobNature = await connection('crm_job_nature').where({ id: Number(jobNatureId), org_id: orgId }).first();
+        if (!jobNature) {
+            throw new AppError('Job nature not found or belongs to another organization', 400);
+        }
+    }
+}
+
 async function resolveContactReferences(orgId, data, connection = db) {
     const resolved = { ...data };
     if ((data.sector || data.sector_name) && !data.sector_id) {
@@ -443,6 +459,10 @@ async function resolveContactReferences(orgId, data, connection = db) {
             orgId, data.job_nature || data.job_nature_name || data.job_name, connection
         );
     }
+    await assertSectorAndJobNatureInOrg(orgId, {
+        sectorId: resolved.sector_id,
+        jobNatureId: resolved.job_nature_id ?? resolved.job_id
+    }, connection);
     return resolved;
 }
 
@@ -805,10 +825,7 @@ export async function createParty(orgId, data, options = {}) {
         return newId;
     };
 
-    if (options.transaction) {
-        return await run(options.transaction);
-    }
-    return await db.transaction(run);
+    return withTransaction(options.transaction, run);
 }
 
 /**
@@ -832,6 +849,10 @@ export async function updateParty(orgId, id, data, options = {}) {
         if (data.sector_id !== undefined) updateData.sector_id = data.sector_id;
         if (data.job_nature_id !== undefined) updateData.job_nature_id = data.job_nature_id;
         if (data.job_id !== undefined) updateData.job_nature_id = data.job_id;
+        await assertSectorAndJobNatureInOrg(orgId, {
+            sectorId: updateData.sector_id,
+            jobNatureId: updateData.job_nature_id
+        }, connection);
         if (scopeMode === 'client') {
             updateData.category = 'Client';
         } else if (data.category !== undefined) {
@@ -905,10 +926,7 @@ export async function updateParty(orgId, id, data, options = {}) {
         return true;
     };
 
-    if (options.transaction) {
-        return await run(options.transaction);
-    }
-    return await db.transaction(run);
+    return withTransaction(options.transaction, run);
 }
 
 /**
@@ -918,7 +936,7 @@ export async function setPartyStatus(orgId, id, status, options = {}) {
     if (status !== 'active' && status !== 'archived') {
         throw new AppError('Status must be active or archived', 400);
     }
-    return db.transaction(async (trx) => {
+    return withTransaction(options.transaction, async (trx) => {
         const beforeQuery = trx('crm_contacts').where({ id, org_id: orgId });
         applyPartyScopeFilter(beforeQuery, options.scopeMode || 'all', null);
         const before = await beforeQuery.first();
@@ -977,7 +995,7 @@ export async function deleteParties(orgId, ids, options = {}) {
     applyPartyScopeFilter(scopedIdsQuery, scopeMode, null);
 
     try {
-        await db.transaction(async (trx) => {
+        await withTransaction(options.transaction, async (trx) => {
             await interactionService.deleteInteractionsByContactIds(scopedIdsQuery, { transaction: trx });
             const delQuery = trx('crm_contacts').whereIn('id', validIds).where({ org_id: orgId });
             applyPartyScopeFilter(delQuery, scopeMode, null);
@@ -1026,13 +1044,13 @@ async function linkContactInTransaction(trx, orgId, projectId, contactId) {
 /**
  * Link one or more existing Master CRM contacts to a project via proj_parties.
  */
-export async function linkContactsToProject(orgId, projectId, contactIds) {
+export async function linkContactsToProject(orgId, projectId, contactIds, options = {}) {
     if (!Array.isArray(contactIds) || contactIds.length === 0) {
         throw new AppError('contact_ids must be a non-empty array', 400);
     }
     const projectIdValue = positiveId(projectId, 'project_id');
     const uniqueIds = [...new Set(contactIds.map(id => positiveId(id, 'contact_id')))];
-    return db.transaction(async (trx) => {
+    return withTransaction(options.transaction, async (trx) => {
         await getScopedProject(trx, projectIdValue, orgId);
         const linked = [];
         for (const contactId of uniqueIds) {
@@ -1259,21 +1277,55 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
 /**
  * Unlink the specified proj_parties (or contact) IDs from a project without deleting Master contacts.
  */
-export async function removePartiesFromProject(projectId, ppIds) {
-    const existing = await db('proj_parties')
-        .where('project_id', projectId)
+// Registered usage checks before unlinking project parties: fn(projPartyIds, { projectId, contactIds }) => Promise<projPartyIds[]>
+const projectPartyUsageHooks = new Set();
+
+export function registerProjectPartyUsageCheck(fn) {
+    if (typeof fn === 'function') {
+        projectPartyUsageHooks.add(fn);
+    }
+    return () => projectPartyUsageHooks.delete(fn);
+}
+
+export function clearProjectPartyUsageChecks() {
+    projectPartyUsageHooks.clear();
+}
+
+export async function removePartiesFromProject(projectId, ppIds, orgId = null) {
+    if (orgId) {
+        const project = await db('proj_projects').where({ id: projectId }).select('org_id').first();
+        if (!project || Number(project.org_id) !== Number(orgId)) {
+            throw new AppError('Project not found', 404);
+        }
+    }
+
+    const existing = await db('proj_parties as pp')
+        .leftJoin('crm_contacts as c', 'pp.contact_id', 'c.id')
+        .where('pp.project_id', projectId)
+        .modify((qb) => {
+            if (orgId) qb.andWhere('c.org_id', orgId);
+        })
         .where(function () {
-            this.whereIn('id', ppIds).orWhereIn('contact_id', ppIds);
-        });
+            this.whereIn('pp.id', ppIds).orWhereIn('pp.contact_id', ppIds);
+        })
+        .select('pp.id', 'pp.contact_id');
 
     if (existing.length === 0) {
         throw new AppError('No matching project parties found', 404);
     }
 
     const existingIds = existing.map(e => e.id);
-    const notFound = ppIds.filter(id => !existingIds.includes(id) && !existing.some(e => e.contact_id === id));
+    const contactIds = existing.map(e => e.contact_id);
+    const notFound = ppIds.filter(id => !existingIds.includes(id) && !contactIds.includes(id));
 
-    return await db.transaction(async (trx) => {
+    for (const hook of projectPartyUsageHooks) {
+        const inUse = await hook(existingIds, { projectId, contactIds });
+        if (Array.isArray(inUse) && inUse.length > 0) {
+            throw new AppError(`Cannot unlink project party IDs [${inUse.join(', ')}]: referenced by downstream records`, 409);
+        }
+    }
+
+    return withTransaction(null, async (trx) => {
         const deletedCount = await trx('proj_parties')
             .where('project_id', projectId)
             .whereIn('id', existingIds)
@@ -1333,15 +1385,17 @@ export async function savePersonResponsibilities(personId, responsibilities, con
 /**
  * Build the project organization chart payload from proj_projects metadata and getProjectParties.
  */
-export async function getProjectOrgChart(projectId) {
+export async function getProjectOrgChart(projectId, orgId = null) {
     if (!projectId) throw new AppError('projectId is required', 400);
 
     const project = await db('proj_projects')
-        .select(['id', 'name as project_name', 'location as project_location', 'metadata'])
+        .select(['id', 'org_id', 'name as project_name', 'location as project_location', 'metadata'])
         .where('id', projectId)
         .first();
 
-    if (!project) throw new AppError('Project not found', 404);
+    if (!project || (orgId && Number(project.org_id) !== Number(orgId))) {
+        throw new AppError('Project not found', 404);
+    }
 
     let clientName = null;
     if (project.metadata) {
@@ -1353,7 +1407,7 @@ export async function getProjectOrgChart(projectId) {
         }
     }
 
-    const { parties: rawParties } = await getProjectParties(projectId);
+    const { parties: rawParties } = await getProjectParties(projectId, undefined, orgId);
 
     const parties = rawParties.map(p => ({
         ...p,
@@ -1430,6 +1484,55 @@ export function createVendorServiceFacade(interactionSvc) {
     };
 }
 
+/**
+ * Kernel-facing guard: verifies that a project-party link (proj_parties.id) belongs
+ * to projectId (and optionally that both project and contact belong to orgId).
+ * Enlists in externalTrx if provided.
+ */
+export async function assertProjectParty(projPartyId, projectId, externalTrx = null, { orgId = null } = {}) {
+    const projPartyIdValue = positiveId(projPartyId, 'proj_party_id');
+    const projectIdValue = positiveId(projectId, 'project_id');
+    const conn = externalTrx || db;
+
+    const row = await conn('proj_parties as pp')
+        .join('crm_contacts as c', 'pp.contact_id', 'c.id')
+        .join('proj_projects as p', 'pp.project_id', 'p.id')
+        .where({ 'pp.id': projPartyIdValue, 'pp.project_id': projectIdValue })
+        .select(
+            'pp.id as proj_party_id',
+            'pp.project_id',
+            'pp.contact_id as contact_id',
+            'pp.contact_id as party_id',
+            'c.org_id',
+            'c.name',
+            'c.category',
+            'c.status',
+            'p.org_id as project_org_id'
+        )
+        .first();
+
+    if (!row) {
+        throw new AppError(`Project party #${projPartyIdValue} is not linked to project #${projectIdValue}`, 400);
+    }
+
+    if (orgId !== null && orgId !== undefined) {
+        if (Number(row.org_id) !== Number(orgId) || Number(row.project_org_id) !== Number(orgId)) {
+            throw new AppError('Party or project does not belong to your organization', 403);
+        }
+    }
+
+    return row;
+}
+
+/**
+ * Kernel-facing supplier check: verifies the project-party link (proj_parties.id) belongs
+ * to projectId and follows Master crm_contacts.category === 'Supplier'.
+ */
+export async function isSupplier(projPartyId, projectId, externalTrx = null, { orgId = null } = {}) {
+    const row = await assertProjectParty(projPartyId, projectId, externalTrx, { orgId });
+    return String(row.category || '').toLowerCase() === 'supplier';
+}
+
 export default {
     initializeCrmSchema,
     resolveCategory,
@@ -1446,10 +1549,16 @@ export default {
     initializeProjectPartiesSchema,
     getProjectParties,
     removePartiesFromProject,
+    registerProjectPartyUsageCheck,
+    clearProjectPartyUsageChecks,
     resolveProjectPartyPerson,
     resolveContactIdForProjectPerson,
     savePersonResponsibilities,
     getProjectOrgChart,
+    assertProjectParty,
+    isSupplier,
+    assertSectorAndJobNatureInOrg,
+    positiveId,
     createClientServiceFacade,
     createVendorServiceFacade
 };

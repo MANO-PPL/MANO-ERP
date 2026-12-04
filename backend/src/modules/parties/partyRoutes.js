@@ -1,18 +1,20 @@
 import express from 'express';
-import multer from 'multer';
 import partyController from './partyController.js';
 import { partyInteractionRoutes } from '../interactions/interactionRoutes.js';
-import { authenticateJWT } from '../../middleware/auth.js';
+import { authenticateJWT, requireSystemPermission } from '../../middleware/auth.js';
+import { generalLimiter } from '../../middleware/authLimiter.js';
+import { singleSpreadsheetUpload } from '../shared/mediaService.js';
 
 const router = express.Router();
-const upload = multer();
 
+router.use(generalLimiter);
 router.use(authenticateJWT);
+router.use(requireSystemPermission('parties'));
 
 // Parties CRUD & Lifecycle
 router.get('/', partyController.listParties);
 router.post('/batch-save', partyController.batchSave);
-router.post('/bulk', upload.single('file'), partyController.bulkUpload);
+router.post('/bulk', singleSpreadsheetUpload('file'), partyController.bulkUpload);
 router.post('/bulk-validate', partyController.bulkValidate);
 router.post('/bulk-json', partyController.bulkJson);
 router.get('/:id/changelog', partyController.getPartyChangeLog);

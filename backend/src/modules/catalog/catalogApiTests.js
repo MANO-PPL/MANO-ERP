@@ -8,8 +8,6 @@ import * as catalogService from './catalogService.js';
 import { CatalogErrorCodes } from './catalogErrors.js';
 import { isDevLabEnabled } from '../../middleware/devLabGuard.js';
 
-process.env.NODE_ENV = 'test';
-
 const TEST_ORG_1 = 9991;
 const TEST_ORG_2 = 9992;
 const TEST_PROJECT_1 = 8881;
@@ -65,6 +63,8 @@ async function cleanupTestData() {
         `, [TEST_ORG_1, TEST_ORG_2]);
         await db('cat_resource').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).delete();
         await db('cat_unit').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).delete();
+        await db('proj_projects').whereIn('id', [TEST_PROJECT_1, TEST_PROJECT_2]).delete();
+        await db('org_organizations').whereIn('id', [TEST_ORG_1, TEST_ORG_2]).delete();
     } catch (err) {
         console.error('Error during cleanupTestData:', err);
     } finally {
@@ -137,6 +137,11 @@ async function api(method, path, { user = ADMIN_USER, body = null, query = null 
 }
 
 export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevTestAuth = process.env.ENABLE_TEST_AUTH;
+    process.env.NODE_ENV = 'test';
+    process.env.ENABLE_TEST_AUTH = 'true';
+
     console.log('====================================================');
     console.log('🧪 RUNNING MODULE 2: CATALOG HTTP API TEST SUITE');
     console.log('====================================================');
@@ -162,6 +167,16 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
     try {
         await startServer();
         await cleanupTestData();
+        await db('org_organizations').insert({
+            id: TEST_ORG_1,
+            org_name: 'Catalog API Test Org 1',
+            org_code: 'CAT_API_TEST_9991',
+            status: 'active',
+        });
+        await db('proj_projects').insert([
+            { id: TEST_PROJECT_1, org_id: TEST_ORG_1, name: 'Catalog API Test Project 1', status: 'active' },
+            { id: TEST_PROJECT_2, org_id: TEST_ORG_1, name: 'Catalog API Test Project 2', status: 'active' },
+        ]);
 
         // Seed global units
         await catalogService.seedGlobalUnits();
@@ -374,11 +389,12 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
         });
 
         await test('4.6 DELETE /rates/:id removes future rate with reason', async () => {
+            const futureFrom = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
             const futureRate = await api('POST', `/resources/${masterResId}/rates`, {
                 body: {
                     rate: '410.0000',
                     unitId: u.bag.id,
-                    effectiveFrom: '2026-12-01',
+                    effectiveFrom: futureFrom,
                 },
             });
             const delRes = await api('DELETE', `/rates/${futureRate.body.data.id}`, {
@@ -990,6 +1006,48 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
             assert.strictEqual(res.body.error.code, 'FORBIDDEN');
         });
 
+        await test('10.8 Cross-org IDOR and client write protection on rates, norms, conversions, sync, change-log', async () => {
+            const OTHER_ORG_USER = { id: 99998, org_id: TEST_ORG_2, user_type: 'admin' };
+
+            const org1Res = await catalogService.createResource({
+                orgId: TEST_ORG_1,
+                kind: 'material',
+                category: 'civil_works',
+                code: 'IDOR-MAT-1',
+                name: 'IDOR Material 1',
+                baseUnitId: u.kg.id,
+            });
+            const org1Rate = await catalogService.setRate(org1Res.id, 100, u.kg.id, '2026-01-01', 'Initial');
+
+            const org1Act = await catalogService.createActivity({
+                orgId: TEST_ORG_1,
+                category: 'civil_works',
+                code: 'IDOR-ACT-1',
+                name: 'IDOR Activity 1',
+                outputUnitId: u.m3.id,
+            });
+            const org1Norm = await catalogService.setNorm(org1Act.id, org1Res.id, 2, u.kg.id, '2026-01-01', 'Initial');
+
+            // Cross-org reads & writes must be rejected with 404 (not found / masked)
+            assert.strictEqual((await api('GET', `/api/catalog/resources/${org1Res.id}/rates`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('GET', `/api/catalog/resources/${org1Res.id}/rate?date=2026-01-01`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('PUT', `/api/catalog/rates/${org1Rate.id}`, { user: OTHER_ORG_USER, body: { rate: 999, reason: 'idor' } })).status, 404);
+            assert.strictEqual((await api('DELETE', `/api/catalog/rates/${org1Rate.id}`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('GET', `/api/catalog/activities/${org1Act.id}/norms`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('PUT', `/api/catalog/norms/${org1Norm.id}`, { user: OTHER_ORG_USER, body: { qtyPerUnit: 9, reason: 'idor' } })).status, 404);
+            assert.strictEqual((await api('DELETE', `/api/catalog/norms/${org1Norm.id}`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('GET', `/api/catalog/resources/${org1Res.id}/conversions`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('GET', `/api/catalog/activities/${org1Act.id}/cost?date=2026-01-01`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('GET', `/api/catalog/activities/${org1Act.id}/expected-usage?qty=10&date=2026-01-01`, { user: OTHER_ORG_USER })).status, 404);
+            assert.strictEqual((await api('GET', `/api/catalog/changelog?entity=resource&id=${org1Res.id}`, { user: OTHER_ORG_USER })).status, 404);
+
+            // Client user must be blocked with 403 from mutating master rates/norms
+            assert.strictEqual((await api('PUT', `/api/catalog/rates/${org1Rate.id}`, { user: CLIENT_USER, body: { rate: 555, reason: 'client' } })).status, 403);
+            assert.strictEqual((await api('DELETE', `/api/catalog/rates/${org1Rate.id}`, { user: CLIENT_USER })).status, 403);
+            assert.strictEqual((await api('PUT', `/api/catalog/norms/${org1Norm.id}`, { user: CLIENT_USER, body: { qtyPerUnit: 5, reason: 'client' } })).status, 403);
+            assert.strictEqual((await api('DELETE', `/api/catalog/norms/${org1Norm.id}`, { user: CLIENT_USER })).status, 403);
+        });
+
         console.log('\n----------------------------------------------------');
         console.log(`📊 TOTAL TESTS: ${passedCount + failedCount} | PASSED: ${passedCount} | FAILED: ${failedCount}`);
         console.log('----------------------------------------------------');
@@ -998,6 +1056,10 @@ export async function runCatalogApiTestSuite({ closeDb = false } = {}) {
     } finally {
         await cleanupTestData();
         await stopServer();
+        if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = prevNodeEnv;
+        if (prevTestAuth === undefined) delete process.env.ENABLE_TEST_AUTH;
+        else process.env.ENABLE_TEST_AUTH = prevTestAuth;
         if (closeDb) {
             await db.destroy();
         }

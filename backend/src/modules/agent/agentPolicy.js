@@ -8,7 +8,7 @@ export function hasLevel(value, edit) {
 function system(user, module, edit) {
     if (user.user_type === 'admin') return;
     const p = permissions(user.system_permissions);
-    if (user.user_type === 'client' || !hasLevel(p[module] ?? p[module.toLowerCase()], edit)) fail('authorization_denied');
+    if (!hasLevel(p[module] ?? p[module.toLowerCase()], edit)) fail('authorization_denied');
 }
 export function createPolicy(db) {
     return async function authorize(actor, tool, args, connection = db, lock = false) {
@@ -75,12 +75,12 @@ export function createPolicy(db) {
             scope.projectId = projectId;
             if (user.user_type !== 'admin') {
                 const member = await one('proj_members', { project_id: projectId, user_id: actor.userId, org_id: actor.orgId });
-                if (!member || (edit && user.user_type === 'client')) fail('authorization_denied');
+                if (!member) fail('authorization_denied');
                 const module = tool.name.startsWith('tasks.') ? 'Tasks'
                     : (({ materials: 'Material Management', tasks: 'Tasks', quality: 'Quality', documents: 'General Documents', parties: 'General Documents' })[tool.module] || 'General Documents');
                 const p = permissions(member.project_permissions);
                 if (tool.name.startsWith('tasks.') && edit && !hasLevel(p.Tasks ?? p.tasks, true)) fail('authorization_denied');
-                if (tool.module !== 'projects' && user.user_type !== 'client'
+                if (tool.module !== 'projects'
                     && !hasLevel(p[module] ?? p[module.toLowerCase()] ?? p[tool.module], edit)) fail('authorization_denied');
             }
         } else if (tool.module === 'analytics') {

@@ -1,19 +1,24 @@
 import catchAsync from '../../utils/catchAsync.js';
 import AppError from '../../utils/AppError.js';
-import partyService from './partyService.js';
+import partyService, { positiveId as parsePositiveId } from './partyService.js';
 import partyBulkService from './partyBulkService.js';
 import partyContactService from './partyContactService.js';
 
-const parsePositiveId = (value, field) => {
-    const id = Number(value);
-    if (!Number.isInteger(id) || id <= 0) {
-        throw new AppError(`${field} must be a positive integer`, 400);
-    }
-    return id;
-};
-
 const resolveScopeMode = (req) => req.query.party_type || req.body?.party_type || 'all';
 const labelForScope = (scopeMode) => (scopeMode === 'client' ? 'Client' : scopeMode === 'vendor' ? 'Vendor' : 'Party');
+const extractBulkRows = (req) => req.body.parties || req.body.clients || req.body.vendors;
+
+async function handleSetPartyStatus(req, res, status) {
+    const scopeMode = resolveScopeMode(req);
+    const id = parsePositiveId(req.params.id, 'Party ID');
+    const party = await partyService.setPartyStatus(req.user.org_id, id, status, {
+        scopeMode,
+        userId: req.user?.id,
+        reason: req.body?.reason || null
+    });
+    const verb = status === 'archived' ? 'archived' : 'restored';
+    res.json({ success: true, message: `Party ${verb} successfully`, party });
+}
 
 /** GET /api/parties — List Master parties (filtered by party_type: all | client | vendor). */
 export const listParties = catchAsync(async (req, res) => {
@@ -56,28 +61,10 @@ export const updateParty = catchAsync(async (req, res) => {
 });
 
 /** POST /api/parties/:id/archive — Archive a Master party. */
-export const archiveParty = catchAsync(async (req, res) => {
-    const scopeMode = resolveScopeMode(req);
-    const id = parsePositiveId(req.params.id, 'Party ID');
-    const party = await partyService.setPartyStatus(req.user.org_id, id, 'archived', {
-        scopeMode,
-        userId: req.user?.id,
-        reason: req.body?.reason || null
-    });
-    res.json({ success: true, message: 'Party archived successfully', party });
-});
+export const archiveParty = catchAsync((req, res) => handleSetPartyStatus(req, res, 'archived'));
 
 /** POST /api/parties/:id/restore — Restore an archived Master party. */
-export const restoreParty = catchAsync(async (req, res) => {
-    const scopeMode = resolveScopeMode(req);
-    const id = parsePositiveId(req.params.id, 'Party ID');
-    const party = await partyService.setPartyStatus(req.user.org_id, id, 'active', {
-        scopeMode,
-        userId: req.user?.id,
-        reason: req.body?.reason || null
-    });
-    res.json({ success: true, message: 'Party restored successfully', party });
-});
+export const restoreParty = catchAsync((req, res) => handleSetPartyStatus(req, res, 'active'));
 
 /** GET /api/parties/:id/changelog — List audit log entries for a Master party. */
 export const getPartyChangeLog = catchAsync(async (req, res) => {
@@ -127,7 +114,7 @@ export const bulkUpload = catchAsync(async (req, res) => {
 
 export const bulkValidate = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
-    const rows = req.body.parties || req.body.clients || req.body.vendors;
+    const rows = extractBulkRows(req);
     if (!rows || !Array.isArray(rows)) {
         throw new AppError('Invalid data', 400);
     }
@@ -137,7 +124,7 @@ export const bulkValidate = catchAsync(async (req, res) => {
 
 export const bulkJson = catchAsync(async (req, res) => {
     const scopeMode = resolveScopeMode(req);
-    const rows = req.body.parties || req.body.clients || req.body.vendors;
+    const rows = extractBulkRows(req);
     if (!rows || !Array.isArray(rows) || rows.length === 0) {
         throw new AppError('Invalid data provided', 400);
     }
@@ -219,18 +206,18 @@ export const deletePartyContactPerson = catchAsync(async (req, res) => {
     const partyId = parsePositiveId(req.params.id, 'Party ID');
     const personId = parsePositiveId(req.params.personId, 'Contact person ID');
 
-    await partyService.savePersonResponsibilities(personId, null);
     await partyContactService.deleteContactPerson(req.user.org_id, partyId, personId, {
         userId: req.user?.id,
         reason: req.body?.reason || req.query?.reason || null
     });
+    await partyService.savePersonResponsibilities(personId, null);
     res.json({ success: true, message: 'Contact person deleted successfully', affectedRows: 1 });
 });
 
 /** GET /api/projects/:id/org — Fetch project organization chart data. */
 export const getOrgChart = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
-    const data = await partyService.getProjectOrgChart(projectId);
+    const data = await partyService.getProjectOrgChart(projectId, req.user.org_id);
     res.json({ success: true, ...data });
 });
 
@@ -277,7 +264,7 @@ export const removeProjectParties = catchAsync(async (req, res) => {
         throw new AppError('pp_ids array is required and must not be empty', 400);
     }
 
-    const result = await partyService.removePartiesFromProject(projectId, pp_ids);
+    const result = await partyService.removePartiesFromProject(projectId, pp_ids, req.user.org_id);
     res.json({
         success: true,
         message: 'Parties removed from project',

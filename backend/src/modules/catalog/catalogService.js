@@ -1,5 +1,7 @@
 import db from '../../config/database.js';
+import { withTransaction } from '../../db/withTransaction.js';
 import { CatalogError, CatalogErrorCodes } from './catalogErrors.js';
+import mediaService from '../shared/mediaService.js';
 import {
     parseDecimal,
     addDec,
@@ -145,6 +147,20 @@ export function clearUsageChecks(entity = null) {
     }
 }
 
+export function snapshotUsageChecks() {
+    return {
+        resource: new Set(usageChecks.resource),
+        activity: new Set(usageChecks.activity),
+    };
+}
+
+export function restoreUsageChecks(snapshot) {
+    usageChecks.resource.clear();
+    usageChecks.activity.clear();
+    if (snapshot?.resource) snapshot.resource.forEach(fn => usageChecks.resource.add(fn));
+    if (snapshot?.activity) snapshot.activity.forEach(fn => usageChecks.activity.add(fn));
+}
+
 async function runUsageChecks(entity, ids) {
     if (!ids || ids.length === 0) return [];
     const hooks = usageChecks[entity];
@@ -157,13 +173,6 @@ async function runUsageChecks(entity, ids) {
         }
     }
     return Array.from(inUse);
-}
-
-async function withTransaction(externalTrx, callback) {
-    if (externalTrx) {
-        return callback(externalTrx);
-    }
-    return db.transaction(async trx => callback(trx));
 }
 
 // =========================================================================
@@ -274,7 +283,11 @@ async function verifyProjectMatchesOrg(trx, projectId, orgId) {
         }
     } catch (err) {
         if (err instanceof CatalogError) throw err;
-        // Tolerate missing proj_projects in isolated test tenants
+        // Only tolerate missing proj_projects table in isolated test environments; fail closed on real DB errors
+        if (process.env.NODE_ENV === 'test' && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146)) {
+            return;
+        }
+        throw err;
     }
 }
 
@@ -968,6 +981,15 @@ async function fetchResourceWithUnit(trx, id) {
     };
 }
 
+function sanitizeValidatedImageUrl(rawImg, orgId) {
+    if (rawImg === null || rawImg === undefined || rawImg === '') return null;
+    const str = String(rawImg).slice(0, 1000);
+    if (!mediaService.isValidManagedMediaUrl(str, orgId)) {
+        throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'Invalid or unauthorized image_url');
+    }
+    return str;
+}
+
 export async function createResource(input, externalTrx = null) {
     const {
         orgId,
@@ -1049,7 +1071,7 @@ export async function createResource(input, externalTrx = null) {
             base_unit_id: baseUnitId,
             description: description ? String(description).slice(0, 500) : null,
             remarks: remarks ? String(remarks).slice(0, 500) : null,
-            image_url: input.imageUrl || input.image_url || null,
+            image_url: sanitizeValidatedImageUrl(input.imageUrl ?? input.image_url, orgId),
             status: 'active',
             version: 1,
             synced_version: syncedVersion,
@@ -1126,7 +1148,7 @@ export async function updateResource(id, patch, externalTrx = null) {
         }
         if (patch.image_url !== undefined || patch.imageUrl !== undefined) {
             const rawImg = patch.image_url !== undefined ? patch.image_url : patch.imageUrl;
-            updateData.image_url = rawImg !== null ? String(rawImg).slice(0, 1000) : null;
+            updateData.image_url = sanitizeValidatedImageUrl(rawImg, existing.org_id);
         }
 
         const nextBaseUnitId = patch.baseUnitId ?? patch.base_unit_id;
@@ -2059,7 +2081,7 @@ export async function createActivity(input, externalTrx = null) {
             output_unit_id: outputUnitId,
             description: description ? String(description).slice(0, 500) : null,
             remarks: remarks ? String(remarks).slice(0, 500) : null,
-            image_url: input.imageUrl || input.image_url || null,
+            image_url: sanitizeValidatedImageUrl(input.imageUrl ?? input.image_url, orgId),
             status: 'active',
             version: 1,
             synced_version: syncedVersion,
@@ -2132,7 +2154,7 @@ export async function updateActivity(id, patch, externalTrx = null) {
         }
         if (patch.image_url !== undefined || patch.imageUrl !== undefined) {
             const rawImg = patch.image_url !== undefined ? patch.image_url : patch.imageUrl;
-            updateData.image_url = rawImg !== null ? String(rawImg).slice(0, 1000) : null;
+            updateData.image_url = sanitizeValidatedImageUrl(rawImg, existing.org_id);
         }
 
         const nextOutputUnitId = patch.outputUnitId ?? patch.output_unit_id;

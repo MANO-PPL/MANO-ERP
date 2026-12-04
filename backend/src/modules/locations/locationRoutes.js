@@ -1,11 +1,11 @@
 import express from 'express';
-import { authenticateJWT } from '../../middleware/auth.js';
+import { authenticateWithTestBypass } from '../../middleware/auth.js';
 import * as locationController from './locationController.js';
 
 const router = express.Router();
 
 // Core Production Location Routes: All require standard user authentication
-router.use(authenticateJWT);
+router.use(authenticateWithTestBypass);
 
 // Read-only queries
 router.get('/tree', locationController.getTree);

@@ -1,48 +1,13 @@
 import * as locationService from './locationService.js';
-import { LocationError } from './locationErrors.js';
+import { LocationError, handleLocationError as handleError } from './locationErrors.js';
 import db from '../../config/database.js';
-import { runLocationTestSuite } from './locationTests.js';
 
-function handleError(res, err) {
-    if (err instanceof LocationError) {
-        return res.status(err.statusCode).json({
-            error: {
-                code: err.code,
-                message: err.message,
-                details: err.details
-            }
-        });
-    }
-    if (err.code === 'ER_DUP_ENTRY' || err.errno === 1062) {
-        return res.status(409).json({
-            error: {
-                code: 'LOC_DUPLICATE_NAME',
-                message: 'Duplicate entry detected (sibling name or code conflict)',
-                details: err.sqlMessage || err.message
-            }
-        });
-    }
-    console.error('Location Lab Controller Error:', err);
-    return res.status(500).json({
-        error: {
-            code: 'INTERNAL_SERVER_ERROR',
-            message: err.message || 'An unexpected error occurred'
-        }
-    });
-}
-
-// Ensure the project belongs to the user's organization
+// Ensure the project belongs to the user's organization (fail-closed)
 async function verifyProjectInOrg(projectId, orgId) {
     if (!projectId) return true;
-    try {
-        const project = await db('proj_projects').where({ id: projectId }).select('org_id').first();
-        if (project && project.org_id && String(project.org_id) !== String(orgId)) {
-            throw new LocationError('LOC_CROSS_PROJECT', 'Project belongs to a different organization');
-        }
-    } catch (err) {
-        if (err instanceof LocationError) throw err;
-        // If proj_projects table is missing in unseeded/isolated dev environments, log warning and bypass check
-        console.warn(`[LocationLab] verifyProjectInOrg check bypassed (${err.message})`);
+    const project = await db('proj_projects').where({ id: projectId }).select('org_id').first();
+    if (!project || String(project.org_id) !== String(orgId)) {
+        throw new LocationError('LOC_CROSS_PROJECT', 'Project not found or belongs to a different organization');
     }
     return true;
 }
@@ -282,8 +247,14 @@ export async function rebuildPaths(req, res) {
 
 export async function runTests(req, res) {
     try {
+        if (process.env.NODE_ENV === 'production') {
+            return res.status(403).json({
+                error: { code: 'FORBIDDEN', message: 'Integration test runner is disabled in production' }
+            });
+        }
         const targetCase = req.body?.caseNum || req.query?.caseNum || null;
         console.log(`[LocationLab] 🧪 Integration test suite triggered by user #${req.user?.id} (${req.user?.email}) [Target: ${targetCase || 'all'}]`);
+        const { runLocationTestSuite } = await import('./locationTests.js');
         const report = await runLocationTestSuite({ targetCase, closeDb: false });
         res.json({ success: true, data: report });
     } catch (err) {

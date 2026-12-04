@@ -3,23 +3,20 @@ import db from '../../config/database.js';
 import * as catalogService from './catalogService.js';
 import { CatalogError, CatalogErrorCodes } from './catalogErrors.js';
 
-process.env.NODE_ENV = 'test';
-
 const TEST_ORG_1 = 9991;
 const TEST_ORG_2 = 9992;
 const TEST_PROJECT_1 = 8881;
 const TEST_PROJECT_2 = 8882;
 
 async function cleanupTestData() {
-    catalogService.clearUsageChecks();
     try {
-        await db.raw('SET FOREIGN_KEY_CHECKS = 0');
         await db('cat_change_log').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).delete();
         await db.raw(`
             DELETE n FROM cat_activity_norm n
             JOIN cat_activity a ON a.id = n.activity_id
             WHERE a.org_id IN (?, ?)
         `, [TEST_ORG_1, TEST_ORG_2]);
+        await db('cat_activity').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).whereNotNull('project_id').delete();
         await db('cat_activity').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).delete();
         await db.raw(`
             DELETE rt FROM cat_rate rt
@@ -31,14 +28,11 @@ async function cleanupTestData() {
             JOIN cat_resource r ON r.id = cv.resource_id
             WHERE r.org_id IN (?, ?)
         `, [TEST_ORG_1, TEST_ORG_2]);
+        await db('cat_resource').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).whereNotNull('project_id').delete();
         await db('cat_resource').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).delete();
         await db('cat_unit').whereIn('org_id', [TEST_ORG_1, TEST_ORG_2]).delete();
     } catch (err) {
         console.error('Error during cleanupTestData:', err);
-    } finally {
-        try {
-            await db.raw('SET FOREIGN_KEY_CHECKS = 1');
-        } catch (_) {}
     }
 }
 
@@ -90,6 +84,11 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             });
         }
     }
+
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'test';
+    const savedUsageHooks = catalogService.snapshotUsageChecks();
+    catalogService.clearUsageChecks();
 
     try {
         await cleanupTestData();
@@ -1094,7 +1093,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             assert.strictEqual(result.deleted, true);
 
             const gone = await catalogService.getResource(res.id);
-            assert.strictEqual(gone, undefined);
+            assert.strictEqual(gone, null);
 
             const logs = await catalogService.getChangeLog('resource', res.id);
             assert.ok(logs.some(l => l.action === 'delete'));
@@ -1583,7 +1582,7 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             );
 
             // 6. Promote successfully
-            const result = await catalogService.promoteResourceToMaster(projectRes.id, {
+            const masterResource = await catalogService.promoteResourceToMaster(projectRes.id, {
                 masterCode: 'MST-POLY-MEMBRANE',
                 masterName: 'Corporate Polymer Membrane',
                 includeRates: 'latest',
@@ -1591,27 +1590,28 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
                 reason: 'Standardizing waterproofing polymer company-wide',
             });
 
-            assert(result.masterResource, 'Must return created master resource');
-            assert.strictEqual(result.masterResource.project_id, null, 'Master resource project_id must be null');
-            assert.strictEqual(result.masterResource.parent_id, null, 'Master resource parent_id must be null');
-            assert.strictEqual(result.masterResource.code, 'MST-POLY-MEMBRANE');
-            assert.strictEqual(result.masterResource.name, 'Corporate Polymer Membrane');
-            assert.strictEqual(result.masterResource.version, 1);
+            assert(masterResource, 'Must return created master resource');
+            assert.strictEqual(masterResource.project_id, null, 'Master resource project_id must be null');
+            assert.strictEqual(masterResource.parent_id, null, 'Master resource parent_id must be null');
+            assert.strictEqual(masterResource.code, 'MST-POLY-MEMBRANE');
+            assert.strictEqual(masterResource.name, 'Corporate Polymer Membrane');
+            assert.strictEqual(masterResource.version, 1);
 
             // Check that project resource now links to master
-            assert(result.projectResource, 'Must return updated project resource');
-            assert.strictEqual(result.projectResource.parent_id, result.masterResource.id, 'Project resource parent_id must link to master');
-            assert.strictEqual(result.projectResource.synced_version, 1, 'Project resource synced_version must match master version');
+            const updatedProjectRes = await catalogService.getResource(projectRes.id);
+            assert(updatedProjectRes, 'Must find updated project resource');
+            assert.strictEqual(updatedProjectRes.parent_id, masterResource.id, 'Project resource parent_id must link to master');
+            assert.strictEqual(updatedProjectRes.synced_version, 1, 'Project resource synced_version must match master version');
 
             // Check conversions copied to master
-            const masterConvs = await catalogService.listConversions(result.masterResource.id);
+            const masterConvs = await catalogService.listConversions(masterResource.id);
             assert.strictEqual(masterConvs.length, 1);
             assert.strictEqual(masterConvs[0].from_unit_id, bag.id);
             assert.strictEqual(masterConvs[0].to_unit_id, kg.id);
             assert.strictEqual(masterConvs[0].factor, '25.0000000000');
 
             // Check rate copied to master
-            const masterRates = await catalogService.listRates(result.masterResource.id);
+            const masterRates = await catalogService.listRates(masterResource.id);
             assert.strictEqual(masterRates.length, 1);
             assert.strictEqual(masterRates[0].rate, '450.0000');
             assert.strictEqual(masterRates[0].unit_id, bag.id);
@@ -1623,12 +1623,12 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
             );
 
             // 8. Test promoting with asNewVariant=true with a new code
-            const variantResult = await catalogService.promoteResourceToMaster(projectRes.id, {
+            const variantMaster = await catalogService.promoteResourceToMaster(projectRes.id, {
                 asNewVariant: true,
                 masterCode: 'MST-POLY-MEMBRANE-V2',
                 masterName: 'Corporate Polymer Membrane Variant 2',
             });
-            assert.strictEqual(variantResult.masterResource.code, 'MST-POLY-MEMBRANE-V2');
+            assert.strictEqual(variantMaster.code, 'MST-POLY-MEMBRANE-V2');
         });
 
         // Case 50: Resource (material, labour, equipment) & activity category validation and norm restriction
@@ -1785,9 +1785,6 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
         console.log(`📊 TEST RESULTS: ${passedCount}/${targetNum ? 1 : TOTAL_CASES} PASSED, ${failedCount} FAILED`);
         console.log('====================================================');
 
-        await cleanupTestData();
-        if (closeDb) await db.destroy();
-
         return {
             total: targetNum ? 1 : TOTAL_CASES,
             passed: passedCount,
@@ -1798,9 +1795,13 @@ export async function runCatalogTestSuite({ targetCase = null, closeDb = false }
         };
     } catch (err) {
         console.error('Fatal catalog test runner error:', err);
-        await cleanupTestData();
-        if (closeDb) await db.destroy();
         throw err;
+    } finally {
+        await cleanupTestData();
+        catalogService.restoreUsageChecks(savedUsageHooks);
+        if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = prevNodeEnv;
+        if (closeDb) await db.destroy();
     }
 }
 

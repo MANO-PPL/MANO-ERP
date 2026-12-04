@@ -12,11 +12,13 @@ import qualityRoutes from './quality/qualityRoutes.js';
 import projectResourceRoutes from './resources/projectResourceRoutes.js';
 import partyMasterController from '../parties/partyController.js';
 import { authenticateJWT, restrictTo, requireProjectPermission, requireProjectAssignment } from '../../middleware/auth.js';
+import { generalLimiter } from '../../middleware/authLimiter.js';
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
-// Authentication required for all project routes
+// Rate limiting & authentication required for all project routes
+router.use(generalLimiter);
 router.use(authenticateJWT);
 
 // Projects CRUD (Only Admin can create/edit projects globally)

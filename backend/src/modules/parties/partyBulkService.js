@@ -1,10 +1,11 @@
 import ExcelJS from 'exceljs';
 import { PassThrough } from 'stream';
 import { db } from '../../config/database.js';
+import { withTransaction } from '../../db/withTransaction.js';
 import AppError from '../../utils/AppError.js';
 import { findOrCreateSector } from '../shared/sectorService.js';
 import { findOrCreateJobNature } from '../shared/jobNatureService.js';
-import { applyPartyScopeFilter, buildCompanyInfo, createParty, hydrateCompanyInfo, normalizeGstNo, resolveCategory, writePartyChangeLog } from './partyService.js';
+import { applyPartyScopeFilter, assertSectorAndJobNatureInOrg, buildCompanyInfo, createParty, hydrateCompanyInfo, normalizeGstNo, resolveCategory, writePartyChangeLog } from './partyService.js';
 import partyContactService from './partyContactService.js';
 import interactionService from '../interactions/interactionService.js';
 
@@ -52,56 +53,73 @@ export async function parseSpreadsheetBuffer(file) {
 }
 
 /**
- * Bulk insert parties from uploaded CSV/Excel or JSON rows.
+ * Bulk insert parties from uploaded CSV/Excel or JSON rows atomically.
  */
 export async function bulkInsertParties(orgId, rowsData, options = {}) {
     const scopeMode = options.scopeMode || 'all';
     const results = { total_processed: 0, success_count: 0, failure_count: 0, errors: [] };
 
-    let rowNumber = 1;
-    for (const row of rowsData) {
-        rowNumber++;
-        results.total_processed++;
+    await withTransaction(options.transaction, async (trx) => {
+        let rowNumber = 1;
+        for (const row of rowsData) {
+            rowNumber++;
+            results.total_processed++;
 
-        const name = row['name'] || row['Name'] || row['company'] || row['Company'] || row['company name'];
-        const contact_person = row['contact_person'] || row['contact person'] || row['Contact Person'] || null;
-        const mobile = row['mobile'] || row['Mobile'] || row['mobile no'] || null;
-        const email = row['email'] || row['Email'] || null;
-        const location = row['location'] || row['Location'] || null;
-        const rawDesignation = row['designation'] || row['Designation'] || null;
-        const rawSector = row['sector'] || row['Sector'] || null;
-        const rawJobNature = row['job_nature'] || row['job nature'] || row['Job Nature'] || row['nature of job'] || row['Nature of Job'] || null;
+            const name = row['name'] || row['Name'] || row['company'] || row['Company'] || row['company name'];
+            const contact_person = row['contact_person'] || row['contact person'] || row['Contact Person'] || null;
+            const mobile = row['mobile'] || row['Mobile'] || row['mobile no'] || null;
+            const email = row['email'] || row['Email'] || null;
+            const location = row['location'] || row['Location'] || null;
+            const rawDesignation = row['designation'] || row['Designation'] || null;
+            const rawSector = row['sector'] || row['Sector'] || null;
+            const rawJobNature = row['job_nature'] || row['job nature'] || row['Job Nature'] || row['nature of job'] || row['Nature of Job'] || null;
 
-        if (!name) {
-            results.failure_count++;
-            results.errors.push(`Row ${rowNumber}: Missing Name`);
-            continue;
+            if (!name) {
+                results.failure_count++;
+                results.errors.push(`Row ${rowNumber}: Missing Name`);
+                continue;
+            }
+
+            try {
+                await createParty(orgId, {
+                    name,
+                    contact_person,
+                    designation: rawDesignation ? rawDesignation.trim() : null,
+                    contact_no: row['Contact No'] || row['contact no'] || row['telephone_no'] || row['telephone'] || row['Telephone'] || null,
+                    mobile,
+                    email,
+                    address: row['address'] || row['Address'] || row['Company Address'] || null,
+                    location,
+                    website: row['website'] || row['Website'] || row['web_site'] || null,
+                    gst_no: row['gst_no'] || row['gst'] || row['GST'] || row['qst_no'] || null,
+                    category: row['category'] || row['Category'] || null,
+                    sector: rawSector,
+                    job_nature: rawJobNature,
+                    reference: row['reference'] || row['Reference'] || null,
+                    remarks: row['remarks'] || row['Remarks'] || row['self_remark'] || null
+                }, { scopeMode, userId: options.userId, transaction: trx });
+                results.success_count++;
+            } catch (err) {
+                results.failure_count++;
+                if (err?.isOperational) {
+                    results.errors.push(`Row ${rowNumber}: ${err.message}`);
+                } else {
+                    console.error(`[partyBulkService] Row ${rowNumber} import error:`, err);
+                    const msg = (err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062)
+                        ? 'Duplicate record conflict'
+                        : 'Failed to import row due to invalid or conflicting data';
+                    results.errors.push(`Row ${rowNumber}: ${msg}`);
+                }
+            }
         }
 
-        try {
-            await createParty(orgId, {
-                name,
-                contact_person,
-                designation: rawDesignation ? rawDesignation.trim() : null,
-                contact_no: row['Contact No'] || row['contact no'] || row['telephone_no'] || row['telephone'] || row['Telephone'] || null,
-                mobile,
-                email,
-                address: row['address'] || row['Address'] || row['Company Address'] || null,
-                location,
-                website: row['website'] || row['Website'] || row['web_site'] || null,
-                gst_no: row['gst_no'] || row['gst'] || row['GST'] || row['qst_no'] || null,
-                category: row['category'] || row['Category'] || null,
-                sector: rawSector,
-                job_nature: rawJobNature,
-                reference: row['reference'] || row['Reference'] || null,
-                remarks: row['remarks'] || row['Remarks'] || row['self_remark'] || null
-            }, { scopeMode, userId: options.userId });
-            results.success_count++;
-        } catch (err) {
-            results.failure_count++;
-            results.errors.push(`Row ${rowNumber}: ${err.message}`);
+        if (results.failure_count > 0) {
+            throw new AppError(
+                `Bulk import failed on ${results.failure_count} row(s); all changes rolled back. ${results.errors.slice(0, 5).join(' | ')}`,
+                400
+            );
         }
-    }
+    });
 
     return results;
 }
@@ -198,7 +216,7 @@ export async function batchSaveParties(orgId, payload = {}, options = {}) {
     const label = scopeMode === 'client' ? 'client' : scopeMode === 'vendor' ? 'vendor' : 'party';
     const { created = [], updated = [], deleted = [] } = payload;
 
-    return await db.transaction(async (trx) => {
+    return withTransaction(options.transaction, async (trx) => {
         let deletedCount = 0;
         let createdCount = 0;
         let updatedCount = 0;
@@ -324,6 +342,8 @@ export async function batchSaveParties(orgId, payload = {}, options = {}) {
                 if (!sectorId && (item.sector_name || item.sector)) {
                     sectorId = await findOrCreateSector(orgId, item.sector_name || item.sector, trx);
                 }
+
+                await assertSectorAndJobNatureInOrg(orgId, { sectorId, jobNatureId }, trx);
 
                 const [newId] = await trx('crm_contacts').insert({
                     org_id: orgId,

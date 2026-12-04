@@ -1,7 +1,8 @@
 import db from '../../config/database.js';
 import * as catalogService from './catalogService.js';
 import { CatalogError, CatalogErrorCodes, mapCatalogErrorCodeToHttpStatus } from './catalogErrors.js';
-import { isAdmin, isClient } from '../../utils/userUtils.js';
+import { isAdmin } from '../../utils/userUtils.js';
+import { assertProjectAccess as sharedAssertProjectAccess } from '../../middleware/auth.js';
 import mediaService from '../shared/mediaService.js';
 
 // =========================================================================
@@ -38,7 +39,6 @@ export function handleCatalogError(res, err) {
             error: {
                 code: CatalogErrorCodes.CAT_DUPLICATE_CODE,
                 message: 'Duplicate entry detected',
-                details: err.sqlMessage || err.message,
             },
         });
     }
@@ -73,12 +73,6 @@ export function handleCatalogError(res, err) {
 
 export function assertMasterWritePermission(req, module = 'resources') {
     if (isAdmin(req.user)) return true;
-    if (isClient(req.user)) {
-        const err = new Error('Forbidden: Clients do not have access to master catalog modifications.');
-        err.statusCode = 403;
-        err.code = 'FORBIDDEN';
-        throw err;
-    }
 
     let permissions = req.user?.system_permissions;
     if (typeof permissions === 'string') {
@@ -113,51 +107,34 @@ export function assertMasterWritePermission(req, module = 'resources') {
 
 export async function assertProjectAccess(req, projectId, requiredLevel = 'view') {
     if (!projectId) return true;
-    if (isAdmin(req.user)) return true;
+    return sharedAssertProjectAccess(req, projectId, { requiredLevel, verifyProjectOrg: true });
+}
 
-    // Test environment harness support
-    if (process.env.NODE_ENV === 'test' && Array.isArray(req.user?.assigned_projects)) {
-        if (!req.user.assigned_projects.map(Number).includes(Number(projectId))) {
-            const err = new Error('Forbidden: You are not assigned to this project.');
-            err.statusCode = 403;
-            err.code = 'FORBIDDEN';
-            throw err;
-        }
-        if (requiredLevel === 'edit' && isClient(req.user)) {
-            const err = new Error('Forbidden: Client users have read-only access.');
-            err.statusCode = 403;
-            err.code = 'FORBIDDEN';
-            throw err;
-        }
-        return true;
-    }
-
-    const orgId = req.user?.org_id;
-    const userId = req.user?.id || req.user?.user_id;
-
-    const member = await db('proj_members')
-        .where({
-            project_id: projectId,
-            user_id: userId,
-            org_id: orgId,
-        })
-        .first();
-
-    if (!member) {
-        const err = new Error('Forbidden: You are not assigned to this project.');
-        err.statusCode = 403;
-        err.code = 'FORBIDDEN';
+async function assertCatalogEntityOwnership(req, entityType, id, requiredLevel = 'view') {
+    const authOrgId = Number(req.user?.org_id);
+    if (!authOrgId || Number.isNaN(authOrgId)) {
+        const err = new Error('Unauthorized: Authenticated user has no organization context');
+        err.statusCode = 401;
+        err.code = 'UNAUTHORIZED';
         throw err;
     }
 
-    if (requiredLevel === 'edit' && isClient(req.user)) {
-        const err = new Error('Forbidden: Client users have read-only access.');
-        err.statusCode = 403;
-        err.code = 'FORBIDDEN';
-        throw err;
+    const existing = entityType === 'resource'
+        ? await catalogService.getResource(id)
+        : await catalogService.getActivity(id);
+    const label = entityType === 'resource' ? 'Resource' : 'Activity';
+
+    if (!existing || Number(existing.org_id) !== authOrgId) {
+        throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, `${label} not found`);
     }
 
-    return true;
+    if (existing.project_id) {
+        await assertProjectAccess(req, existing.project_id, requiredLevel);
+    } else if (requiredLevel === 'edit') {
+        assertMasterWritePermission(req);
+    }
+
+    return existing;
 }
 
 // Helper to resolve unit identifier (numeric ID or unit code string)
@@ -218,10 +195,27 @@ export async function createUnit(req, res) {
     }
 }
 
+async function assertUnitOwnership(req, unitId) {
+    const authOrgId = Number(req.user?.org_id);
+    if (!authOrgId || Number.isNaN(authOrgId)) {
+        const err = new Error('Unauthorized: Authenticated user has no organization context');
+        err.statusCode = 401;
+        err.code = 'UNAUTHORIZED';
+        throw err;
+    }
+    const unit = await db('cat_unit').where({ id: unitId }).first();
+    if (!unit || (unit.org_id !== null && Number(unit.org_id) !== authOrgId)) {
+        throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Unit not found');
+    }
+    return unit;
+}
+
 export async function updateUnit(req, res) {
     try {
         assertMasterWritePermission(req, 'units');
-        const data = await catalogService.updateUnit(Number(req.params.id), req.body);
+        const id = Number(req.params.id);
+        await assertUnitOwnership(req, id);
+        const data = await catalogService.updateUnit(id, req.body);
         res.json({ success: true, data });
     } catch (err) {
         handleCatalogError(res, err);
@@ -231,7 +225,9 @@ export async function updateUnit(req, res) {
 export async function deleteUnit(req, res) {
     try {
         assertMasterWritePermission(req, 'units');
-        const data = await catalogService.deleteUnit(Number(req.params.id));
+        const id = Number(req.params.id);
+        await assertUnitOwnership(req, id);
+        const data = await catalogService.deleteUnit(id);
         res.json({ success: true, data });
     } catch (err) {
         handleCatalogError(res, err);
@@ -295,20 +291,17 @@ export async function listResources(req, res) {
 
 export async function getResource(req, res) {
     try {
-        const data = await catalogService.getResource(Number(req.params.id));
-        if (!data || (req.user?.org_id && Number(data.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (data.project_id) {
-            await assertProjectAccess(req, data.project_id, 'view');
-        }
-
+        const data = await assertCatalogEntityOwnership(req, 'resource', Number(req.params.id), 'view');
         await mediaService.presignEntity(data, 'image_url');
         res.json({ success: true, data });
     } catch (err) {
         handleCatalogError(res, err);
     }
+}
+
+function stripClientImageFields(body) {
+    const { image_url, imageUrl, ...rest } = body || {};
+    return rest;
 }
 
 export async function createResource(req, res) {
@@ -323,7 +316,7 @@ export async function createResource(req, res) {
         }
 
         const data = await catalogService.createResource({
-            ...req.body,
+            ...stripClientImageFields(req.body),
             orgId,
             projectId,
             userId: req.user?.id,
@@ -335,21 +328,74 @@ export async function createResource(req, res) {
     }
 }
 
+async function handleEntityImageUpload(req, res, entityType) {
+    const id = Number(req.params.id);
+    const existing = await assertCatalogEntityOwnership(req, entityType, id, 'edit');
+
+    if (!req.file || !req.file.buffer) {
+        throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'No image file uploaded');
+    }
+
+    const isResource = entityType === 'resource';
+    const media = await mediaService.uploadImage({
+        fileBuffer: req.file.buffer,
+        orgId: req.user?.org_id,
+        module: 'catalog',
+        subfolder: isResource ? 'resources' : 'activities',
+        entityId: `${isResource ? 'res' : 'act'}_${id}`,
+        projectId: existing.project_id
+    });
+
+    if (existing.image_url && existing.image_url !== media.url) {
+        const inUse = await catalogService.isMediaReferencedElsewhere(existing.image_url, id, entityType);
+        if (!inUse) {
+            await mediaService.deleteMedia(existing.image_url, { expectedOrgId: existing.org_id });
+        }
+    }
+
+    const updater = isResource ? catalogService.updateResource : catalogService.updateActivity;
+    const label = isResource ? 'Resource' : 'Activity';
+    const data = await updater(id, {
+        image_url: media.url,
+        userId: req.user?.id,
+        reason: `${label} image updated`
+    });
+
+    const presignedUrl = await mediaService.presignUrl(media.url);
+    data.image_url = presignedUrl;
+
+    res.json({ success: true, data, url: presignedUrl, image_url: presignedUrl });
+}
+
+async function handleEntityImageRemove(req, res, entityType) {
+    const id = Number(req.params.id);
+    const existing = await assertCatalogEntityOwnership(req, entityType, id, 'edit');
+
+    if (existing.image_url) {
+        const inUse = await catalogService.isMediaReferencedElsewhere(existing.image_url, id, entityType);
+        if (!inUse) {
+            await mediaService.deleteMedia(existing.image_url, { expectedOrgId: existing.org_id });
+        }
+    }
+
+    const isResource = entityType === 'resource';
+    const updater = isResource ? catalogService.updateResource : catalogService.updateActivity;
+    const label = isResource ? 'Resource' : 'Activity';
+    const data = await updater(id, {
+        image_url: null,
+        userId: req.user?.id,
+        reason: `${label} image removed`
+    });
+
+    res.json({ success: true, data });
+}
+
 export async function updateResource(req, res) {
     try {
-        const existing = await catalogService.getResource(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'resource', Number(req.params.id), 'edit');
 
         const data = await catalogService.updateResource(Number(req.params.id), {
-            ...req.body,
+            ...stripClientImageFields(req.body),
             userId: req.user?.id,
         });
         await mediaService.presignEntity(data, 'image_url');
@@ -361,16 +407,7 @@ export async function updateResource(req, res) {
 
 export async function archiveResource(req, res) {
     try {
-        const existing = await catalogService.getResource(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'resource', Number(req.params.id), 'edit');
 
         const data = await catalogService.archiveResource(Number(req.params.id), {
             userId: req.user?.id,
@@ -384,16 +421,7 @@ export async function archiveResource(req, res) {
 
 export async function restoreResource(req, res) {
     try {
-        const existing = await catalogService.getResource(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'resource', Number(req.params.id), 'edit');
 
         const data = await catalogService.restoreResource(Number(req.params.id), {
             userId: req.user?.id,
@@ -407,16 +435,7 @@ export async function restoreResource(req, res) {
 
 export async function deleteResource(req, res) {
     try {
-        const existing = await catalogService.getResource(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'resource', Number(req.params.id), 'edit');
 
         const data = await catalogService.deleteResource(Number(req.params.id), {
             userId: req.user?.id,
@@ -430,48 +449,7 @@ export async function deleteResource(req, res) {
 
 export async function uploadResourceImage(req, res) {
     try {
-        const id = Number(req.params.id);
-        const existing = await catalogService.getResource(id);
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
-
-        if (!req.file || !req.file.buffer) {
-            throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'No image file uploaded');
-        }
-
-        const media = await mediaService.uploadImage({
-            fileBuffer: req.file.buffer,
-            orgId: req.user?.org_id,
-            module: 'catalog',
-            subfolder: 'resources',
-            entityId: `res_${id}`,
-            projectId: existing.project_id
-        });
-
-        if (existing.image_url && existing.image_url !== media.url) {
-            const inUse = await catalogService.isMediaReferencedElsewhere(existing.image_url, id, 'resource');
-            if (!inUse) {
-                await mediaService.deleteMedia(existing.image_url);
-            }
-        }
-
-        const data = await catalogService.updateResource(id, {
-            image_url: media.url,
-            userId: req.user?.id,
-            reason: 'Resource image updated'
-        });
-
-        const presignedUrl = await mediaService.presignUrl(media.url);
-        data.image_url = presignedUrl;
-
-        res.json({ success: true, data, url: presignedUrl, image_url: presignedUrl });
+        await handleEntityImageUpload(req, res, 'resource');
     } catch (err) {
         handleCatalogError(res, err);
     }
@@ -479,32 +457,7 @@ export async function uploadResourceImage(req, res) {
 
 export async function removeResourceImage(req, res) {
     try {
-        const id = Number(req.params.id);
-        const existing = await catalogService.getResource(id);
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
-
-        if (existing.image_url) {
-            const inUse = await catalogService.isMediaReferencedElsewhere(existing.image_url, id, 'resource');
-            if (!inUse) {
-                await mediaService.deleteMedia(existing.image_url);
-            }
-        }
-
-        const data = await catalogService.updateResource(id, {
-            image_url: null,
-            userId: req.user?.id,
-            reason: 'Resource image removed'
-        });
-
-        res.json({ success: true, data });
+        await handleEntityImageRemove(req, res, 'resource');
     } catch (err) {
         handleCatalogError(res, err);
     }
@@ -515,6 +468,7 @@ export async function removeResourceImage(req, res) {
 export async function listConversions(req, res) {
     try {
         const resourceId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'resource', resourceId, 'view');
         const data = await catalogService.listConversions(resourceId);
         res.json({ success: true, data });
     } catch (err) {
@@ -525,16 +479,7 @@ export async function listConversions(req, res) {
 export async function setConversion(req, res) {
     try {
         const resourceId = Number(req.params.id);
-        const existing = await catalogService.getResource(resourceId);
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'resource', resourceId, 'edit');
 
         const data = await catalogService.setConversion(
             resourceId,
@@ -572,6 +517,12 @@ export async function removeConversion(req, res) {
             throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'conversionId is required');
         }
 
+        const convRow = await db('cat_resource_conversion').where({ id: conversionId }).first();
+        if (!convRow) {
+            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Conversion not found');
+        }
+        await assertCatalogEntityOwnership(req, 'resource', convRow.resource_id, 'edit');
+
         const data = await catalogService.removeConversion(conversionId, {
             userId: req.user?.id,
             reason: req.body?.reason || req.query?.reason,
@@ -589,6 +540,7 @@ export async function removeConversion(req, res) {
 export async function listRates(req, res) {
     try {
         const resourceId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'resource', resourceId, 'view');
         const data = await catalogService.listRates(resourceId);
         res.json({ success: true, data });
     } catch (err) {
@@ -599,6 +551,7 @@ export async function listRates(req, res) {
 export async function getRate(req, res) {
     try {
         const resourceId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'resource', resourceId, 'view');
         const orgId = req.user?.org_id;
         const inUnit = req.query.inUnit ? await resolveUnitId(req.query.inUnit, orgId) : null;
 
@@ -616,16 +569,7 @@ export async function getRate(req, res) {
 export async function setRate(req, res) {
     try {
         const resourceId = Number(req.params.id);
-        const existing = await catalogService.getResource(resourceId);
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Resource not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'resource', resourceId, 'edit');
 
         const { rate, unitId, effectiveFrom, note } = req.body;
         const data = await catalogService.setRate(
@@ -645,6 +589,12 @@ export async function setRate(req, res) {
 export async function correctRate(req, res) {
     try {
         const rateId = Number(req.params.id || req.params.rateId);
+        const rateRow = await db('cat_rate').where({ id: rateId }).first();
+        if (!rateRow) {
+            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Rate not found');
+        }
+        await assertCatalogEntityOwnership(req, 'resource', rateRow.resource_id, 'edit');
+
         const { patch, reason, ...rest } = req.body;
         const data = await catalogService.correctRate(
             rateId,
@@ -661,6 +611,12 @@ export async function correctRate(req, res) {
 export async function removeRate(req, res) {
     try {
         const rateId = Number(req.params.id || req.params.rateId);
+        const rateRow = await db('cat_rate').where({ id: rateId }).first();
+        if (!rateRow) {
+            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Rate not found');
+        }
+        await assertCatalogEntityOwnership(req, 'resource', rateRow.resource_id, 'edit');
+
         const reason = req.body?.reason || req.query?.reason;
         const data = await catalogService.removeRate(rateId, reason, {
             userId: req.user?.id,
@@ -703,15 +659,7 @@ export async function listActivities(req, res) {
 
 export async function getActivity(req, res) {
     try {
-        const data = await catalogService.getActivity(Number(req.params.id));
-        if (!data || (req.user?.org_id && Number(data.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (data.project_id) {
-            await assertProjectAccess(req, data.project_id, 'view');
-        }
-
+        const data = await assertCatalogEntityOwnership(req, 'activity', Number(req.params.id), 'view');
         await mediaService.presignEntity(data, 'image_url');
         res.json({ success: true, data });
     } catch (err) {
@@ -731,7 +679,7 @@ export async function createActivity(req, res) {
         }
 
         const data = await catalogService.createActivity({
-            ...req.body,
+            ...stripClientImageFields(req.body),
             orgId,
             projectId,
             userId: req.user?.id,
@@ -745,19 +693,10 @@ export async function createActivity(req, res) {
 
 export async function updateActivity(req, res) {
     try {
-        const existing = await catalogService.getActivity(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'activity', Number(req.params.id), 'edit');
 
         const data = await catalogService.updateActivity(Number(req.params.id), {
-            ...req.body,
+            ...stripClientImageFields(req.body),
             userId: req.user?.id,
         });
         await mediaService.presignEntity(data, 'image_url');
@@ -769,16 +708,7 @@ export async function updateActivity(req, res) {
 
 export async function archiveActivity(req, res) {
     try {
-        const existing = await catalogService.getActivity(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'activity', Number(req.params.id), 'edit');
 
         const data = await catalogService.archiveActivity(Number(req.params.id), {
             userId: req.user?.id,
@@ -792,16 +722,7 @@ export async function archiveActivity(req, res) {
 
 export async function restoreActivity(req, res) {
     try {
-        const existing = await catalogService.getActivity(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'activity', Number(req.params.id), 'edit');
 
         const data = await catalogService.restoreActivity(Number(req.params.id), {
             userId: req.user?.id,
@@ -815,16 +736,7 @@ export async function restoreActivity(req, res) {
 
 export async function deleteActivity(req, res) {
     try {
-        const existing = await catalogService.getActivity(Number(req.params.id));
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'activity', Number(req.params.id), 'edit');
 
         const data = await catalogService.deleteActivity(Number(req.params.id), {
             userId: req.user?.id,
@@ -838,48 +750,7 @@ export async function deleteActivity(req, res) {
 
 export async function uploadActivityImage(req, res) {
     try {
-        const id = Number(req.params.id);
-        const existing = await catalogService.getActivity(id);
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
-
-        if (!req.file || !req.file.buffer) {
-            throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'No image file uploaded');
-        }
-
-        const media = await mediaService.uploadImage({
-            fileBuffer: req.file.buffer,
-            orgId: req.user?.org_id,
-            module: 'catalog',
-            subfolder: 'activities',
-            entityId: `act_${id}`,
-            projectId: existing.project_id
-        });
-
-        if (existing.image_url && existing.image_url !== media.url) {
-            const inUse = await catalogService.isMediaReferencedElsewhere(existing.image_url, id, 'activity');
-            if (!inUse) {
-                await mediaService.deleteMedia(existing.image_url);
-            }
-        }
-
-        const data = await catalogService.updateActivity(id, {
-            image_url: media.url,
-            userId: req.user?.id,
-            reason: 'Activity image updated'
-        });
-
-        const presignedUrl = await mediaService.presignUrl(media.url);
-        data.image_url = presignedUrl;
-
-        res.json({ success: true, data, url: presignedUrl, image_url: presignedUrl });
+        await handleEntityImageUpload(req, res, 'activity');
     } catch (err) {
         handleCatalogError(res, err);
     }
@@ -887,32 +758,7 @@ export async function uploadActivityImage(req, res) {
 
 export async function removeActivityImage(req, res) {
     try {
-        const id = Number(req.params.id);
-        const existing = await catalogService.getActivity(id);
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
-
-        if (existing.image_url) {
-            const inUse = await catalogService.isMediaReferencedElsewhere(existing.image_url, id, 'activity');
-            if (!inUse) {
-                await mediaService.deleteMedia(existing.image_url);
-            }
-        }
-
-        const data = await catalogService.updateActivity(id, {
-            image_url: null,
-            userId: req.user?.id,
-            reason: 'Activity image removed'
-        });
-
-        res.json({ success: true, data });
+        await handleEntityImageRemove(req, res, 'activity');
     } catch (err) {
         handleCatalogError(res, err);
     }
@@ -920,11 +766,18 @@ export async function removeActivityImage(req, res) {
 
 export async function viewMedia(req, res) {
     try {
+        const orgId = Number(req.user?.org_id);
+        if (!orgId || Number.isNaN(orgId)) {
+            return res.status(401).json({ success: false, message: 'Unauthorized: Missing organization context' });
+        }
         const rawUrl = req.query.url;
-        if (!rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') {
             return res.status(400).json({ success: false, message: 'URL query parameter required' });
         }
-        const presigned = await mediaService.presignUrl(rawUrl);
+        if (!mediaService.isValidManagedMediaUrl(rawUrl, orgId)) {
+            return res.status(403).json({ success: false, message: 'Forbidden: Invalid or unauthorized media URL' });
+        }
+        const presigned = await mediaService.presignUrl(rawUrl, 604800, { expectedOrgId: orgId });
         return res.redirect(presigned);
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Failed to presign media URL' });
@@ -938,6 +791,7 @@ export async function viewMedia(req, res) {
 export async function getNorms(req, res) {
     try {
         const activityId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'activity', activityId, 'view');
         const data = await catalogService.getNorms(activityId, req.query.date);
         await mediaService.presignEntities(data, 'resource_image_url');
         res.json({ success: true, data });
@@ -949,16 +803,7 @@ export async function getNorms(req, res) {
 export async function setNorm(req, res) {
     try {
         const activityId = Number(req.params.id);
-        const existing = await catalogService.getActivity(activityId);
-        if (!existing || (req.user?.org_id && Number(existing.org_id) !== Number(req.user.org_id))) {
-            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Activity not found');
-        }
-
-        if (existing.project_id) {
-            await assertProjectAccess(req, existing.project_id, 'edit');
-        } else {
-            assertMasterWritePermission(req);
-        }
+        await assertCatalogEntityOwnership(req, 'activity', activityId, 'edit');
 
         const { resourceId, qtyPerUnit, unitId, effectiveFrom, note, wastagePct, wastage_pct } = req.body;
         const data = await catalogService.setNorm(
@@ -979,6 +824,12 @@ export async function setNorm(req, res) {
 export async function correctNorm(req, res) {
     try {
         const normId = Number(req.params.id || req.params.normId);
+        const normRow = await db('cat_activity_norm').where({ id: normId }).first();
+        if (!normRow) {
+            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Norm not found');
+        }
+        await assertCatalogEntityOwnership(req, 'activity', normRow.activity_id, 'edit');
+
         const { patch, reason, ...rest } = req.body;
         const data = await catalogService.correctNorm(
             normId,
@@ -995,6 +846,12 @@ export async function correctNorm(req, res) {
 export async function removeNorm(req, res) {
     try {
         const normId = Number(req.params.id || req.params.normId);
+        const normRow = await db('cat_activity_norm').where({ id: normId }).first();
+        if (!normRow) {
+            throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Norm not found');
+        }
+        await assertCatalogEntityOwnership(req, 'activity', normRow.activity_id, 'edit');
+
         const reason = req.body?.reason || req.query?.reason;
         const data = await catalogService.removeNorm(normId, reason, {
             userId: req.user?.id,
@@ -1012,6 +869,7 @@ export async function removeNorm(req, res) {
 export async function computeActivityCost(req, res) {
     try {
         const activityId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'activity', activityId, 'view');
         const data = await catalogService.computeActivityCost(activityId, req.query.date || req.body?.date);
         res.json({ success: true, data });
     } catch (err) {
@@ -1022,6 +880,7 @@ export async function computeActivityCost(req, res) {
 export async function expectedUsage(req, res) {
     try {
         const activityId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'activity', activityId, 'view');
         const qty = req.query.qty ?? req.query.outputQty ?? req.body?.outputQty ?? req.body?.qty;
         const date = req.query.date ?? req.body?.date;
         const data = await catalogService.expectedUsage(activityId, qty, date);
@@ -1056,6 +915,7 @@ export async function promoteResourceToMaster(req, res) {
     try {
         assertMasterWritePermission(req);
         const resourceId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'resource', resourceId, 'view');
         const options = req.body || {};
         const data = await catalogService.promoteResourceToMaster(
             resourceId,
@@ -1071,6 +931,7 @@ export async function promoteActivityToMaster(req, res) {
     try {
         assertMasterWritePermission(req);
         const activityId = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'activity', activityId, 'view');
         const options = req.body || {};
         const data = await catalogService.promoteActivityToMaster(
             activityId,
@@ -1101,7 +962,9 @@ export async function importActivityToProject(req, res) {
 
 export async function getResourceSyncStatus(req, res) {
     try {
-        const data = await catalogService.getResourceSyncStatus(Number(req.params.id));
+        const id = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'resource', id, 'view');
+        const data = await catalogService.getResourceSyncStatus(id);
         res.json({ success: true, data });
     } catch (err) {
         handleCatalogError(res, err);
@@ -1110,7 +973,9 @@ export async function getResourceSyncStatus(req, res) {
 
 export async function getResourceSyncDiff(req, res) {
     try {
-        const data = await catalogService.getResourceSyncDiff(Number(req.params.id));
+        const id = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'resource', id, 'view');
+        const data = await catalogService.getResourceSyncDiff(id);
         res.json({ success: true, data });
     } catch (err) {
         handleCatalogError(res, err);
@@ -1119,8 +984,10 @@ export async function getResourceSyncDiff(req, res) {
 
 export async function acceptResourceSync(req, res) {
     try {
+        const id = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'resource', id, 'edit');
         const data = await catalogService.acceptResourceSync(
-            Number(req.params.id),
+            id,
             req.body.selection || req.body,
             { userId: req.user?.id, reason: req.body?.reason }
         );
@@ -1132,7 +999,9 @@ export async function acceptResourceSync(req, res) {
 
 export async function getActivitySyncStatus(req, res) {
     try {
-        const data = await catalogService.getActivitySyncStatus(Number(req.params.id));
+        const id = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'activity', id, 'view');
+        const data = await catalogService.getActivitySyncStatus(id);
         res.json({ success: true, data });
     } catch (err) {
         handleCatalogError(res, err);
@@ -1141,7 +1010,9 @@ export async function getActivitySyncStatus(req, res) {
 
 export async function getActivitySyncDiff(req, res) {
     try {
-        const data = await catalogService.getActivitySyncDiff(Number(req.params.id));
+        const id = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'activity', id, 'view');
+        const data = await catalogService.getActivitySyncDiff(id);
         res.json({ success: true, data });
     } catch (err) {
         handleCatalogError(res, err);
@@ -1150,8 +1021,10 @@ export async function getActivitySyncDiff(req, res) {
 
 export async function acceptActivitySync(req, res) {
     try {
+        const id = Number(req.params.id);
+        await assertCatalogEntityOwnership(req, 'activity', id, 'edit');
         const data = await catalogService.acceptActivitySync(
-            Number(req.params.id),
+            id,
             req.body.selection || req.body,
             { userId: req.user?.id, reason: req.body?.reason }
         );
@@ -1174,6 +1047,35 @@ export async function getChangeLog(req, res) {
             throw new CatalogError(CatalogErrorCodes.CAT_INVALID_VALUE, 'Query parameters "entity" and "id" are required');
         }
 
+        const authOrgId = Number(req.user?.org_id);
+        if (!authOrgId || Number.isNaN(authOrgId)) {
+            const err = new Error('Unauthorized: Authenticated user has no organization context');
+            err.statusCode = 401;
+            err.code = 'UNAUTHORIZED';
+            throw err;
+        }
+
+        if (entity === 'resource' || entity === 'activity') {
+            await assertCatalogEntityOwnership(req, entity, id, 'view');
+        } else if (entity === 'rate') {
+            const row = await db('cat_rate').where({ id }).first();
+            if (!row) throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Rate not found');
+            await assertCatalogEntityOwnership(req, 'resource', row.resource_id, 'view');
+        } else if (entity === 'norm') {
+            const row = await db('cat_activity_norm').where({ id }).first();
+            if (!row) throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Norm not found');
+            await assertCatalogEntityOwnership(req, 'activity', row.activity_id, 'view');
+        } else if (entity === 'conversion') {
+            const row = await db('cat_resource_conversion').where({ id }).first();
+            if (!row) throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Conversion not found');
+            await assertCatalogEntityOwnership(req, 'resource', row.resource_id, 'view');
+        } else if (entity === 'unit') {
+            const unit = await db('cat_unit').where({ id }).first();
+            if (!unit || (unit.org_id !== null && Number(unit.org_id) !== authOrgId)) {
+                throw new CatalogError(CatalogErrorCodes.CAT_NOT_FOUND, 'Unit not found');
+            }
+        }
+
         const data = await catalogService.getChangeLog(entity, id);
         res.json({ success: true, data });
     } catch (err) {
@@ -1185,6 +1087,9 @@ export async function checkIntegrity(req, res) {
     try {
         const orgId = Number(req.user?.org_id);
         const projectId = req.query.projectId ? Number(req.query.projectId) : null;
+        if (projectId) {
+            await assertProjectAccess(req, projectId, 'view');
+        }
         const data = await catalogService.checkIntegrity({ orgId, projectId });
         res.json({ success: true, data });
     } catch (err) {

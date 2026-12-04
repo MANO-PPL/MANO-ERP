@@ -1,9 +1,8 @@
 import { fail, fingerprint } from './agentValidation.js';
 import { validateIntent } from './agentTools.js';
 import { getUploadedDataset, getUploadedAttachment, cleanupUpload } from './agentUploadService.js';
-import { findOrCreateSector } from '../shared/sectorService.js';
-import { findOrCreateJobNature } from '../shared/jobNatureService.js';
-import { buildCompanyInfo, normalizeGstNo } from '../parties/partyService.js';
+import { createParty, updateParty } from '../parties/partyService.js';
+import partyContactService from '../parties/partyContactService.js';
 import { storeQualityAttachment } from '../projects/quality/qualityService.js';
 
 const VALID_CATEGORIES = ['Contractor', 'Supplier', 'Consultant', 'Manufacturer', 'Service Provider'];
@@ -472,9 +471,7 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                 const updates = Object.fromEntries(Object.entries(args)
                     .filter(([key]) => !['projectId', 'projectPartyId'].includes(key))
                     .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
-                updates.updated_at = trx.fn.now();
-                const changed = await trx('crm_contacts').where({ id: party.contact_id, org_id: scope.orgId }).update(updates);
-                if (changed !== 1) fail('execution_failure', 'project_party_update_not_applied');
+                await updateParty(scope.orgId, party.contact_id, updates, { transaction: trx, userId: scope.userId || null });
                 return { id: args.projectPartyId };
             }
             if (tool.name === 'projects.assignMember') {
@@ -532,40 +529,52 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                 if (!partyId) fail('execution_failure', 'party_id_required');
                 const pp = await trx('proj_parties')
                     .join('crm_contacts as c', 'proj_parties.contact_id', 'c.id')
-                    .where({ 'proj_parties.id': partyId, 'proj_parties.project_id': projectId })
-                    .orWhere({ 'proj_parties.contact_id': partyId, 'proj_parties.project_id': projectId })
+                    .where('c.org_id', scope.orgId)
+                    .andWhere(function () {
+                        this.where({ 'proj_parties.id': partyId, 'proj_parties.project_id': projectId })
+                            .orWhere({ 'proj_parties.contact_id': partyId, 'proj_parties.project_id': projectId });
+                    })
                     .select('proj_parties.contact_id', 'c.org_id')
                     .first();
                 if (!pp) fail('execution_failure', 'project_party_not_found');
                 const name = String(data.contact_person || data.name || '').trim();
                 if (!name) fail('execution_failure', 'contact_person_required');
-                const [id] = await trx('crm_contact_persons').insert({
-                    cp_id: pp.contact_id,
-                    name,
-                    designation: data.designation || null,
-                    department: data.responsibilities || null,
-                    mobile: data.mobile_no || null,
-                    email: data.email || null,
-                    is_primary: 0,
-                    status: 'active',
-                    created_by: actor.userId || null,
-                    updated_by: actor.userId || null
-                });
+                const created = await partyContactService.addContactPerson(
+                    scope.orgId,
+                    pp.contact_id,
+                    {
+                        name,
+                        designation: data.designation || null,
+                        department: data.responsibilities || null,
+                        mobile: data.mobile_no || null,
+                        email: data.email || null
+                    },
+                    { transaction: trx, userId: scope.userId || null }
+                );
+                const id = created?.id;
                 if (!Number.isSafeInteger(Number(id)) || Number(id) < 1) fail('execution_failure', 'invalid_service_result');
                 return { id: Number(id) };
             }
             if (tool.name === 'directory.update') {
-                const updates = { updated_at: trx.fn.now(), updated_by: actor.userId || null };
+                const existing = await trx('crm_contact_persons as cp')
+                    .join('proj_parties as pp', 'cp.cp_id', 'pp.contact_id')
+                    .join('crm_contacts as c', 'cp.cp_id', 'c.id')
+                    .where({ 'cp.id': args.directoryId, 'pp.project_id': args.projectId, 'c.org_id': scope.orgId })
+                    .first('cp.cp_id as contact_id');
+                if (!existing) fail('execution_failure', 'directory_update_not_applied');
+                const updates = {};
                 if (args.contact_person !== undefined) updates.name = String(args.contact_person).trim();
                 if (args.designation !== undefined) updates.designation = args.designation ? String(args.designation).trim() : null;
                 if (args.responsibilities !== undefined) updates.department = args.responsibilities ? String(args.responsibilities).trim() : null;
                 if (args.mobile_no !== undefined) updates.mobile = args.mobile_no ? String(args.mobile_no).trim() : null;
                 if (args.email !== undefined) updates.email = args.email ? String(args.email).trim() : null;
-                const changed = await trx('crm_contact_persons as cp')
-                    .join('proj_parties as pp', 'cp.cp_id', 'pp.contact_id')
-                    .where({ 'cp.id': args.directoryId, 'pp.project_id': args.projectId })
-                    .update(updates);
-                if (changed !== 1) fail('execution_failure', 'directory_update_not_applied');
+                await partyContactService.updateContactPerson(
+                    scope.orgId,
+                    existing.contact_id,
+                    args.directoryId,
+                    updates,
+                    { transaction: trx, userId: scope.userId || null }
+                );
                 return { id: args.directoryId };
             }
             if (tool.name === 'summaries.create') {
@@ -773,43 +782,23 @@ export function createWriteService({ db, clients, vendors, resources, approvalSe
                     existingNames.add(normName);
                     if (normMobile) existingMobiles.add(normMobile);
 
-                    let sector_id = null;
-                    if (item.sector_name) {
-                        sector_id = await findOrCreateSector(scope.orgId, item.sector_name, trx);
-                    }
-                    let job_nature_id = null;
-                    if (item.job_nature) {
-                        job_nature_id = await findOrCreateJobNature(scope.orgId, item.job_nature, trx);
-                    }
-
-                    const [newContactId] = await trx('crm_contacts').insert({
-                        org_id: scope.orgId,
+                    await createParty(scope.orgId, {
                         name: item.name,
-                        location: item.location || null,
-                        gst_no: normalizeGstNo(item.gst_no),
-                        company_info: JSON.stringify(buildCompanyInfo({
-                            ...item,
-                            remarks: item.remarks || 'Imported via Agent Bulk Upload'
-                        })),
                         category: cleanCategory(item.category),
-                        sector_id,
-                        job_nature_id,
-                        created_at: trx.fn.now(),
-                        updated_at: trx.fn.now()
+                        location: item.location || null,
+                        gst_no: item.gst_no || null,
+                        address: item.address || null,
+                        sector_name: item.sector_name || null,
+                        job_nature: item.job_nature || null,
+                        remarks: item.remarks || 'Imported via Agent Bulk Upload',
+                        contact_person: item.contact_person || null,
+                        mobile: item.mobile || null,
+                        email: item.email || null
+                    }, {
+                        transaction: trx,
+                        userId: scope.userId || null,
+                        skipDuplicateCheck: true
                     });
-
-                    if (item.contact_person || item.mobile || item.email) {
-                        await trx('crm_contact_persons').insert({
-                            cp_id: newContactId,
-                            name: String(item.contact_person || item.name).trim(),
-                            mobile: item.mobile || null,
-                            email: item.email || null,
-                            is_primary: 1,
-                            status: 'active',
-                            created_by: actor.userId || null,
-                            updated_by: actor.userId || null
-                        });
-                    }
                     insertedCount++;
                 }
 

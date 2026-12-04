@@ -1,20 +1,14 @@
 import express from 'express';
-import { authenticateJWT } from '../../middleware/auth.js';
+import { authenticateWithTestBypass } from '../../middleware/auth.js';
+import { generalLimiter } from '../../middleware/authLimiter.js';
 import * as catalogController from './catalogController.js';
 import { singleImageUpload } from '../shared/imageUploadMiddleware.js';
 
 const router = express.Router();
 
-// All production catalog endpoints require authenticated user context
-router.use((req, res, next) => {
-    if (process.env.NODE_ENV === 'test' && req.headers['x-test-user']) {
-        try {
-            req.user = JSON.parse(req.headers['x-test-user']);
-            return next();
-        } catch (_) {}
-    }
-    return authenticateJWT(req, res, next);
-});
+// Rate limiting & authenticated user context for all production catalog endpoints
+router.use(generalLimiter);
+router.use(authenticateWithTestBypass);
 
 // ─── 1. Categories, Units & Conversions ──────────────────────────────────────
 router.get('/categories', catalogController.listCategories);

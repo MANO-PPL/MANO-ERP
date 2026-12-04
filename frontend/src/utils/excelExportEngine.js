@@ -188,13 +188,15 @@ export const exportProfessionalExcel = async ({
                 const rawVal = row[col.key];
                 if (rawVal === undefined || rawVal === null) {
                     rowValues[col.key] = '';
-                } else if (typeof rawVal === 'string' && rawVal.trim().startsWith('=')) {
+                } else if (col.allowFormula === true && typeof rawVal === 'string' && rawVal.trim().startsWith('=')) {
                     const formulaText = rawVal.trim().substring(1);
                     const evalRes = evaluateFormula(rawVal, row);
                     rowValues[col.key] = {
                         formula: formulaText,
                         result: evalRes.success && evalRes.result !== undefined ? evalRes.result : undefined
                     };
+                } else if (typeof rawVal === 'string' && /^[=+\-@\t\r]/.test(rawVal.trimStart())) {
+                    rowValues[col.key] = `'${rawVal}`;
                 } else {
                     rowValues[col.key] = rawVal;
                 }
@@ -352,10 +354,13 @@ export const exportProfessionalCSV = ({
     const headers = exportColumns.map(c => c.label || c.key);
     const dataRows = data.map(row =>
         exportColumns.map(c => {
-            const val = row[c.key] ?? '';
-            if (typeof val === 'string' && val.trim().startsWith('=')) {
+            let val = row[c.key] ?? '';
+            if (c.allowFormula === true && typeof val === 'string' && val.trim().startsWith('=')) {
                 const evalRes = evaluateFormula(val, row);
-                return evalRes.success && evalRes.result !== undefined && evalRes.result !== null ? evalRes.result : val;
+                val = evalRes.success && evalRes.result !== undefined && evalRes.result !== null ? evalRes.result : val;
+            }
+            if (typeof val === 'string' && /^[=+\-@\t\r]/.test(val.trimStart())) {
+                return `'${val}`;
             }
             return val;
         })

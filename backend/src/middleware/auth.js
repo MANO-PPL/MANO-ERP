@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { db } from '../config/database.js';
 import AppError from '../utils/AppError.js';
 import catchAsync from '../utils/catchAsync.js';
-import { isAdmin, isClient } from '../utils/userUtils.js';
+import { isAdmin } from '../utils/userUtils.js';
 
 export const authenticateJWT = catchAsync(async (req, res, next) => {
     const authHeader = req.headers['authorization'];
@@ -71,6 +71,108 @@ export const authenticateJWT = catchAsync(async (req, res, next) => {
     }
 });
 
+/**
+ * Authenticates via JWT, or accepts x-test-user header when
+ * NODE_ENV === 'test' AND ENABLE_TEST_AUTH === 'true'.
+ */
+export const authenticateWithTestBypass = (req, res, next) => {
+    if (
+        process.env.NODE_ENV === 'test' &&
+        process.env.ENABLE_TEST_AUTH === 'true' &&
+        req.headers['x-test-user']
+    ) {
+        try {
+            req.user = JSON.parse(req.headers['x-test-user']);
+            return next();
+        } catch (_) {}
+    }
+    return authenticateJWT(req, res, next);
+};
+
+/**
+ * Shared project-level authorization check for controllers.
+ * Verifies org context, optional proj_projects org ownership, proj_members assignment,
+ * and read-only restrictions from system_permissions / project_permissions.
+ */
+export async function assertProjectAccess(req, projectId, { requiredLevel = 'view', verifyProjectOrg = true } = {}) {
+    const orgId = Number(req.user?.org_id);
+    if (!orgId || Number.isNaN(orgId)) {
+        const err = new Error('Unauthorized: Authenticated user has no organization context');
+        err.statusCode = 401;
+        err.code = 'UNAUTHORIZED';
+        throw err;
+    }
+
+    if (verifyProjectOrg) {
+        const project = await db('proj_projects').where({ id: projectId }).first();
+        if (!project) {
+            const err = new Error('Project not found');
+            err.statusCode = 404;
+            err.code = 'NOT_FOUND';
+            throw err;
+        }
+        if (Number(project.org_id) !== orgId) {
+            const err = new Error('Forbidden: Project does not belong to your organization.');
+            err.statusCode = 403;
+            err.code = 'FORBIDDEN';
+            throw err;
+        }
+    }
+
+    const parsePermObj = (raw) => {
+        if (!raw) return null;
+        if (typeof raw === 'string') {
+            try { return JSON.parse(raw); } catch { return null; }
+        }
+        return typeof raw === 'object' ? raw : null;
+    };
+
+    const enforceMemberEditAccess = (memberPerms) => {
+        if (requiredLevel !== 'edit' || isAdmin(req.user)) return;
+        const sysPerms = parsePermObj(req.user?.system_permissions);
+        if (sysPerms?.projects !== undefined && !hasAccess(sysPerms.projects, 'edit')) {
+            const err = new Error('Forbidden: You only have read-only access to projects.');
+            err.statusCode = 403;
+            err.code = 'FORBIDDEN';
+            throw err;
+        }
+        if (memberPerms && memberPerms.Projects !== undefined && !hasAccess(memberPerms.Projects, 'edit')) {
+            const err = new Error('Forbidden: You only have read-only access in this project.');
+            err.statusCode = 403;
+            err.code = 'FORBIDDEN';
+            throw err;
+        }
+    };
+
+    if (process.env.NODE_ENV === 'test' && Array.isArray(req.user?.assigned_projects)) {
+        if (!isAdmin(req.user) && !req.user.assigned_projects.map(Number).includes(Number(projectId))) {
+            const err = new Error('Forbidden: You are not assigned to this project.');
+            err.statusCode = 403;
+            err.code = 'FORBIDDEN';
+            throw err;
+        }
+        enforceMemberEditAccess(parsePermObj(req.user?.project_permissions));
+        return true;
+    }
+
+    if (isAdmin(req.user)) return true;
+
+    const userId = req.user?.id || req.user?.user_id;
+    const member = await db('proj_members')
+        .where({ project_id: projectId, user_id: userId, org_id: orgId })
+        .first();
+
+    if (!member) {
+        const err = new Error('Forbidden: You are not assigned to this project.');
+        err.statusCode = 403;
+        err.code = 'FORBIDDEN';
+        throw err;
+    }
+
+    enforceMemberEditAccess(parsePermObj(member.project_permissions));
+    return true;
+}
+
 const hasAccess = (userRole, requiredLevel) => {
     if (userRole === null || userRole === undefined || userRole === 'none' || userRole === 0) return false;
     if (typeof userRole === 'number') {
@@ -90,21 +192,16 @@ const hasAccess = (userRole, requiredLevel) => {
 };
 
 export const requireSystemPermission = (module) => {
+    const norm = String(module).toLowerCase().trim();
+    const keys = norm === 'parties' ? ['parties', 'clients', 'vendors'] : [module];
+
     return (req, res, next) => {
-        const { user_type, system_permissions } = req.user;
+        const { system_permissions } = req.user;
         const requiredLevel = req.method === 'GET' ? 'view' : 'edit';
 
         // Admin bypass via central userUtils
         if (isAdmin(req.user)) {
             return next();
-        }
-
-        // Clients have no access to global system-level modules
-        if (isClient(req.user)) {
-            return res.status(403).json({
-                success: false,
-                message: "Forbidden: Clients do not have access to global administration modules."
-            });
         }
 
         let permissions = system_permissions;
@@ -116,11 +213,14 @@ export const requireSystemPermission = (module) => {
             }
         }
 
-        // Resolve permission with case-insensitive fallback; default to 'none' (deny by default)
-        const normModule = String(module).toLowerCase().trim();
-        const userRole = permissions?.[module] ?? permissions?.[normModule] ?? 'none';
+        // Resolve permission across module keys (case-insensitive); default to 'none'
+        const allowed = keys.some((key) => {
+            const normKey = String(key).toLowerCase().trim();
+            const userRole = permissions?.[key] ?? permissions?.[normKey] ?? 'none';
+            return hasAccess(userRole, requiredLevel);
+        });
 
-        if (hasAccess(userRole, requiredLevel)) {
+        if (allowed) {
             return next();
         }
 
@@ -131,6 +231,17 @@ export const requireSystemPermission = (module) => {
     };
 };
 
+async function verifyProjectBelongsToOrg(projectId, orgId) {
+    const project = await db('proj_projects').where({ id: projectId }).select('id', 'org_id').first();
+    if (!project) {
+        return { ok: false, status: 404, message: 'Project not found' };
+    }
+    if (Number(project.org_id) !== Number(orgId)) {
+        return { ok: false, status: 403, message: 'Forbidden: Project does not belong to your organization.' };
+    }
+    return { ok: true };
+}
+
 export const requireProjectAssignment = async (req, res, next) => {
     const userId = req.user.id;
     const { user_type, org_id } = req.user;
@@ -140,12 +251,17 @@ export const requireProjectAssignment = async (req, res, next) => {
         return res.status(400).json({ success: false, message: "Project ID is required" });
     }
 
-    // Admin bypass via central userUtils
-    if (isAdmin(req.user)) {
-        return next();
-    }
-
     try {
+        const orgCheck = await verifyProjectBelongsToOrg(projectId, org_id);
+        if (!orgCheck.ok) {
+            return res.status(orgCheck.status).json({ success: false, message: orgCheck.message });
+        }
+
+        // Admin bypass via central userUtils (after org ownership check)
+        if (isAdmin(req.user)) {
+            return next();
+        }
+
         const projectUser = await db('proj_members')
             .where({ project_id: projectId, user_id: userId, org_id })
             .first();
@@ -175,12 +291,17 @@ export const requireProjectPermission = (module) => {
             return res.status(400).json({ success: false, message: "Project ID is required" });
         }
 
-        // Admin bypass via central userUtils
-        if (isAdmin(req.user)) {
-            return next();
-        }
-
         try {
+            const orgCheck = await verifyProjectBelongsToOrg(projectId, org_id);
+            if (!orgCheck.ok) {
+                return res.status(orgCheck.status).json({ success: false, message: orgCheck.message });
+            }
+
+            // Admin bypass via central userUtils (after org ownership check)
+            if (isAdmin(req.user)) {
+                return next();
+            }
+
             const projectUser = await db('proj_members')
                 .where({ project_id: projectId, user_id: userId, org_id })
                 .first();
@@ -189,17 +310,6 @@ export const requireProjectPermission = (module) => {
                 return res.status(403).json({
                     success: false,
                     message: "Forbidden: You are not assigned to this project."
-                });
-            }
-
-            // Predefined client privilege: read-only (GET) view access
-            if (user_type === 'client') {
-                if (requiredLevel === 'view') {
-                    return next();
-                }
-                return res.status(403).json({
-                    success: false,
-                    message: "Forbidden: Clients are restricted to read-only access in this project."
                 });
             }
 

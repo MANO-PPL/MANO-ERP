@@ -1,7 +1,12 @@
 import express from 'express';
 import * as controller from './ledgerController.js';
+import { authenticateJWT } from '../../middleware/auth.js';
+import { generalLimiter } from '../../middleware/authLimiter.js';
 
 const router = express.Router();
+
+router.use(generalLimiter);
+router.use(authenticateJWT);
 
 // ─── Transactions CRUD & Lifecycle ────────────────────────────────────────────
 router.post('/transactions', controller.createTransaction);

@@ -24,7 +24,7 @@ router.post('/ensure-path', labController.ensurePath);
 router.get('/integrity', labController.checkIntegrity);
 router.post('/rebuild-paths', labController.rebuildPaths);
 
-// Automated Integration Test Runner (25 Test Cases)
+// Automated Integration Test Runner (27 Test Cases)
 router.post('/run-tests', labController.runTests);
 
 // Node-Level Operations

@@ -1,4 +1,5 @@
 import db from '../../config/database.js';
+import { withTransaction } from '../../db/withTransaction.js';
 import { LocationError, LocationErrorCodes } from './locationErrors.js';
 
 export const DEFAULT_MAX_DEPTH = 8;
@@ -27,14 +28,28 @@ export function clearUsageChecks() {
     registeredUsageHooks.clear();
 }
 
-/**
- * Helper to run work inside an existing transaction or create a new one.
- */
-async function withTransaction(customTrx, callback) {
-    if (customTrx) {
-        return callback(customTrx);
+export function snapshotUsageChecks() {
+    return new Set(registeredUsageHooks);
+}
+
+export function restoreUsageChecks(snapshot) {
+    registeredUsageHooks.clear();
+    if (snapshot) snapshot.forEach(fn => registeredUsageHooks.add(fn));
+}
+
+async function writeWithDuplicateGuard(fn, duplicateMessage) {
+    try {
+        return await fn();
+    } catch (err) {
+        if (err.code === 'ER_DUP_ENTRY' || err.errno === 1062) {
+            throw new LocationError(
+                LocationErrorCodes.LOC_DUPLICATE_NAME,
+                duplicateMessage,
+                { sqlMessage: err.sqlMessage || err.message }
+            );
+        }
+        throw err;
     }
-    return db.transaction(async trx => callback(trx));
 }
 
 // =========================================================================
@@ -59,12 +74,15 @@ export async function createType({ orgId, code, name, sortOrder = 0 }, externalT
         if (existing) {
             throw new LocationError(LocationErrorCodes.LOC_DUPLICATE_NAME, `Type code "${code}" already exists for this organization`);
         }
-        const [id] = await trx('loc_type').insert({
-            org_id: orgId,
-            code: code.trim(),
-            name: name.trim(),
-            sort_order: sortOrder || 0
-        });
+        const [id] = await writeWithDuplicateGuard(
+            () => trx('loc_type').insert({
+                org_id: orgId,
+                code: code.trim(),
+                name: name.trim(),
+                sort_order: sortOrder || 0
+            }),
+            `Type code "${code}" already exists for this organization`
+        );
         return trx('loc_type').where({ id }).first();
     });
 }
@@ -91,7 +109,10 @@ export async function updateType(id, patch, externalTrx = null) {
         }
 
         if (Object.keys(updateData).length > 0) {
-            await trx('loc_type').where({ id }).update(updateData);
+            await writeWithDuplicateGuard(
+                () => trx('loc_type').where({ id }).update(updateData),
+                `Type code "${patch.code}" already exists`
+            );
         }
         return trx('loc_type').where({ id }).first();
     });
@@ -222,22 +243,11 @@ export async function createLocation(input, externalTrx = null) {
             meta: meta ? (typeof meta === 'string' ? meta : JSON.stringify(meta)) : null,
             created_by: createdBy || null
         };
-        if (orgId) {
-            insertPayload.org_id = orgId;
-        }
 
-        let newId;
-        try {
-            [newId] = await trx('loc_location').insert(insertPayload);
-        } catch (insertErr) {
-            // Resilient fallback: if org_id column was dropped in 3NF schema, retry without it
-            if ((insertErr.code === 'ER_BAD_FIELD_ERROR' || insertErr.message.includes('Unknown column')) && insertPayload.org_id) {
-                delete insertPayload.org_id;
-                [newId] = await trx('loc_location').insert(insertPayload);
-            } else {
-                throw insertErr;
-            }
-        }
+        const [newId] = await writeWithDuplicateGuard(
+            () => trx('loc_location').insert(insertPayload),
+            `Location name "${trimmedName}" or code "${code}" already exists`
+        );
 
         const realPath = parent ? `${parent.path}${newId}/` : `/${newId}/`;
         await trx('loc_location').where({ id: newId }).update({ path: realPath });
@@ -296,11 +306,8 @@ export async function updateLocation(id, patch, externalTrx = null) {
             if (!type) {
                 throw new LocationError(LocationErrorCodes.LOC_NOT_FOUND, 'Location type not found');
             }
-            let targetOrgId = location.org_id;
-            if (!targetOrgId) {
-                const project = await trx('proj_projects').where({ id: location.project_id }).select('org_id').first();
-                targetOrgId = project?.org_id;
-            }
+            const project = await trx('proj_projects').where({ id: location.project_id }).select('org_id').first();
+            const targetOrgId = project?.org_id;
             if (targetOrgId && String(type.org_id) !== String(targetOrgId)) {
                 throw new LocationError(LocationErrorCodes.LOC_TYPE_ORG_MISMATCH, 'Type belongs to another organization');
             }
@@ -314,7 +321,10 @@ export async function updateLocation(id, patch, externalTrx = null) {
         }
 
         if (Object.keys(updateData).length > 0) {
-            await trx('loc_location').where({ id }).update(updateData);
+            await writeWithDuplicateGuard(
+                () => trx('loc_location').where({ id }).update(updateData),
+                `Sibling name or code conflict for location #${id}`
+            );
         }
 
         return getLocation(id, trx);
@@ -888,4 +898,47 @@ export async function rebuildPaths(projectId, externalTrx = null) {
         return { repairedCount };
     });
 }
+
+/**
+ * Verifies that a location exists and belongs strictly to the given project
+ * (and optionally that the project belongs to the given orgId).
+ * Enlists in externalTrx if provided.
+ */
+export async function assertProjectScoped(locationId, projectId, externalTrx = null, { orgId = null } = {}) {
+    if (!locationId || !projectId) {
+        throw new LocationError(
+            LocationErrorCodes.LOC_SCOPE_MISMATCH,
+            'locationId and projectId are required for assertProjectScoped'
+        );
+    }
+
+    return withTransaction(externalTrx, async trx => {
+        const row = await trx('loc_location').where({ id: locationId }).first();
+        if (!row) {
+            throw new LocationError(
+                LocationErrorCodes.LOC_NOT_FOUND,
+                `Location #${locationId} not found`
+            );
+        }
+        if (String(row.project_id) !== String(projectId)) {
+            throw new LocationError(
+                LocationErrorCodes.LOC_SCOPE_MISMATCH,
+                `Location #${locationId} does not belong to project #${projectId}`,
+                { locationId: Number(locationId), expectedProjectId: Number(projectId), actualProjectId: row.project_id }
+            );
+        }
+        if (orgId !== null && orgId !== undefined) {
+            const project = await trx('proj_projects').where({ id: projectId }).select('org_id').first();
+            if (!project || String(project.org_id) !== String(orgId)) {
+                throw new LocationError(
+                    LocationErrorCodes.LOC_SCOPE_MISMATCH,
+                    `Project #${projectId} does not belong to org #${orgId}`,
+                    { projectId: Number(projectId), expectedOrgId: Number(orgId), actualOrgId: project?.org_id ?? null }
+                );
+            }
+        }
+        return row;
+    });
+}
+
 

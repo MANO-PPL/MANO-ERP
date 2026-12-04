@@ -10,7 +10,6 @@ const TEST_PROJECT_1 = 8881;
 const TEST_PROJECT_2 = 8882;
 
 async function cleanupTestData() {
-    locationService.clearUsageChecks();
     try {
         await db.raw('SET FOREIGN_KEY_CHECKS = 0');
         await db('loc_location')
@@ -37,7 +36,7 @@ export async function runLocationTestSuite({ targetCase = null, closeDb = false 
     const targetNum = targetCase && targetCase !== 'all' ? Number(targetCase) : null;
     const headerTitle = targetNum 
         ? `RUNNING MODULE 1: LOCATION SPEC TEST (CASE ${targetNum})` 
-        : `RUNNING MODULE 1: LOCATION SPEC TEST SUITE (25 CASES)`;
+        : `RUNNING MODULE 1: LOCATION SPEC TEST SUITE (27 CASES)`;
 
     console.log('====================================================');
     console.log(`🧪 ${headerTitle}`);
@@ -84,6 +83,9 @@ export async function runLocationTestSuite({ targetCase = null, closeDb = false 
             });
         }
     }
+
+    const savedUsageHooks = locationService.snapshotUsageChecks();
+    locationService.clearUsageChecks();
 
     try {
         await cleanupTestData();
@@ -778,18 +780,68 @@ export async function runLocationTestSuite({ targetCase = null, closeDb = false 
             assert.strictEqual(renamed.name, 'Renamed Name');
         });
 
-        console.log('====================================================');
-        console.log(`📊 TEST RESULTS: ${passedCount}/${targetNum ? 1 : 25} PASSED, ${failedCount} FAILED`);
-        console.log('====================================================');
+        // -------------------------------------------------------------
+        // Case 26: assertProjectScoped enforces project ownership
+        // -------------------------------------------------------------
+        await runTestCase(26, 'assertProjectScoped enforces project ownership', async () => {
+            const p1Node = await locationService.createLocation({
+                orgId: TEST_ORG_1,
+                projectId: TEST_PROJECT_1,
+                typeId: typeMap.get('tower'),
+                name: 'Scope Guard Tower'
+            });
 
-        await cleanupTestData();
+            const verified = await locationService.assertProjectScoped(p1Node.id, TEST_PROJECT_1);
+            assert.strictEqual(verified.id, p1Node.id);
 
-        if (closeDb) {
-            await db.destroy();
-        }
+            await assert.rejects(
+                () => locationService.assertProjectScoped(p1Node.id, TEST_PROJECT_2),
+                err => err instanceof LocationError && err.code === LocationErrorCodes.LOC_SCOPE_MISMATCH
+            );
+
+            await assert.rejects(
+                () => locationService.assertProjectScoped(99999999, TEST_PROJECT_1),
+                err => err instanceof LocationError && err.code === LocationErrorCodes.LOC_NOT_FOUND
+            );
+
+            await assert.rejects(
+                () => locationService.assertProjectScoped(p1Node.id, TEST_PROJECT_1, null, { orgId: TEST_ORG_2 }),
+                err => err instanceof LocationError && err.code === LocationErrorCodes.LOC_SCOPE_MISMATCH
+            );
+        });
+
+        // -------------------------------------------------------------
+        // Case 27: Concurrent duplicate create maps ER_DUP_ENTRY to LOC_DUPLICATE_NAME
+        // -------------------------------------------------------------
+        await runTestCase(27, 'Concurrent duplicate create maps ER_DUP_ENTRY to LOC_DUPLICATE_NAME', async () => {
+            const payload = {
+                orgId: TEST_ORG_1,
+                projectId: TEST_PROJECT_1,
+                typeId: typeMap.get('tower'),
+                name: `Concurrent Tower ${Date.now()}`
+            };
+            const results = await Promise.allSettled([
+                locationService.createLocation(payload),
+                locationService.createLocation(payload)
+            ]);
+            const fulfilled = results.filter(r => r.status === 'fulfilled');
+            const rejected = results.filter(r => r.status === 'rejected');
+
+            assert.strictEqual(fulfilled.length, 1, 'Exactly one concurrent create should succeed');
+            assert.strictEqual(rejected.length, 1, 'Exactly one concurrent create should fail');
+            assert.ok(
+                rejected[0].reason instanceof LocationError &&
+                rejected[0].reason.code === LocationErrorCodes.LOC_DUPLICATE_NAME,
+                `Expected LocationError(LOC_DUPLICATE_NAME), got: ${rejected[0].reason?.code || rejected[0].reason?.message}`
+            );
+        });
+
+        console.log('====================================================');
+        console.log(`📊 TEST RESULTS: ${passedCount}/${targetNum ? 1 : 27} PASSED, ${failedCount} FAILED`);
+        console.log('====================================================');
 
         return {
-            total: targetNum ? 1 : 25,
+            total: targetNum ? 1 : 27,
             passed: passedCount,
             failed: failedCount,
             targetCase: targetNum || 'all',
@@ -798,11 +850,13 @@ export async function runLocationTestSuite({ targetCase = null, closeDb = false 
         };
     } catch (err) {
         console.error('Fatal test runner error:', err);
+        throw err;
+    } finally {
         await cleanupTestData();
+        locationService.restoreUsageChecks(savedUsageHooks);
         if (closeDb) {
             await db.destroy();
         }
-        throw err;
     }
 }
 

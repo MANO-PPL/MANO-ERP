@@ -301,7 +301,10 @@ export function createExportService({ db, approvalService }) {
 
             // Data Rows (Row 5+)
             rows.forEach((rowValues, idx) => {
-                const dataRow = worksheet.addRow(rowValues);
+                const safeRowValues = rowValues.map(v =>
+                    typeof v === 'string' && /^[=+\-@\t\r]/.test(v.trimStart()) ? `'${v}` : v
+                );
+                const dataRow = worksheet.addRow(safeRowValues);
                 dataRow.height = 20;
                 const isEven = idx % 2 === 0;
                 const fillColor = isEven ? 'FFFFFFFF' : 'FFF8FAFC'; // Alternating zebra tint

@@ -1,7 +1,7 @@
 import * as catalogService from './catalogService.js';
 import { CatalogError } from './catalogErrors.js';
 import db from '../../config/database.js';
-import { runCatalogTestSuite } from './catalogTests.js';
+import { isAdmin } from '../../utils/userUtils.js';
 
 // Real registered usage check hooks for the Lab In-Use Simulator
 const simulatedInUseResources = new Set();
@@ -72,14 +72,9 @@ export function getOrgId(req) {
 
 async function verifyProjectInOrg(projectId, orgId) {
     if (projectId === null || projectId === undefined || projectId === '') return true;
-    try {
-        const project = await db('proj_projects').where({ id: projectId }).select('org_id').first();
-        if (project && project.org_id && String(project.org_id) !== String(orgId)) {
-            throw new CatalogError('CAT_SCOPE_MISMATCH', 'Project belongs to a different organization');
-        }
-    } catch (err) {
-        if (err instanceof CatalogError) throw err;
-        console.warn(`[CatalogLab] verifyProjectInOrg bypassed (${err.message})`);
+    const project = await db('proj_projects').where({ id: projectId }).select('org_id').first();
+    if (!project || String(project.org_id) !== String(orgId)) {
+        throw new CatalogError('CAT_SCOPE_MISMATCH', 'Project not found or belongs to a different organization');
     }
     return true;
 }
@@ -91,6 +86,13 @@ async function verifyEntityInOrg(table, id, orgId) {
         throw new CatalogError('CAT_SCOPE_MISMATCH', 'Record belongs to another organization');
     }
     return row;
+}
+
+async function verifyChildEntityInOrg(childTable, id, parentTable, parentFk, orgId) {
+    const child = await db(childTable).where({ id }).first();
+    if (!child) throw new CatalogError('CAT_NOT_FOUND', 'Record not found');
+    await verifyEntityInOrg(parentTable, child[parentFk], orgId);
+    return child;
 }
 
 // =========================================================================
@@ -185,7 +187,9 @@ export async function setConversion(req, res) {
 export async function removeConversion(req, res) {
     try {
         const orgId = getOrgId(req);
-        const data = await catalogService.removeConversion(Number(req.params.conversionId), {
+        const conversionId = Number(req.params.conversionId);
+        await verifyChildEntityInOrg('cat_resource_conversion', conversionId, 'cat_resource', 'resource_id', orgId);
+        const data = await catalogService.removeConversion(conversionId, {
             userId: req.user.id,
             reason: req.body?.reason,
         });
@@ -435,9 +439,11 @@ export async function setRate(req, res) {
 export async function correctRate(req, res) {
     try {
         const orgId = getOrgId(req);
+        const rateId = Number(req.params.rateId);
+        await verifyChildEntityInOrg('cat_rate', rateId, 'cat_resource', 'resource_id', orgId);
         const { patch, reason, ...rest } = req.body;
         const data = await catalogService.correctRate(
-            Number(req.params.rateId),
+            rateId,
             patch || rest,
             reason,
             { userId: req.user.id }
@@ -451,8 +457,10 @@ export async function correctRate(req, res) {
 export async function removeRate(req, res) {
     try {
         const orgId = getOrgId(req);
+        const rateId = Number(req.params.rateId);
+        await verifyChildEntityInOrg('cat_rate', rateId, 'cat_resource', 'resource_id', orgId);
         const reason = req.body?.reason || req.query?.reason;
-        const data = await catalogService.removeRate(Number(req.params.rateId), reason, {
+        const data = await catalogService.removeRate(rateId, reason, {
             userId: req.user.id,
         });
         res.json({ success: true, data });
@@ -682,9 +690,11 @@ export async function getNorms(req, res) {
 export async function correctNorm(req, res) {
     try {
         const orgId = getOrgId(req);
+        const normId = Number(req.params.normId);
+        await verifyChildEntityInOrg('cat_activity_norm', normId, 'cat_activity', 'activity_id', orgId);
         const { patch, reason, ...rest } = req.body;
         const data = await catalogService.correctNorm(
-            Number(req.params.normId),
+            normId,
             patch || rest,
             reason,
             { userId: req.user.id }
@@ -698,8 +708,10 @@ export async function correctNorm(req, res) {
 export async function removeNorm(req, res) {
     try {
         const orgId = getOrgId(req);
+        const normId = Number(req.params.normId);
+        await verifyChildEntityInOrg('cat_activity_norm', normId, 'cat_activity', 'activity_id', orgId);
         const reason = req.body?.reason || req.query?.reason;
-        const data = await catalogService.removeNorm(Number(req.params.normId), reason, {
+        const data = await catalogService.removeNorm(normId, reason, {
             userId: req.user.id,
         });
         res.json({ success: true, data });
@@ -741,7 +753,27 @@ export async function expectedUsage(req, res) {
 export async function getChangeLog(req, res) {
     try {
         const orgId = getOrgId(req);
-        const data = await catalogService.getChangeLog(req.params.entity, Number(req.params.id));
+        const entity = req.params.entity;
+        const id = Number(req.params.id);
+
+        if (entity === 'resource') {
+            await verifyEntityInOrg('cat_resource', id, orgId);
+        } else if (entity === 'activity') {
+            await verifyEntityInOrg('cat_activity', id, orgId);
+        } else if (entity === 'rate') {
+            await verifyChildEntityInOrg('cat_rate', id, 'cat_resource', 'resource_id', orgId);
+        } else if (entity === 'norm') {
+            await verifyChildEntityInOrg('cat_activity_norm', id, 'cat_activity', 'activity_id', orgId);
+        } else if (entity === 'conversion') {
+            await verifyChildEntityInOrg('cat_resource_conversion', id, 'cat_resource', 'resource_id', orgId);
+        } else if (entity === 'unit') {
+            const unit = await db('cat_unit').where({ id }).first();
+            if (!unit || (unit.org_id !== null && String(unit.org_id) !== String(orgId))) {
+                throw new CatalogError('CAT_NOT_FOUND', 'Unit not found');
+            }
+        }
+
+        const data = await catalogService.getChangeLog(entity, id);
         res.json({ success: true, data });
     } catch (err) {
         handleError(res, err);
@@ -770,12 +802,14 @@ export async function getSimulatedInUse(req, res) {
 
 export async function toggleSimulatedInUse(req, res) {
     try {
+        const orgId = getOrgId(req);
         ensureSimulatorHooks();
         const { entity, id, inUse } = req.body;
         const numId = Number(id);
         if (!numId || (entity !== 'resource' && entity !== 'activity')) {
             throw new CatalogError('CAT_INVALID_VALUE', 'entity (resource|activity) and valid id are required');
         }
+        await verifyEntityInOrg(entity === 'resource' ? 'cat_resource' : 'cat_activity', numId, orgId);
         const targetSet = entity === 'resource' ? simulatedInUseResources : simulatedInUseActivities;
         const shouldMark = inUse !== undefined ? Boolean(inUse) : !targetSet.has(numId);
         if (shouldMark) targetSet.add(numId);
@@ -798,10 +832,16 @@ export async function toggleSimulatedInUse(req, res) {
 
 export async function runTests(req, res) {
     try {
+        if (process.env.NODE_ENV === 'production') {
+            return res.status(403).json({
+                error: { code: 'FORBIDDEN', message: 'Integration test runner is disabled in production' }
+            });
+        }
         const targetCase = req.body?.caseNum || req.query?.caseNum || null;
         console.log(`[CatalogLab] 🧪 Integration test suite triggered by user #${req.user?.id} (${req.user?.email}) [Target: ${targetCase || 'all'}]`);
+        const { runCatalogTestSuite } = await import('./catalogTests.js');
         const report = await runCatalogTestSuite({ targetCase, closeDb: false });
-        // Re-ensure lab simulator hooks after test suite cleanup
+        // Re-ensure lab simulator hooks after test suite
         simulatorHooksRegistered = false;
         ensureSimulatorHooks();
         res.json({ success: true, data: report });
@@ -812,7 +852,12 @@ export async function runTests(req, res) {
 
 export async function repairUnits(req, res) {
     try {
-        const orgId = getOrgId(req);
+        getOrgId(req);
+        if (!isAdmin(req.user)) {
+            return res.status(403).json({
+                error: { code: 'FORBIDDEN', message: 'Admin privileges required to repair global units' }
+            });
+        }
         const data = await catalogService.repairSystemUnits();
         res.json({ success: true, data });
     } catch (err) {

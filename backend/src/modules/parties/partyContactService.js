@@ -1,4 +1,5 @@
 import db from '../../config/database.js';
+import { withTransaction } from '../../db/withTransaction.js';
 import AppError from '../../utils/AppError.js';
 
 const pick = (obj, keys) => keys.reduce((acc, k) => {
@@ -154,7 +155,7 @@ export async function addContactPerson(orgId, partyId, data, options = {}) {
         return created;
     };
 
-    return options.transaction ? run(options.transaction) : db.transaction(run);
+    return withTransaction(options.transaction, run);
 }
 
 /**
@@ -203,7 +204,7 @@ export async function upsertContactPerson(orgId, partyId, personId, data, option
         return addContactPerson(orgId, partyId, data, { ...options, transaction: trx });
     };
 
-    return options.transaction ? run(options.transaction) : db.transaction(run);
+    return withTransaction(options.transaction, run);
 }
 
 /** Update an existing contact person's fields and sync primary if applicable. */
@@ -261,7 +262,7 @@ export async function updateContactPerson(orgId, partyId, personId, data, option
         return updated;
     };
 
-    return options.transaction ? run(options.transaction) : db.transaction(run);
+    return withTransaction(options.transaction, run);
 }
 
 /** Mark a specific contact person as primary and demote others for the party. */
@@ -296,7 +297,7 @@ export async function setPrimaryContactPerson(orgId, partyId, personId, options 
         return updated;
     };
 
-    return options.transaction ? run(options.transaction) : db.transaction(run);
+    return withTransaction(options.transaction, run);
 }
 
 /** Delete a contact person and promote the next active person to primary if needed. */
@@ -330,7 +331,7 @@ export async function deleteContactPerson(orgId, partyId, personId, options = {}
         return { deleted: true };
     };
 
-    return options.transaction ? run(options.transaction) : db.transaction(run);
+    return withTransaction(options.transaction, run);
 }
 
 /**

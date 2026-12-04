@@ -136,27 +136,29 @@ CREATE TABLE mat_stock_entry (
 );
 ```
 
-### Rule 2: Subtree Roll-ups (Never Walk the Tree Yourself)
-To query records under a location (for example, "all material issues under Floor 3"):
+### Rule 2: Subtree Roll-ups (Never Walk the Tree or Join `loc_location` Directly)
+External modules **must not** query or join `loc_location` or `loc_type` directly. Always use `getDescendantIds()` from `locationService.js` for subtree roll-ups (for example, "all material issues under Floor 3"):
 ```javascript
 import { getDescendantIds } from '../locations/locationService.js';
 
-// Fast index lookup
-const descendantIds = await getDescendantIds(floor3LocationId);
+// Fast index lookup (use externalTrx if inside a transaction)
+const descendantIds = await getDescendantIds(floor3LocationId, externalTrx);
 const records = await db('mat_stock_entry')
     .whereIn('location_id', descendantIds);
 ```
-Or use SQL range scan directly if joining `loc_location`:
-```sql
-SELECT s.* 
-FROM mat_stock_entry s
-JOIN loc_location l ON l.id = s.location_id
-WHERE l.project_id = :projectId
-  AND (l.path = :floorPath OR l.path LIKE CONCAT(:floorPath, '%'));
-```
-*Note: Stored paths always end in a trailing slash (`/1/5/`), preventing `/1/5/` from mistakenly matching `/1/50/`.*
 
-### Rule 3: Register a Usage Check Hook
+### Rule 3: Validate Project Scope & Active Status Before Persisting `location_id`
+Before saving any event, DPR, or stock entry referencing `location_id`, verify that the location belongs to the target `projectId` **and** is active (`row.status === 'active'`):
+```javascript
+import { assertProjectScoped } from '../locations/locationService.js';
+
+const loc = await assertProjectScoped(locationId, projectId, externalTrx, { orgId });
+if (loc.status !== 'active') {
+    throw new Error('Cannot post new records against an archived location');
+}
+```
+
+### Rule 4: Register a Usage Check Hook
 If your module references `location_id`, register a hook so users cannot accidentally delete referenced locations:
 ```javascript
 import { registerUsageCheck } from '../locations/locationService.js';
@@ -194,6 +196,7 @@ Import from `src/modules/locations/locationService.js`:
 | `registerUsageCheck` | `(fn)` | Registers an external module usage check hook. |
 | `checkIntegrity` | `(projectId, trx?)` | Runs 4 invariant verification queries and reports violations. |
 | `rebuildPaths` | `(projectId, trx?)` | BFS repair tool that recomputes `path` and `depth` from `parent_id`. |
+| `assertProjectScoped` | `(locationId, projectId, trx?, { orgId }?)` | Verifies location exists, belongs to `projectId`, and optionally that the project belongs to `orgId` (`LOC_SCOPE_MISMATCH`). |
 
 ---
 
@@ -211,6 +214,7 @@ All errors thrown by the service are instances of `LocationError`:
 - `LOC_MAX_DEPTH`: Operation would violate the maximum depth limit (default 8).
 - `LOC_TYPE_IN_USE`: Cannot delete a vocabulary type that is referenced by locations.
 - `LOC_TYPE_ORG_MISMATCH`: Vocabulary type belongs to a different organization.
+- `LOC_SCOPE_MISMATCH`: Location does not belong to the specified `projectId`.
 
 ---
 

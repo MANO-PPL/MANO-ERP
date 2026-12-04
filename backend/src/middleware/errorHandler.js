@@ -29,24 +29,15 @@ const errorHandler = (err, req, res, next) => {
         console.error(`[SERVER ERROR] ${req.method} ${req.originalUrl}:`, err);
     }
 
-    const responseMessage = err.message || 'Something went wrong!';
+    const isSafeMessage = Boolean(err.isOperational) || err.statusCode < 500;
+    const responseMessage = isSafeMessage ? (err.message || 'Request failed') : 'Something went wrong on the server.';
 
-    if (process.env.NODE_ENV !== 'production') {
-        res.status(err.statusCode).json({
-            status: err.status,
-            success: false,
-            message: responseMessage,
-            error: err.message,
-            stack: err.stack,
-        });
-    } else {
-        // Production error handling
-        res.status(err.statusCode).json({
-            status: err.status,
-            success: false,
-            message: err.isOperational ? responseMessage : 'Something went wrong on the server.',
-        });
-    }
+    return res.status(err.statusCode).json({
+        status: err.status,
+        success: false,
+        message: responseMessage,
+        ...(isSafeMessage && err.code ? { code: err.code } : {}),
+    });
 };
 
 export default errorHandler;
