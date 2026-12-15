@@ -244,6 +244,33 @@ export async function getLatestSummaryByContactIds(contactIds, connection = db) 
 }
 
 /**
+ * Aggregate active interaction counts and latest interaction dates per contact ID.
+ */
+export async function getInteractionStatsByContactIds(contactIds, connection = db) {
+    if (!Array.isArray(contactIds) || contactIds.length === 0) return {};
+    await ensureInteractionStatusColumn();
+    const stats = {};
+    for (let i = 0; i < contactIds.length; i += 1000) {
+        const chunk = contactIds.slice(i, i + 1000);
+        const rows = await connection('crm_interactions as i')
+            .join('crm_contact_persons as cp', 'i.cp_id', 'cp.id')
+            .whereIn('cp.cp_id', chunk)
+            .modify((qb) => applyInteractionStatusFilter(qb, 'active', 'i'))
+            .groupBy('cp.cp_id')
+            .select('cp.cp_id as contact_id')
+            .count('i.id as count')
+            .max('i.interaction_date as last_date');
+        rows.forEach((row) => {
+            stats[row.contact_id] = {
+                count: Number(row.count) || 0,
+                last_date: row.last_date || null
+            };
+        });
+    }
+    return stats;
+}
+
+/**
  * Create a single interaction for an org-scoped contact person.
  */
 export async function createInteraction(orgId, data, options = {}) {
@@ -331,6 +358,7 @@ export default {
     getInteractionsForContact,
     getInteractionsByContactIds,
     getLatestSummaryByContactIds,
+    getInteractionStatsByContactIds,
     createInteraction,
     createInteractionsBatch,
     updateInteractionStatus,

@@ -18,7 +18,8 @@ import {
     Eye,
     RefreshCw,
     Clock,
-    History
+    History,
+    MessagesSquare
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import api from '../../services/api';
@@ -81,14 +82,19 @@ const DEFAULT_PARTY_SORT = { key: 'name', direction: 'asc' };
 
 const COMPANY_NAME_SORT_OPTIONS = [
     { direction: 'asc', label: 'Sort A → Z' },
-    { direction: 'desc', label: 'Sort Z → A' },
-    { direction: 'latest_added', label: 'Newest first', icon: Clock },
-    { direction: 'first_added', label: 'Oldest first', icon: History }
+    { direction: 'desc', label: 'Sort Z → A' }
 ];
 
 const CREATED_AT_SORT_OPTIONS = [
     { direction: 'desc', label: 'Newest first' },
     { direction: 'asc', label: 'Oldest first' }
+];
+
+const INTERACTION_SORT_OPTIONS = [
+    { direction: 'desc', label: 'Most interactions' },
+    { direction: 'asc', label: 'Least interactions' },
+    { direction: 'latest_added', label: 'Most recent', icon: Clock },
+    { direction: 'first_added', label: 'Least recent', icon: History }
 ];
 
 const createDefaultPartyModeView = (targetMode, stored = null) => ({
@@ -229,6 +235,17 @@ const getPartyCellValue = (key, row, isVendor) => {
                     year: 'numeric'
                 })
                 : '';
+        case 'interaction_count': {
+            const count = Number(row.interaction_count) || 0;
+            const last = row.last_interaction_date
+                ? new Date(row.last_interaction_date).toLocaleDateString('en-GB', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                })
+                : '';
+            return last ? `${count} · ${last}` : String(count);
+        }
         default:
             return '';
     }
@@ -384,6 +401,33 @@ const PartyTableRow = React.memo(function PartyTableRow({
                     );
                 }
 
+                if (col.key === 'interaction_count') {
+                    const count = Number(row.interaction_count) || 0;
+                    const formattedDate = row.last_interaction_date
+                        ? new Date(row.last_interaction_date).toLocaleDateString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric'
+                        })
+                        : '';
+                    return (
+                        <td
+                            key={col.key}
+                            className="px-3 py-2.5 align-top text-gray-700 dark:text-gray-300"
+                            title={formattedDate ? `${count} · ${formattedDate}` : String(count)}
+                        >
+                            <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[11px] font-semibold text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200">
+                                    <MessagesSquare size={11} />{count}
+                                </span>
+                                {formattedDate && (
+                                    <span className="text-[11px] text-gray-400 dark:text-gray-500">{formattedDate}</span>
+                                )}
+                            </div>
+                        </td>
+                    );
+                }
+
                 const cellValue = getPartyCellValue(col.key, row, isVendor);
                 return (
                     <td
@@ -451,7 +495,8 @@ const CLIENT_COLUMNS = [
     { key: 'address', label: 'Address' },
     { key: 'reference', label: 'Reference' },
     { key: 'remarks', label: 'Remarks' },
-    { key: 'created_at', label: 'Created At', readOnly: true }
+    { key: 'created_at', label: 'Created At', readOnly: true },
+    { key: 'interaction_count', label: 'Interactions', readOnly: true }
 ];
 
 const VENDOR_COLUMNS = [
@@ -467,7 +512,8 @@ const VENDOR_COLUMNS = [
     { key: 'address', label: 'Address' },
     { key: 'reference', label: 'Reference' },
     { key: 'remarks', label: 'Remarks' },
-    { key: 'created_at', label: 'Created At', readOnly: true }
+    { key: 'created_at', label: 'Created At', readOnly: true },
+    { key: 'interaction_count', label: 'Interactions', readOnly: true }
 ];
 
 const COLUMN_DISPLAY_META = {
@@ -478,6 +524,7 @@ const COLUMN_DISPLAY_META = {
     sector_name: { sortKey: 'sector_category', width: 130, minWidth: 110, maxWidth: 195, skeletonWidth: 'w-24' },
     category: { sortKey: 'sector_category', width: 130, minWidth: 110, maxWidth: 195, skeletonWidth: 'w-24' },
     job_name: { sortKey: 'job_name', width: 145, minWidth: 120, maxWidth: 215, skeletonWidth: 'w-28' },
+    interaction_count: { sortKey: 'interaction_count', width: 140, minWidth: 118, maxWidth: 190, skeletonWidth: 'w-16' },
     designation: { sortKey: 'designation', width: 135, minWidth: 115, maxWidth: 205, skeletonWidth: 'w-24' },
     email: { width: 165, minWidth: 140, maxWidth: 235, skeletonWidth: 'w-32' },
     website: { width: 155, minWidth: 130, maxWidth: 225, skeletonWidth: 'w-28' },
@@ -590,6 +637,7 @@ const DISPLAY_COLUMN_ORDER = [
     'location',
     'sector_or_category',
     'job_name',
+    'interaction_count',
     'designation',
     'email',
     'website',
@@ -605,7 +653,8 @@ const getDefaultVisibleColumnKeys = (mode) => [
     'telephone_no',
     'location',
     mode === 'vendor' ? 'category' : 'sector_name',
-    'job_name'
+    'job_name',
+    'interaction_count'
 ];
 
 const getPartyColumnRegistry = (mode) => {
@@ -624,9 +673,20 @@ const getPartyColumnRegistry = (mode) => {
 };
 
 const orderColumnKeysByRegistry = (keys, registry) => {
-    const selectedSet = new Set(keys || []);
-    selectedSet.add('name');
-    return registry.filter((col) => selectedSet.has(col.key)).map((col) => col.key);
+    const validSet = new Set(registry.map((col) => col.key));
+    const ordered = [];
+    const seen = new Set();
+    if (validSet.has('name')) {
+        ordered.push('name');
+        seen.add('name');
+    }
+    (keys || []).forEach((k) => {
+        if (validSet.has(k) && !seen.has(k)) {
+            ordered.push(k);
+            seen.add(k);
+        }
+    });
+    return ordered;
 };
 
 // Persisted visible column keys per mode (hydrated from localStorage on scope init)
@@ -730,10 +790,6 @@ const VendorClientListPage = () => {
     const [pageSize, setPageSize] = useState(() => initialSavedView.pageSize);
 
     const columnRegistry = useMemo(() => getPartyColumnRegistry(mode), [mode]);
-    const columnOptions = useMemo(
-        () => columnRegistry.map(({ key, label, required }) => ({ key, label, required })),
-        [columnRegistry]
-    );
     const [visibleColumnKeys, setVisibleColumnKeys] = useState(() =>
         orderColumnKeysByRegistry(sessionVisibleColumnKeys[initialMode], getPartyColumnRegistry(initialMode))
     );
@@ -742,9 +798,17 @@ const VendorClientListPage = () => {
     }, [mode, columnRegistry]);
 
     const visibleColumns = useMemo(() => {
-        const keySet = new Set(visibleColumnKeys);
-        keySet.add('name');
-        return columnRegistry.filter((col) => keySet.has(col.key));
+        const byKey = new Map(columnRegistry.map((col) => [col.key, col]));
+        return visibleColumnKeys.map((key) => byKey.get(key)).filter(Boolean);
+    }, [columnRegistry, visibleColumnKeys]);
+    const columnOptions = useMemo(() => {
+        const byKey = new Map(columnRegistry.map((col) => [col.key, col]));
+        const visibleSet = new Set(visibleColumnKeys);
+        const ordered = [
+            ...visibleColumnKeys.map((k) => byKey.get(k)).filter(Boolean),
+            ...columnRegistry.filter((col) => !visibleSet.has(col.key))
+        ];
+        return ordered.map(({ key, label, required }) => ({ key, label, required }));
     }, [columnRegistry, visibleColumnKeys]);
     const showDesignationColumn = useMemo(
         () => visibleColumns.some((col) => col.key === 'designation'),
@@ -977,6 +1041,23 @@ const VendorClientListPage = () => {
                     };
 
                     const sorted = [...sourceRows].sort((a, b) => {
+                        if (sortConfig.key === 'interaction_count') {
+                            const dir = sortConfig.direction;
+                            const byCount = dir === 'desc' || dir === 'asc';
+                            if (byCount) {
+                                const aC = Number(a.interaction_count) || 0;
+                                const bC = Number(b.interaction_count) || 0;
+                                if (aC !== bC) return dir === 'desc' ? bC - aC : aC - bC;
+                            } else {
+                                const aT = a.last_interaction_date ? new Date(a.last_interaction_date).getTime() : 0;
+                                const bT = b.last_interaction_date ? new Date(b.last_interaction_date).getTime() : 0;
+                                if (!aT && !bT) return 0;
+                                if (!aT) return 1;
+                                if (!bT) return -1;
+                                if (aT !== bT) return dir === 'latest_added' ? bT - aT : aT - bT;
+                            }
+                            return String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+                        }
                         if (
                             (sortConfig.key === 'name' &&
                                 (sortConfig.direction === 'latest_added' || sortConfig.direction === 'first_added')) ||
@@ -1198,6 +1279,20 @@ const VendorClientListPage = () => {
     const handleResetColumns = useCallback(() => {
         applyVisibleColumns(getDefaultVisibleColumnKeys(mode));
     }, [mode, applyVisibleColumns]);
+
+    const handleReorderColumns = useCallback(
+        (fromKey, toKey) => {
+            if (!fromKey || !toKey || fromKey === toKey || fromKey === 'name' || toKey === 'name') return;
+            const current = [...(sessionVisibleColumnKeys[mode] || visibleColumnKeys)];
+            const fromIdx = current.indexOf(fromKey);
+            const toIdx = current.indexOf(toKey);
+            if (fromIdx === -1 || toIdx === -1) return;
+            const [moved] = current.splice(fromIdx, 1);
+            current.splice(toIdx, 0, moved);
+            applyVisibleColumns(current);
+        },
+        [mode, visibleColumnKeys, applyVisibleColumns]
+    );
 
     const handleFilterChange = useCallback(
         (nextFilters) => {
@@ -1525,6 +1620,7 @@ const VendorClientListPage = () => {
                     : 1 / Math.max(1, visibleColumns.length);
             return {
                 key: col.key,
+                draggable: col.key !== 'name',
                 width: colWidth,
                 minWidth: 90,
                 headerStyle: {
@@ -1542,9 +1638,11 @@ const VendorClientListPage = () => {
                                 ? COMPANY_NAME_SORT_OPTIONS
                                 : col.key === 'created_at'
                                     ? CREATED_AT_SORT_OPTIONS
-                                    : null
+                                    : col.key === 'interaction_count'
+                                        ? INTERACTION_SORT_OPTIONS
+                                        : null
                         }
-                        menuWidth={col.key === 'name' ? 176 : 168}
+                        menuWidth={col.key === 'name' || col.key === 'interaction_count' ? 176 : 168}
                     />
                 ) : (
                     col.label
@@ -2004,6 +2102,7 @@ const VendorClientListPage = () => {
                     {/* Main Table */}
                     <CustomTable
                         columns={partyTableColumns}
+                        onReorderColumns={handleReorderColumns}
                         isLoading={false}
                         isEmpty={!isLoading && records.length === 0}
                         emptyText={
