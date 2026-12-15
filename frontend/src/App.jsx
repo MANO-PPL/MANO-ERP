@@ -41,6 +41,7 @@ const DrawingTest = lazyWithRetry(() => import('./pages/DrawingTest/DrawingTest'
 const SpreadsheetPage = lazyWithRetry(() => import('./pages/Spreadsheets/SpreadsheetPage'), 'spreadsheets');
 const LocationLab = lazyWithRetry(() => import('./pages/Dev/LocationLab'), 'location_lab');
 const CatalogLab = lazyWithRetry(() => import('./pages/Dev/ResourcesLab'), 'catalog_lab');
+const EventLab = lazyWithRetry(() => import('./pages/Dev/EventLab'), 'event_lab');
 // â”€â”€â”€ Lazy-loaded pages â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const MobileMainLayout = lazy(() => import('./mobile/layout/MobileMainLayout'));
 const MobileLogin = lazy(() => import('./mobile/pages/Auth/MobileLogin'));
@@ -281,6 +282,13 @@ function App() {
                   <DevRoute>
                     <Suspense fallback={<PageSkeleton variant="table" />}>
                       <CatalogLab />
+                    </Suspense>
+                  </DevRoute>
+                } />
+                <Route path="/dev/event-lab" element={
+                  <DevRoute>
+                    <Suspense fallback={<PageSkeleton variant="table" />}>
+                      <EventLab />
                     </Suspense>
                   </DevRoute>
                 } />

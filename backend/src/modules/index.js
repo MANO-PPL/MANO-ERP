@@ -22,7 +22,12 @@ import locationRoutes from './locations/locationRoutes.js';
 import locationLabRoutes from './locations/locationLabRoutes.js';
 import catalogRoutes from './catalog/catalogRoutes.js';
 import catalogLabRoutes from './catalog/catalogLabRoutes.js';
+import eventRoutes from './events/eventRoutes.js';
+import eventLabRoutes from './events/eventLabRoutes.js';
+import { registerWithOtherModules as registerEventUsageChecks } from './events/eventService.js';
 import profileRoutes from './profile/profileRoutes.js';
+
+registerEventUsageChecks();
 
 const router = express.Router();
 
@@ -45,6 +50,7 @@ router.use('/drawings-test', drawingsTestRoutes);
 router.use('/ledger', ledgerRoutes);
 router.use('/locations', locationRoutes);
 router.use('/catalog', catalogRoutes);
+router.use('/events', eventRoutes);
 
 // Modular Dev Lab routes (Only active if ENABLE_DEV_LAB=true in .env / .env.lab)
 if (isDevLabEnabled()) {
@@ -61,6 +67,8 @@ if (isDevLabEnabled()) {
     router.use('/dev/locations', locationLabRoutes);
     console.log('🧪 Mounting Catalog Dev Lab routes on /api/dev/catalog');
     router.use('/dev/catalog', catalogLabRoutes);
+    console.log('🧪 Mounting Event Kernel Dev Lab routes on /api/dev/events');
+    router.use('/dev/events', eventLabRoutes);
 }
 
 export default router;

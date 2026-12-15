@@ -43,7 +43,6 @@ erDiagram
     %% ORGANIZATION LEVEL
     ORG_ORGANIZATIONS ||--o{ PROJ_PROJECTS : owns
     ORG_ORGANIZATIONS ||--o{ LOC_TYPE : defines
-    ORG_ORGANIZATIONS ||--o{ LOC_LOCATION : scopes
 
     %% PROJECT AND TYPE LEVEL
     PROJ_PROJECTS ||--o{ LOC_LOCATION : partitions
@@ -67,8 +66,7 @@ erDiagram
         bigint org_id FK
         varchar code
         varchar name
-        text description
-        boolean is_active
+        smallint sort_order
         datetime created_at
     }
 
@@ -76,12 +74,12 @@ erDiagram
         bigint id PK
         bigint project_id FK
         bigint parent_id FK
-        bigint parent_key "STORED: IFNULL(parent_id, 0)"
+        bigint parent_key UK "STORED: IFNULL(parent_id, 0); uq_loc_sibling_name (project_id, parent_key, name)"
         bigint type_id FK
-        varchar name
-        varchar code
-        varchar path "INDEXED"
-        int depth "CHECK: 1..12"
+        varchar name UK "uq_loc_sibling_name (project_id, parent_key, name)"
+        varchar code UK "uq_loc_code (project_id, code)"
+        varchar(500) path "ascii_bin, INDEXED"
+        tinyint depth "UNSIGNED, CHECK: 1..12"
         int sort_order
         varchar status "active / archived"
         json meta
@@ -112,7 +110,7 @@ It owns the project's location tree (site, tower, floor, unit, room, zone, grid,
    - Children: `path = '<parent_path><id>/'`, `depth = parent.depth + 1`
    - `parent_id` is the single source of truth for hierarchy; `path` and `depth` are fast indexed copies.
 4. **Sibling Uniqueness**: Sibling names under the same parent (and roots within the same project) are strictly unique, case-insensitive (`LOC_DUPLICATE_NAME`).
-5. **Organization Boundary**: A location's vocabulary type must belong to the location's organization (`LOC_TYPE_ORG_MISMATCH`).
+5. **Organization Boundary**: A location's vocabulary type must belong to the organization of the location's project (`LOC_TYPE_ORG_MISMATCH`).
 6. **Max Depth Bound**: Configured default depth maximum is 8 (database schema allows up to 12) (`LOC_MAX_DEPTH`).
 7. **Archive Protection**: Archived locations stay in the tree for historical integrity, but cannot receive new children or moves (`LOC_PARENT_ARCHIVED`).
 8. **Delete Protection**: Locations with children (`LOC_HAS_CHILDREN`) or locations flagged as active by other modules via `registerUsageCheck` (`LOC_IN_USE`) can be archived but never deleted.
@@ -124,31 +122,31 @@ It owns the project's location tree (site, tower, floor, unit, room, zone, grid,
 ## 3. Integration Contract for Other Modules
 
 ### Rule 1: Store ONLY `location_id`
-Never duplicate or denormalize a location's `name` or `path` into your module's table.
+Never duplicate or denormalize a location's `name` or `path` into your module's table. For example, in the Event Kernel's `evt_event_line` table (`evt_event_line.location_id`):
 ```sql
--- CORRECT
-CREATE TABLE mat_stock_entry (
+-- CORRECT (e.g. evt_event_line.location_id)
+CREATE TABLE evt_event_line (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    location_id BIGINT UNSIGNED NOT NULL,
-    quantity DECIMAL(12, 4) NOT NULL,
-    CONSTRAINT fk_stock_location FOREIGN KEY (location_id) 
+    location_id BIGINT UNSIGNED NULL,
+    -- ...
+    CONSTRAINT fk_evt_line_location FOREIGN KEY (location_id)
         REFERENCES loc_location(id) ON DELETE RESTRICT
 );
 ```
 
 ### Rule 2: Subtree Roll-ups (Never Walk the Tree or Join `loc_location` Directly)
-External modules **must not** query or join `loc_location` or `loc_type` directly. Always use `getDescendantIds()` from `locationService.js` for subtree roll-ups (for example, "all material issues under Floor 3"):
+External modules **must not** query or join `loc_location` or `loc_type` directly — **except** read-only integrity checks in other modules (such as the Event Kernel's integrity verification). For subtree roll-ups (for example, all event lines under Floor 3), always use `getDescendantIds()` from `locationService.js`:
 ```javascript
 import { getDescendantIds } from '../locations/locationService.js';
 
 // Fast index lookup (use externalTrx if inside a transaction)
 const descendantIds = await getDescendantIds(floor3LocationId, externalTrx);
-const records = await db('mat_stock_entry')
+const records = await db('evt_event_line')
     .whereIn('location_id', descendantIds);
 ```
 
 ### Rule 3: Validate Project Scope & Active Status Before Persisting `location_id`
-Before saving any event, DPR, or stock entry referencing `location_id`, verify that the location belongs to the target `projectId` **and** is active (`row.status === 'active'`):
+Before saving any event line or other record referencing `location_id`, verify that the location belongs to the target `projectId` **and** is active (`row.status === 'active'`):
 ```javascript
 import { assertProjectScoped } from '../locations/locationService.js';
 
@@ -159,27 +157,40 @@ if (loc.status !== 'active') {
 ```
 
 ### Rule 4: Register a Usage Check Hook
-If your module references `location_id`, register a hook so users cannot accidentally delete referenced locations:
+If your module references `location_id`, register a hook so users cannot accidentally delete referenced locations. For example, the Event Kernel wires this up in `registerWithOtherModules()` (`backend/src/modules/events/eventService.js`):
 ```javascript
 import { registerUsageCheck } from '../locations/locationService.js';
 import db from '../../config/database.js';
 
-registerUsageCheck(async (locationIds) => {
-    const inUse = await db('mat_stock_entry')
-        .whereIn('location_id', locationIds)
-        .distinct('location_id');
-    return inUse.map(row => row.location_id);
-});
+export function registerWithOtherModules() {
+    registerUsageCheck(async (locationIds) => {
+        const rows = await db('evt_event_line')
+            .whereIn('location_id', locationIds)
+            .distinct('location_id');
+        return rows.map(row => row.location_id);
+    });
+}
 ```
 
 ---
 
-## 3. Service API Reference
+## 4. Service API Reference
 
 Import from `src/modules/locations/locationService.js`:
 
+### Exported Constants
+- `DEFAULT_MAX_DEPTH` (`8`): Default maximum tree depth enforced by the service (schema allows up to `12`).
+- `SEED_TYPES`: Default location vocabulary types (`site`, `tower`, `floor`, `unit`, `room`, `zone`, `grid`, `chainage_segment`).
+
+### Functions
+
 | Function | Signature | Description |
 |---|---|---|
+| `listTypes` | `(orgId, trx?)` | Lists all vocabulary types for an organization ordered by `sort_order`, `name`. |
+| `createType` | `({ orgId, code, name, sortOrder? }, trx?)` | Creates an organization-scoped vocabulary type. |
+| `updateType` | `(id, patch, trx?)` | Updates a vocabulary type's `name`, `code`, or `sort_order`. |
+| `deleteType` | `(id, trx?)` | Deletes a vocabulary type if not referenced by any location (`LOC_TYPE_IN_USE`). |
+| `seedDefaultTypes` | `(orgId, trx?)` | Idempotently inserts `SEED_TYPES` for an organization and returns the full list. |
 | `createLocation` | `(input, trx?)` | Creates a location under a parent or root. Enforces types, max depth, sibling uniqueness. |
 | `updateLocation` | `(id, patch, trx?)` | Renames, changes code, sort order, or meta. Never modifies parent. |
 | `moveLocation` | `(id, newParentId, sortOrder?, trx?)` | Atomically moves a location and its whole subtree. Validates cycles, depth, sibling clashes. |
@@ -192,15 +203,16 @@ Import from `src/modules/locations/locationService.js`:
 | `getSubtree` | `(id, options?, trx?)` | Returns a location and all of its descendants as a nested tree. |
 | `getDescendantIds` | `(id, trx?)` | Returns flat array of location IDs in subtree (including self). |
 | `getAncestors` | `(id, trx?)` | Returns breadcrumb array from root down to parent. |
+| `isDescendantOf` | `(id, ancestorId, trx?)` | Returns `true` if `id` is a strict descendant of `ancestorId`. |
 | `ensurePath` | `(projectId, segments, orgId, trx?)` | Idempotently creates missing hierarchy levels (for Excel imports). |
 | `registerUsageCheck` | `(fn)` | Registers an external module usage check hook. |
-| `checkIntegrity` | `(projectId, trx?)` | Runs 4 invariant verification queries and reports violations. |
+| `checkIntegrity` | `(projectId, trx?)` | Runs 4 invariant verification queries and reports violations (`CROSS_PROJECT_PARENT`, `INVALID_CHILD_PATH_OR_DEPTH`, `INVALID_ROOT_PATH_OR_DEPTH`, `TYPE_ORG_MISMATCH`). |
 | `rebuildPaths` | `(projectId, trx?)` | BFS repair tool that recomputes `path` and `depth` from `parent_id`. |
 | `assertProjectScoped` | `(locationId, projectId, trx?, { orgId }?)` | Verifies location exists, belongs to `projectId`, and optionally that the project belongs to `orgId` (`LOC_SCOPE_MISMATCH`). |
 
 ---
 
-## 4. Stable Error Codes
+## 5. Stable Error Codes
 
 All errors thrown by the service are instances of `LocationError`:
 
@@ -214,11 +226,11 @@ All errors thrown by the service are instances of `LocationError`:
 - `LOC_MAX_DEPTH`: Operation would violate the maximum depth limit (default 8).
 - `LOC_TYPE_IN_USE`: Cannot delete a vocabulary type that is referenced by locations.
 - `LOC_TYPE_ORG_MISMATCH`: Vocabulary type belongs to a different organization.
-- `LOC_SCOPE_MISMATCH`: Location does not belong to the specified `projectId`.
+- `LOC_SCOPE_MISMATCH`: Location does not belong to the specified `projectId` (added after the plan for `assertProjectScoped`).
 
 ---
 
-## 5. Database Schema & Migration
+## 6. Database Schema & Migration
 
 ### Standalone Migration File
 `backend/src/db/sql/001_location_schema.sql`
@@ -231,7 +243,7 @@ node backend/src/db/initLocationSchema.js
 
 ---
 
-## 6. Developer Test Page
+## 7. Developer Test Page
 Access the interactive test laboratory at:
 ```
 http://localhost:5173/dev/location-lab
@@ -246,11 +258,11 @@ Features available in the lab:
 - Invariant integrity checker & 1-click `rebuildPaths()` repair button
 - Real-time API call log with durations and error codes
 
-*Security Note: Access to developer labs is governed globally by the [Dev Lab Multi-Clearance Security Architecture](../../middleware/DEV_LAB_SECURITY.md).*
+*Security Note: Access to developer labs is governed globally by the [Dev Lab Multi-Clearance Security Architecture](../../middleware/DEV_LAB_SECURITY.md). Note that `locationLabController.js` falls back to org `1` when `req.user.org_id` is missing (`req.user.org_id || 1`).*
 
 ---
 
-## 7. Edge Case & Restriction Test Matrix
+## 8. Edge Case & Restriction Test Matrix
 
 The following test cases can be run directly inside `/dev/location-lab` to verify every boundary guarantee:
 
@@ -265,10 +277,17 @@ The following test cases can be run directly inside `/dev/location-lab` to verif
 | **TC-07** | In-Use Foreign Lock | Delete a leaf node that is actively referenced by another module | 1. Select leaf `Flat 101`<br>2. In Inspector, click "Simulate Reference by Other Module (In-Use)"<br>3. Click Delete button | Blocked by `registerUsageCheck` hook | `LOC_IN_USE` |
 | **TC-08** | Archived Parent Lock | Add child under an archived parent | 1. Archive `Floor 1`<br>2. Attempt to add child `"Unit 105"` under `Floor 1` | Creation blocked | `LOC_PARENT_ARCHIVED` |
 | **TC-09** | Move to Archived | Move active node under an archived parent | 1. Archive `Tower B`<br>2. Try to move `Floor 1` under `Tower B` | Move blocked | `LOC_PARENT_ARCHIVED` |
-| **TC-10** | Cross-Org Tenant Lock | Enter a `projectId` belonging to a different organization | In header, change `Project ID` to an ID belonging to a different `org_id` | Blocked by clearance guard | `LOC_CROSS_PROJECT` |
+| **TC-10** | Cross-Org Tenant Lock | Enter a `projectId` belonging to a different organization | In header, change `Project ID` to an ID belonging to a different `org_id` | Blocked by the lab controller's `verifyProjectInOrg`, which throws `LOC_CROSS_PROJECT` | `LOC_CROSS_PROJECT` |
 | **TC-11** | Vocabulary Type In-Use | Delete a location type currently referenced by nodes | In "Manage Types", attempt to delete type `"FLOOR"` while Floor nodes exist | Type deletion blocked | `LOC_TYPE_IN_USE` |
 | **TC-12** | Bulk Path Idempotency | Paste the same hierarchy text twice in "Bulk Paste Paths" | 1. Paste `Tower A / Floor 1 / Unit 101`<br>2. Click "Parse & Ensure Paths"<br>3. Paste same text again & run | Zero duplicates created; existing nodes reused | `SUCCESS` |
 | **TC-13** | Subtree Atomic Path Rewrite | Move an entire multi-level branch under a new parent | Move `Floor 1` (with 5 units) from `Tower A` to `Tower B` | Single atomic query updates paths & depths for all 6 nodes | `SUCCESS` |
 | **TC-14** | Invariant Self-Healing | Verify tree integrity or repair corrupted paths | 1. Click "Check Integrity" (reports 0 violations)<br>2. Click "Rebuild Paths" | BFS traversal recomputes all materialized paths safely | `SUCCESS` |
+
+---
+
+## 9. Definition of Done
+
+- **Service & Invariant Tests**: 27 automated cases in `backend/src/modules/locations/locationTests.js` (expanded from the 25 cases in the original plan).
+- **API & Auth Tests**: HTTP/route integration tests in `backend/src/modules/locations/locationApiTests.js`.
 
 

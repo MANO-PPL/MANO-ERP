@@ -5,6 +5,7 @@ import { runCatalogTestSuite } from '../modules/catalog/catalogTests.js';
 import { runCatalogApiTestSuite } from '../modules/catalog/catalogApiTests.js';
 import { runPartyTestSuite } from '../modules/parties/partyTests.js';
 import { runPartyApiTestSuite } from '../modules/parties/partyApiTests.js';
+import { runEventTestSuite } from '../modules/events/eventTests.js';
 
 /**
  * Serializes all backend module integration & API security suites
@@ -19,6 +20,7 @@ async function runAllTests() {
         reports.push({ name: 'Catalog API Security', ...(await runCatalogApiTestSuite({ closeDb: false })) });
         reports.push({ name: 'Party Service', ...(await runPartyTestSuite({ closeDb: false })) });
         reports.push({ name: 'Party API Security', ...(await runPartyApiTestSuite({ closeDb: false })) });
+        reports.push({ name: 'Event Kernel (58 cases)', ...(await runEventTestSuite({ closeDb: false })) });
 
         let totalFailed = 0;
         console.log('\n==================== ALL SUITES SUMMARY ====================');

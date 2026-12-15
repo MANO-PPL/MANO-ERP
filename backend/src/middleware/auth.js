@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { db } from '../config/database.js';
 import AppError from '../utils/AppError.js';
 import catchAsync from '../utils/catchAsync.js';
-import { isAdmin } from '../utils/userUtils.js';
+import { isAdmin, isClient } from '../utils/userUtils.js';
 
 export const authenticateJWT = catchAsync(async (req, res, next) => {
     const authHeader = req.headers['authorization'];
@@ -373,4 +373,17 @@ export const restrictTo = (...roles) => {
         }
         next();
     };
+};
+
+export const requireNonClientWrites = (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && isClient(req.user)) {
+        return res.status(403).json({
+            success: false,
+            error: {
+                code: 'FORBIDDEN',
+                message: 'Forbidden: Client users have read-only access.',
+            },
+        });
+    }
+    next();
 };

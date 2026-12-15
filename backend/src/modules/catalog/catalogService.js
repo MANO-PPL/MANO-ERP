@@ -212,9 +212,8 @@ function dayBefore(dateStr) {
     return dt.toISOString().slice(0, 10);
 }
 
-export const BUSINESS_TIMEZONE = 'Asia/Kolkata';
 
-let testClockFn = null;
+let _testClockFn = null;
 
 export function __setClockForTests(fn) {
     if (process.env.NODE_ENV !== 'test') {
@@ -223,32 +222,14 @@ export function __setClockForTests(fn) {
             '__setClockForTests is only permitted in test environment'
         );
     }
-    testClockFn = typeof fn === 'function' ? fn : null;
-}
-
-function formatInstantInTimeZone(instant) {
-    const d = instant instanceof Date ? instant : new Date(instant);
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: BUSINESS_TIMEZONE,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(d);
-    const y = parts.find(p => p.type === 'year').value;
-    const m = parts.find(p => p.type === 'month').value;
-    const day = parts.find(p => p.type === 'day').value;
-    return `${y}-${m}-${day}`;
+    _testClockFn = typeof fn === 'function' ? fn : null;
 }
 
 export function getToday(instant = null) {
-    if (process.env.NODE_ENV === 'test' && testClockFn) {
-        const val = testClockFn();
-        if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
-            return val;
-        }
-        return formatInstantInTimeZone(val || new Date());
-    }
-    return formatInstantInTimeZone(instant || new Date());
+    const raw = (process.env.NODE_ENV === 'test' && _testClockFn) ? (_testClockFn() || new Date()) : (instant || new Date());
+    if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const d = raw instanceof Date ? raw : new Date(raw);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function todayStr() {
