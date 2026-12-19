@@ -176,7 +176,7 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
                 ].join('\t'));
             });
         });
-        navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+        navigator.clipboard?.writeText(lines.join('\n')).catch(() => { });
         toast.info(`Copied ${lines.length - 1} tasks to clipboard`);
     }, [taskData]);
 
@@ -685,7 +685,7 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
     ]), [projectMembers]);
 
     const taskColumns = useMemo(() => ([
-        { key: 'sno', label: 'S.No.', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
+        { key: 'sno', label: 'S.NO', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
         { key: 'task_code', label: 'ID', width: 95, minWidth: 70 },
         { key: 'name', label: 'Task Name', width: 220, minWidth: 200 },
         { key: 'description', label: 'Description', width: 240, minWidth: 200 },
@@ -1156,490 +1156,486 @@ const Tasks = ({ setExtraBreadcrumbs, projectPermissions, isAdmin }) => {
 
                                     return (
                                         <React.Fragment key={group.expandKey}>
-                                        {/* Group Header Row (Sticky below thead) */}
-                                        <tr
-                                            onClick={() => !isRenaming && toggleList(group.expandKey)}
-                                            className="cursor-pointer group/list"
-                                        >
-                                            <td
-                                                colSpan={taskColumns.length}
-                                                className={`sticky top-[36px] z-[9] py-2 px-4 transition-colors shadow-[inset_0_-1px_0_0_rgba(229,231,235,1)] dark:shadow-[inset_0_-1px_0_0_rgba(48,54,61,1)] ${
-                                                    isExpanded
-                                                        ? 'bg-[#f4f7fc] dark:bg-[#161b22] group-hover/list:bg-[#ebf1fb] dark:group-hover/list:bg-[#1b222c]'
-                                                        : 'bg-[#f9fafb] dark:bg-[#131820] group-hover/list:bg-[#f3f4f6] dark:group-hover/list:bg-[#19202a]'
-                                                }`}
+                                            {/* Group Header Row (Sticky below thead) */}
+                                            <tr
+                                                onClick={() => !isRenaming && toggleList(group.expandKey)}
+                                                className="cursor-pointer group/list"
                                             >
-                                                <div className="flex items-center justify-between">
-                                                    <div className="sticky left-4 flex items-center space-x-2.5">
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                toggleList(group.expandKey);
-                                                            }}
-                                                            className="p-0.5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded cursor-pointer"
-                                                            title={isExpanded ? 'Collapse section' : 'Expand section'}
-                                                        >
-                                                            {isExpanded ? (
-                                                                <ChevronDown size={15} className="text-blue-600 dark:text-blue-400" />
-                                                            ) : (
-                                                                <ChevronRight size={15} className="text-gray-400" />
-                                                            )}
-                                                        </button>
-
-                                                        {isRenaming ? (
-                                                            <input
-                                                                type="text"
-                                                                autoFocus
-                                                                value={renamingCategory.name}
-                                                                onClick={(e) => e.stopPropagation()}
-                                                                onChange={(e) => setRenamingCategory({ ...renamingCategory, name: e.target.value })}
-                                                                onBlur={handleRenameCategoryInline}
-                                                                onKeyDown={(e) => {
-                                                                    if (e.key === 'Enter') {
-                                                                        e.preventDefault();
-                                                                        handleRenameCategoryInline();
-                                                                    } else if (e.key === 'Escape') {
-                                                                        e.preventDefault();
-                                                                        setRenamingCategory(null);
-                                                                    }
-                                                                }}
-                                                                className="bg-white dark:bg-[#0d1117] border border-blue-500 rounded px-2 py-0.5 text-xs font-semibold text-gray-900 dark:text-white outline-none"
-                                                            />
-                                                        ) : (
-                                                            <span className={`font-semibold text-xs ${isExpanded ? 'text-blue-600 dark:text-blue-400' : 'text-gray-900 dark:text-gray-100'}`}>
-                                                                {group.listName}
-                                                            </span>
-                                                        )}
-
-                                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full border border-gray-200 dark:border-gray-700">
-                                                            {completedGroupTasks}/{totalGroupTasks} Completed
-                                                        </span>
-
-                                                        {totalGroupTasks > 0 && (
-                                                            <div className="w-20 bg-gray-200 dark:bg-gray-800 rounded-full h-1 overflow-hidden">
-                                                                <div
-                                                                    className="bg-green-500 h-1 rounded-full transition-all duration-500"
-                                                                    style={{ width: `${Math.round((completedGroupTasks / totalGroupTasks) * 100)}%` }}
-                                                                />
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {canWrite && !group.isAssigneeGroup && (
-                                                        <div className="sticky right-4 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setExpandedLists(prev => ({ ...prev, [group.expandKey]: true }));
-                                                                    setAddingTaskCategoryId(group.id);
-                                                                    setNewTaskName('');
-                                                                }}
-                                                                title="Add task"
-                                                                aria-label="Add task"
-                                                                className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
-                                                            >
-                                                                <Plus size={13} />
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setRenamingCategory({ id: group.id, name: group.listName })}
-                                                                title="Rename list"
-                                                                aria-label="Rename list"
-                                                                className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
-                                                            >
-                                                                <Pencil size={13} />
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleDeleteCategoryInline(group)}
-                                                                title="Delete list"
-                                                                aria-label="Delete list"
-                                                                className="text-gray-400 hover:text-red-500 p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer"
-                                                            >
-                                                                <Trash2 size={13} />
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-
-                                        {/* Per-Category Inline Add Task Row (shown only when clicked) */}
-                                        {isExpanded && canWrite && !group.isAssigneeGroup && addingTaskCategoryId === group.id && (
-                                            <tr className="bg-white dark:bg-[#0d1117] border-b border-gray-100 dark:border-gh-border/50">
-                                                <td colSpan={taskColumns.length} className="px-4 py-1.5">
-                                                    <form
-                                                        onSubmit={(e) => {
-                                                            e.preventDefault();
-                                                            handleCreateTaskInline(group.id);
-                                                        }}
-                                                        className="sticky left-4 flex items-center gap-2 max-w-xl"
-                                                    >
-                                                        <input
-                                                            type="text"
-                                                            autoFocus
-                                                            value={newTaskName}
-                                                            disabled={creatingTask}
-                                                            onChange={(e) => setNewTaskName(e.target.value)}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === 'Escape') {
-                                                                    e.preventDefault();
-                                                                    setAddingTaskCategoryId(null);
-                                                                    setNewTaskName('');
-                                                                }
-                                                            }}
-                                                            placeholder={`New task in ${group.listName}...`}
-                                                            className="flex-1 bg-gray-50 dark:bg-[#161b22] border border-blue-400 dark:border-blue-700 rounded px-2.5 py-1 text-xs text-gray-900 dark:text-white outline-none"
-                                                        />
-                                                        <button
-                                                            type="submit"
-                                                            disabled={creatingTask || !newTaskName.trim()}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                                                        >
-                                                            {creatingTask ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                                                            <span>Add</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setAddingTaskCategoryId(null);
-                                                                setNewTaskName('');
-                                                            }}
-                                                            className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded cursor-pointer"
-                                                            title="Cancel"
-                                                            aria-label="Cancel add task"
-                                                        >
-                                                            <X size={13} />
-                                                        </button>
-                                                    </form>
-                                                </td>
-                                            </tr>
-                                        )}
-
-                                        {/* Task Rows */}
-                                        {isExpanded && group.tasks.map((task) => {
-                                            const serialNumber = ++serialCounter;
-                                            const overdue = isTaskOverdue(task);
-                                            const isEditing = canWrite && editingTaskId === task.id && Boolean(editDraft);
-                                            const isDetailExpanded = !isEditing && expandedDetailTaskId === task.id;
-                                            const isHighlighted = highlightedTaskId === task.id;
-                                            const isStatusMenuOpen = isEditing && activeDropdown?.taskId === task.id && activeDropdown?.field === 'status';
-                                            const activeStatus = isEditing ? editDraft.status : task.status;
-                                            const activeAssignees = isEditing ? editDraft.assigneeIds : task.assigneeIds;
-                                            const activeDuration = isEditing
-                                                ? getDurationText(editDraft.startDate, editDraft.dueDate)
-                                                : task.duration;
-
-                                            const stickyActionsBg = isEditing
-                                                ? 'bg-[#eff6ff] dark:bg-[#131c2e]'
-                                                : isHighlighted
-                                                    ? 'bg-[#eff6ff] dark:bg-[#142038]'
-                                                    : 'bg-white dark:bg-[#0d1117] group-hover/row:bg-[#f4f8ff] dark:group-hover/row:bg-[#161b22]';
-
-                                            return (
-                                                <React.Fragment key={task.id}>
-                                                <tr
-                                                    ref={(el) => {
-                                                        if (el) rowRefs.current[task.id] = el;
-                                                    }}
-                                                    onClick={() => {
-                                                        if (isHighlighted) setHighlightedTaskId(null);
-                                                        if (isEditing) return;
-                                                        if (window.getSelection?.()?.toString().trim()) return;
-                                                        setExpandedDetailTaskId(prev => prev === task.id ? null : task.id);
-                                                    }}
-                                                    className={`group/row border-b border-gray-100 dark:border-gh-border/40 transition-colors align-top ${
-                                                        isEditing
-                                                            ? 'bg-blue-50/30 dark:bg-blue-950/15'
-                                                            : isHighlighted
-                                                                ? 'bg-blue-50/60 dark:bg-blue-900/25 cursor-pointer'
-                                                                : 'hover:bg-blue-50/20 dark:hover:bg-gh-hover/40 cursor-pointer'
-                                                    }`}
+                                                <td
+                                                    colSpan={taskColumns.length}
+                                                    className={`sticky top-[36px] z-[9] py-2 px-4 transition-colors shadow-[inset_0_-1px_0_0_rgba(229,231,235,1)] dark:shadow-[inset_0_-1px_0_0_rgba(48,54,61,1)] ${isExpanded
+                                                            ? 'bg-[#f4f7fc] dark:bg-[#161b22] group-hover/list:bg-[#ebf1fb] dark:group-hover/list:bg-[#1b222c]'
+                                                            : 'bg-[#f9fafb] dark:bg-[#131820] group-hover/list:bg-[#f3f4f6] dark:group-hover/list:bg-[#19202a]'
+                                                        }`}
                                                 >
-                                                    {/* S.No. */}
-                                                    <td className="px-2 py-2 text-center font-mono text-[11px] text-gray-400 dark:text-gray-500">
-                                                        {serialNumber}
-                                                    </td>
-
-                                                    {/* Task ID (read-only) */}
-                                                    <td className="px-4 py-2 font-mono text-[11px] text-gray-500 dark:text-gray-400">
-                                                        {task.task_code || task.id}
-                                                    </td>
-
-                                                    {/* Task Name (2-line limit in view mode, auto-sizing textbox when editing) */}
-                                                    <td className="px-3 py-1.5">
-                                                        {isEditing ? (
-                                                            <AutoSizeTextarea
-                                                                value={editDraft.name}
-                                                                disabled={savingEdit}
-                                                                placeholder="Task name..."
-                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, name: e.target.value }))}
-                                                                onKeyDown={(e) => {
-                                                                    if (e.key === 'Escape') {
-                                                                        e.preventDefault();
-                                                                        handleDiscardEdit();
-                                                                    } else if (e.key === 'Enter' && !e.shiftKey) {
-                                                                        e.preventDefault();
-                                                                        handleCommitEdit(task);
-                                                                    }
+                                                    <div className="flex items-center justify-between">
+                                                        <div className="sticky left-4 flex items-center space-x-2.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    toggleList(group.expandKey);
                                                                 }}
-                                                                className="font-medium text-gray-900 dark:text-gray-100"
-                                                            />
-                                                        ) : (
-                                                            <span className={`font-medium text-xs text-gray-900 dark:text-gray-200 line-clamp-2 break-words ${task.status?.toLowerCase() === 'completed' ? 'line-through opacity-60' : ''}`}>
-                                                                {task.name}
-                                                            </span>
-                                                        )}
-                                                    </td>
+                                                                className="p-0.5 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded cursor-pointer"
+                                                                title={isExpanded ? 'Collapse section' : 'Expand section'}
+                                                            >
+                                                                {isExpanded ? (
+                                                                    <ChevronDown size={15} className="text-blue-600 dark:text-blue-400" />
+                                                                ) : (
+                                                                    <ChevronRight size={15} className="text-gray-400" />
+                                                                )}
+                                                            </button>
 
-                                                    {/* Description (2-line limit in view mode, auto-sizing textbox when editing) */}
-                                                    <td className="px-3 py-1.5">
-                                                        {isEditing ? (
-                                                            <AutoSizeTextarea
-                                                                value={editDraft.description}
-                                                                disabled={savingEdit}
-                                                                placeholder="Add description..."
-                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, description: e.target.value }))}
-                                                                onKeyDown={(e) => {
-                                                                    if (e.key === 'Escape') {
-                                                                        e.preventDefault();
-                                                                        handleDiscardEdit();
-                                                                    }
-                                                                }}
-                                                                className="text-gray-700 dark:text-gray-300"
-                                                            />
-                                                        ) : (
-                                                            <span className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2 break-words whitespace-pre-wrap">
-                                                                {task.description || '—'}
-                                                            </span>
-                                                        )}
-                                                    </td>
+                                                            {isRenaming ? (
+                                                                <input
+                                                                    type="text"
+                                                                    autoFocus
+                                                                    value={renamingCategory.name}
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    onChange={(e) => setRenamingCategory({ ...renamingCategory, name: e.target.value })}
+                                                                    onBlur={handleRenameCategoryInline}
+                                                                    onKeyDown={(e) => {
+                                                                        if (e.key === 'Enter') {
+                                                                            e.preventDefault();
+                                                                            handleRenameCategoryInline();
+                                                                        } else if (e.key === 'Escape') {
+                                                                            e.preventDefault();
+                                                                            setRenamingCategory(null);
+                                                                        }
+                                                                    }}
+                                                                    className="bg-white dark:bg-[#0d1117] border border-blue-500 rounded px-2 py-0.5 text-xs font-semibold text-gray-900 dark:text-white outline-none"
+                                                                />
+                                                            ) : (
+                                                                <span className={`font-semibold text-xs ${isExpanded ? 'text-blue-600 dark:text-blue-400' : 'text-gray-900 dark:text-gray-100'}`}>
+                                                                    {group.listName}
+                                                                </span>
+                                                            )}
 
-                                                    {/* Assignees (editable only in edit mode) */}
-                                                    <td className="px-4 py-2">
-                                                        {renderTaskAssignees(task.id, activeAssignees, isEditing, isEditing ? toggleDraftAssignee : null)}
-                                                    </td>
-
-                                                    {/* Status (font color only, editable in edit mode) */}
-                                                    <td className="px-4 py-2 relative" onClick={(e) => e.stopPropagation()}>
-                                                        <div
-                                                            className={`inline-flex items-center gap-1 ${isEditing ? 'cursor-pointer px-1.5 py-0.5 rounded border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117]' : ''}`}
-                                                            onClick={() => {
-                                                                if (!isEditing) return;
-                                                                setActiveDropdown(isStatusMenuOpen ? null : { taskId: task.id, field: 'status' });
-                                                            }}
-                                                        >
-                                                            <span className={`text-xs font-semibold capitalize ${getStatusColor(activeStatus)}`}>
-                                                                {activeStatus}
+                                                            <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full border border-gray-200 dark:border-gray-700">
+                                                                {completedGroupTasks}/{totalGroupTasks} Completed
                                                             </span>
-                                                            {isEditing && <ChevronDown size={11} className="text-gray-400" />}
+
+                                                            {totalGroupTasks > 0 && (
+                                                                <div className="w-20 bg-gray-200 dark:bg-gray-800 rounded-full h-1 overflow-hidden">
+                                                                    <div
+                                                                        className="bg-green-500 h-1 rounded-full transition-all duration-500"
+                                                                        style={{ width: `${Math.round((completedGroupTasks / totalGroupTasks) * 100)}%` }}
+                                                                    />
+                                                                </div>
+                                                            )}
                                                         </div>
 
-                                                        {isStatusMenuOpen && (
-                                                            <div className="absolute top-full left-0 mt-1 w-36 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-1 z-[100] anim-fade-in flex flex-col overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
-                                                                {statusOptions.map(opt => (
-                                                                    <div
-                                                                        key={opt.label}
-                                                                        className={`px-3 py-1.5 text-xs font-semibold capitalize hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer flex items-center justify-between transition-colors ${opt.color}`}
-                                                                        onClick={() => {
-                                                                            setEditDraft(prev => ({ ...prev, status: opt.label }));
-                                                                            setActiveDropdown(null);
-                                                                        }}
-                                                                    >
-                                                                        <span>{opt.label}</span>
-                                                                        {activeStatus?.toLowerCase() === opt.label && <Check size={13} className="text-blue-500" />}
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        )}
-                                                    </td>
-
-                                                    {/* Priority */}
-                                                    <td className="px-3 py-1.5" onClick={(e) => isEditing && e.stopPropagation()}>
-                                                        {isEditing ? (
-                                                            <select
-                                                                value={editDraft.priority}
-                                                                disabled={savingEdit}
-                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, priority: e.target.value }))}
-                                                                className={`px-2 py-1 rounded text-[11px] font-semibold outline-none cursor-pointer disabled:opacity-60 ${getPriorityColor(editDraft.priority)}`}
-                                                            >
-                                                                {priorityOptions.map(opt => (
-                                                                    <option key={opt.label} value={opt.label} className="bg-white dark:bg-[#161b22] text-gray-900 dark:text-white">
-                                                                        {opt.label}
-                                                                    </option>
-                                                                ))}
-                                                            </select>
-                                                        ) : (
-                                                            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold inline-block ${getPriorityColor(task.priority)}`}>
-                                                                {task.priority || 'None'}
-                                                            </span>
-                                                        )}
-                                                    </td>
-
-                                                    {/* Start Date */}
-                                                    <td className="px-3 py-1.5 text-xs text-gray-600 dark:text-gray-400" onClick={(e) => isEditing && e.stopPropagation()}>
-                                                        {isEditing ? (
-                                                            <input
-                                                                type="date"
-                                                                value={editDraft.startDate}
-                                                                disabled={savingEdit}
-                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, startDate: e.target.value }))}
-                                                                className="bg-white dark:bg-[#0d1117] border border-gray-300 dark:border-gh-border focus:border-blue-500 rounded px-1.5 py-0.5 text-[11px] text-gray-700 dark:text-gray-300 outline-none disabled:opacity-60"
-                                                            />
-                                                        ) : (
-                                                            formatDateDisplay(task.startDate)
-                                                        )}
-                                                    </td>
-
-                                                    {/* Due Date (turns orange when overdue, no "Overdue" text) */}
-                                                    <td className="px-3 py-1.5 text-xs" onClick={(e) => isEditing && e.stopPropagation()}>
-                                                        {isEditing ? (
-                                                            <input
-                                                                type="date"
-                                                                value={editDraft.dueDate}
-                                                                disabled={savingEdit}
-                                                                onChange={(e) => setEditDraft(prev => ({ ...prev, dueDate: e.target.value }))}
-                                                                className={`bg-white dark:bg-[#0d1117] border focus:border-blue-500 rounded px-1.5 py-0.5 text-[11px] outline-none disabled:opacity-60 ${
-                                                                    overdue
-                                                                        ? 'border-orange-400 dark:border-orange-500/70 text-orange-600 dark:text-orange-400 font-semibold'
-                                                                        : 'border-gray-300 dark:border-gh-border text-gray-700 dark:text-gray-300'
-                                                                }`}
-                                                            />
-                                                        ) : (
-                                                            <span className={overdue ? 'text-orange-600 dark:text-orange-400 font-semibold' : 'text-gray-600 dark:text-gray-400'}>
-                                                                {formatDateDisplay(task.dueDate)}
-                                                            </span>
-                                                        )}
-                                                    </td>
-
-                                                    {/* Duration (derived read-only) */}
-                                                    <td className="px-4 py-2 text-gray-500 font-medium text-[11px]">
-                                                        {activeDuration}
-                                                    </td>
-
-                                                    {/* Actions (sticky right) */}
-                                                    {canWrite && (
-                                                        <td
-                                                            onClick={(e) => e.stopPropagation()}
-                                                            className={`sticky right-0 z-[1] px-3 py-2 text-center align-top transition-colors shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)] ${stickyActionsBg}`}
-                                                        >
-                                                            <div className="flex items-center justify-center space-x-1">
-                                                                {isEditing ? (
-                                                                    <>
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={savingEdit}
-                                                                            onClick={() => handleCommitEdit(task)}
-                                                                            className="p-1 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 rounded transition-all cursor-pointer disabled:opacity-50"
-                                                                            title="Save changes"
-                                                                            aria-label="Save changes"
-                                                                        >
-                                                                            {savingEdit ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={savingEdit}
-                                                                            onClick={handleDiscardEdit}
-                                                                            className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-all cursor-pointer disabled:opacity-50"
-                                                                            title="Discard changes"
-                                                                            aria-label="Discard changes"
-                                                                        >
-                                                                            <X size={14} />
-                                                                        </button>
-                                                                    </>
-                                                                ) : (
-                                                                    <>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setExpandedDetailTaskId(prev => prev === task.id ? null : task.id)}
-                                                                            className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded transition-all cursor-pointer"
-                                                                            title={isDetailExpanded ? 'Collapse details' : 'Expand details'}
-                                                                            aria-label={isDetailExpanded ? 'Collapse details' : 'Expand details'}
-                                                                        >
-                                                                            {isDetailExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => startEditingTask(task)}
-                                                                            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-all cursor-pointer"
-                                                                            title="Edit Task"
-                                                                            aria-label="Edit Task"
-                                                                        >
-                                                                            <Pencil size={13} />
-                                                                        </button>
-                                                                    </>
-                                                                )}
+                                                        {canWrite && !group.isAssigneeGroup && (
+                                                            <div className="sticky right-4 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                                                                 <button
                                                                     type="button"
-                                                                    disabled={savingEdit}
-                                                                    onClick={() => handleDeleteTask(task.id)}
-                                                                    className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-all cursor-pointer disabled:opacity-50"
-                                                                    title="Delete Task"
-                                                                    aria-label="Delete Task"
+                                                                    onClick={() => {
+                                                                        setExpandedLists(prev => ({ ...prev, [group.expandKey]: true }));
+                                                                        setAddingTaskCategoryId(group.id);
+                                                                        setNewTaskName('');
+                                                                    }}
+                                                                    title="Add task"
+                                                                    aria-label="Add task"
+                                                                    className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
+                                                                >
+                                                                    <Plus size={13} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setRenamingCategory({ id: group.id, name: group.listName })}
+                                                                    title="Rename list"
+                                                                    aria-label="Rename list"
+                                                                    className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors cursor-pointer"
+                                                                >
+                                                                    <Pencil size={13} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeleteCategoryInline(group)}
+                                                                    title="Delete list"
+                                                                    aria-label="Delete list"
+                                                                    className="text-gray-400 hover:text-red-500 p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer"
                                                                 >
                                                                     <Trash2 size={13} />
                                                                 </button>
                                                             </div>
-                                                        </td>
-                                                    )}
-                                                </tr>
-
-                                                {/* Slide-down Full Detail Row */}
-                                                {isDetailExpanded && (
-                                                    <tr className="bg-gray-50/80 dark:bg-[#161b22]/60 border-b border-gray-200 dark:border-gh-border/70 anim-fade-in">
-                                                        <td colSpan={taskColumns.length} className="px-6 py-3">
-                                                            <div className="sticky left-0 max-w-4xl space-y-2 text-xs">
-                                                                <div className="flex items-start justify-between gap-4">
-                                                                    <div className="space-y-1 min-w-0">
-                                                                        <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                                                                            Task Name · <span className="font-mono">{task.task_code || task.id}</span>
-                                                                        </div>
-                                                                        <p className="text-xs font-semibold text-gray-900 dark:text-gray-100 whitespace-pre-wrap break-words leading-relaxed">
-                                                                            {task.name}
-                                                                        </p>
-                                                                    </div>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setExpandedDetailTaskId(null)}
-                                                                        className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white rounded hover:bg-gray-200/60 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-                                                                        title="Close details"
-                                                                        aria-label="Close details"
-                                                                    >
-                                                                        <X size={13} />
-                                                                    </button>
-                                                                </div>
-                                                                <div className="space-y-1">
-                                                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                                                                        Description
-                                                                    </div>
-                                                                    <p className={`text-xs whitespace-pre-wrap break-words leading-relaxed ${
-                                                                        task.description
-                                                                            ? 'text-gray-700 dark:text-gray-300'
-                                                                            : 'text-gray-400 dark:text-gray-500 italic'
-                                                                    }`}>
-                                                                        {task.description || 'No description provided.'}
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                                </React.Fragment>
-                                            );
-                                        })}
-
-                                        {/* Empty Section Row */}
-                                        {isExpanded && group.tasks.length === 0 && (
-                                            <tr className="bg-white dark:bg-[#0d1117]">
-                                                <td colSpan={taskColumns.length} className="py-4 text-center text-gray-400 dark:text-gray-500 text-xs italic">
-                                                    No tasks in this {group.isAssigneeGroup ? 'group' : 'list'}.
+                                                        )}
+                                                    </div>
                                                 </td>
                                             </tr>
-                                        )}
-                                    </React.Fragment>
-                                );
-                            });
+
+                                            {/* Per-Category Inline Add Task Row (shown only when clicked) */}
+                                            {isExpanded && canWrite && !group.isAssigneeGroup && addingTaskCategoryId === group.id && (
+                                                <tr className="bg-white dark:bg-[#0d1117] border-b border-gray-100 dark:border-gh-border/50">
+                                                    <td colSpan={taskColumns.length} className="px-4 py-1.5">
+                                                        <form
+                                                            onSubmit={(e) => {
+                                                                e.preventDefault();
+                                                                handleCreateTaskInline(group.id);
+                                                            }}
+                                                            className="sticky left-4 flex items-center gap-2 max-w-xl"
+                                                        >
+                                                            <input
+                                                                type="text"
+                                                                autoFocus
+                                                                value={newTaskName}
+                                                                disabled={creatingTask}
+                                                                onChange={(e) => setNewTaskName(e.target.value)}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Escape') {
+                                                                        e.preventDefault();
+                                                                        setAddingTaskCategoryId(null);
+                                                                        setNewTaskName('');
+                                                                    }
+                                                                }}
+                                                                placeholder={`New task in ${group.listName}...`}
+                                                                className="flex-1 bg-gray-50 dark:bg-[#161b22] border border-blue-400 dark:border-blue-700 rounded px-2.5 py-1 text-xs text-gray-900 dark:text-white outline-none"
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                disabled={creatingTask || !newTaskName.trim()}
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                                                            >
+                                                                {creatingTask ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                                                                <span>Add</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setAddingTaskCategoryId(null);
+                                                                    setNewTaskName('');
+                                                                }}
+                                                                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded cursor-pointer"
+                                                                title="Cancel"
+                                                                aria-label="Cancel add task"
+                                                            >
+                                                                <X size={13} />
+                                                            </button>
+                                                        </form>
+                                                    </td>
+                                                </tr>
+                                            )}
+
+                                            {/* Task Rows */}
+                                            {isExpanded && group.tasks.map((task) => {
+                                                const serialNumber = ++serialCounter;
+                                                const overdue = isTaskOverdue(task);
+                                                const isEditing = canWrite && editingTaskId === task.id && Boolean(editDraft);
+                                                const isDetailExpanded = !isEditing && expandedDetailTaskId === task.id;
+                                                const isHighlighted = highlightedTaskId === task.id;
+                                                const isStatusMenuOpen = isEditing && activeDropdown?.taskId === task.id && activeDropdown?.field === 'status';
+                                                const activeStatus = isEditing ? editDraft.status : task.status;
+                                                const activeAssignees = isEditing ? editDraft.assigneeIds : task.assigneeIds;
+                                                const activeDuration = isEditing
+                                                    ? getDurationText(editDraft.startDate, editDraft.dueDate)
+                                                    : task.duration;
+
+                                                const stickyActionsBg = isEditing
+                                                    ? 'bg-[#eff6ff] dark:bg-[#131c2e]'
+                                                    : isHighlighted
+                                                        ? 'bg-[#eff6ff] dark:bg-[#142038]'
+                                                        : 'bg-white dark:bg-[#0d1117] group-hover/row:bg-[#f4f8ff] dark:group-hover/row:bg-[#161b22]';
+
+                                                return (
+                                                    <React.Fragment key={task.id}>
+                                                        <tr
+                                                            ref={(el) => {
+                                                                if (el) rowRefs.current[task.id] = el;
+                                                            }}
+                                                            onClick={() => {
+                                                                if (isHighlighted) setHighlightedTaskId(null);
+                                                                if (isEditing) return;
+                                                                if (window.getSelection?.()?.toString().trim()) return;
+                                                                setExpandedDetailTaskId(prev => prev === task.id ? null : task.id);
+                                                            }}
+                                                            className={`group/row border-b border-gray-100 dark:border-gh-border/40 transition-colors align-top ${isEditing
+                                                                    ? 'bg-blue-50/30 dark:bg-blue-950/15'
+                                                                    : isHighlighted
+                                                                        ? 'bg-blue-50/60 dark:bg-blue-900/25 cursor-pointer'
+                                                                        : 'hover:bg-blue-50/20 dark:hover:bg-gh-hover/40 cursor-pointer'
+                                                                }`}
+                                                        >
+                                                            {/* S.NO */}
+                                                            <td className="px-2 py-2 text-center font-mono text-[11px] text-gray-400 dark:text-gray-500">
+                                                                {serialNumber}
+                                                            </td>
+
+                                                            {/* Task ID (read-only) */}
+                                                            <td className="px-4 py-2 font-mono text-[11px] text-gray-500 dark:text-gray-400">
+                                                                {task.task_code || task.id}
+                                                            </td>
+
+                                                            {/* Task Name (2-line limit in view mode, auto-sizing textbox when editing) */}
+                                                            <td className="px-3 py-1.5">
+                                                                {isEditing ? (
+                                                                    <AutoSizeTextarea
+                                                                        value={editDraft.name}
+                                                                        disabled={savingEdit}
+                                                                        placeholder="Task name..."
+                                                                        onChange={(e) => setEditDraft(prev => ({ ...prev, name: e.target.value }))}
+                                                                        onKeyDown={(e) => {
+                                                                            if (e.key === 'Escape') {
+                                                                                e.preventDefault();
+                                                                                handleDiscardEdit();
+                                                                            } else if (e.key === 'Enter' && !e.shiftKey) {
+                                                                                e.preventDefault();
+                                                                                handleCommitEdit(task);
+                                                                            }
+                                                                        }}
+                                                                        className="font-medium text-gray-900 dark:text-gray-100"
+                                                                    />
+                                                                ) : (
+                                                                    <span className={`font-medium text-xs text-gray-900 dark:text-gray-200 line-clamp-2 break-words ${task.status?.toLowerCase() === 'completed' ? 'line-through opacity-60' : ''}`}>
+                                                                        {task.name}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Description (2-line limit in view mode, auto-sizing textbox when editing) */}
+                                                            <td className="px-3 py-1.5">
+                                                                {isEditing ? (
+                                                                    <AutoSizeTextarea
+                                                                        value={editDraft.description}
+                                                                        disabled={savingEdit}
+                                                                        placeholder="Add description..."
+                                                                        onChange={(e) => setEditDraft(prev => ({ ...prev, description: e.target.value }))}
+                                                                        onKeyDown={(e) => {
+                                                                            if (e.key === 'Escape') {
+                                                                                e.preventDefault();
+                                                                                handleDiscardEdit();
+                                                                            }
+                                                                        }}
+                                                                        className="text-gray-700 dark:text-gray-300"
+                                                                    />
+                                                                ) : (
+                                                                    <span className="text-xs text-gray-600 dark:text-gray-400 line-clamp-2 break-words whitespace-pre-wrap">
+                                                                        {task.description || '—'}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Assignees (editable only in edit mode) */}
+                                                            <td className="px-4 py-2">
+                                                                {renderTaskAssignees(task.id, activeAssignees, isEditing, isEditing ? toggleDraftAssignee : null)}
+                                                            </td>
+
+                                                            {/* Status (font color only, editable in edit mode) */}
+                                                            <td className="px-4 py-2 relative" onClick={(e) => e.stopPropagation()}>
+                                                                <div
+                                                                    className={`inline-flex items-center gap-1 ${isEditing ? 'cursor-pointer px-1.5 py-0.5 rounded border border-gray-300 dark:border-gh-border bg-white dark:bg-[#0d1117]' : ''}`}
+                                                                    onClick={() => {
+                                                                        if (!isEditing) return;
+                                                                        setActiveDropdown(isStatusMenuOpen ? null : { taskId: task.id, field: 'status' });
+                                                                    }}
+                                                                >
+                                                                    <span className={`text-xs font-semibold capitalize ${getStatusColor(activeStatus)}`}>
+                                                                        {activeStatus}
+                                                                    </span>
+                                                                    {isEditing && <ChevronDown size={11} className="text-gray-400" />}
+                                                                </div>
+
+                                                                {isStatusMenuOpen && (
+                                                                    <div className="absolute top-full left-0 mt-1 w-36 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl py-1 z-[100] anim-fade-in flex flex-col overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
+                                                                        {statusOptions.map(opt => (
+                                                                            <div
+                                                                                key={opt.label}
+                                                                                className={`px-3 py-1.5 text-xs font-semibold capitalize hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer flex items-center justify-between transition-colors ${opt.color}`}
+                                                                                onClick={() => {
+                                                                                    setEditDraft(prev => ({ ...prev, status: opt.label }));
+                                                                                    setActiveDropdown(null);
+                                                                                }}
+                                                                            >
+                                                                                <span>{opt.label}</span>
+                                                                                {activeStatus?.toLowerCase() === opt.label && <Check size={13} className="text-blue-500" />}
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Priority */}
+                                                            <td className="px-3 py-1.5" onClick={(e) => isEditing && e.stopPropagation()}>
+                                                                {isEditing ? (
+                                                                    <select
+                                                                        value={editDraft.priority}
+                                                                        disabled={savingEdit}
+                                                                        onChange={(e) => setEditDraft(prev => ({ ...prev, priority: e.target.value }))}
+                                                                        className={`px-2 py-1 rounded text-[11px] font-semibold outline-none cursor-pointer disabled:opacity-60 ${getPriorityColor(editDraft.priority)}`}
+                                                                    >
+                                                                        {priorityOptions.map(opt => (
+                                                                            <option key={opt.label} value={opt.label} className="bg-white dark:bg-[#161b22] text-gray-900 dark:text-white">
+                                                                                {opt.label}
+                                                                            </option>
+                                                                        ))}
+                                                                    </select>
+                                                                ) : (
+                                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold inline-block ${getPriorityColor(task.priority)}`}>
+                                                                        {task.priority || 'None'}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Start Date */}
+                                                            <td className="px-3 py-1.5 text-xs text-gray-600 dark:text-gray-400" onClick={(e) => isEditing && e.stopPropagation()}>
+                                                                {isEditing ? (
+                                                                    <input
+                                                                        type="date"
+                                                                        value={editDraft.startDate}
+                                                                        disabled={savingEdit}
+                                                                        onChange={(e) => setEditDraft(prev => ({ ...prev, startDate: e.target.value }))}
+                                                                        className="bg-white dark:bg-[#0d1117] border border-gray-300 dark:border-gh-border focus:border-blue-500 rounded px-1.5 py-0.5 text-[11px] text-gray-700 dark:text-gray-300 outline-none disabled:opacity-60"
+                                                                    />
+                                                                ) : (
+                                                                    formatDateDisplay(task.startDate)
+                                                                )}
+                                                            </td>
+
+                                                            {/* Due Date (turns orange when overdue, no "Overdue" text) */}
+                                                            <td className="px-3 py-1.5 text-xs" onClick={(e) => isEditing && e.stopPropagation()}>
+                                                                {isEditing ? (
+                                                                    <input
+                                                                        type="date"
+                                                                        value={editDraft.dueDate}
+                                                                        disabled={savingEdit}
+                                                                        onChange={(e) => setEditDraft(prev => ({ ...prev, dueDate: e.target.value }))}
+                                                                        className={`bg-white dark:bg-[#0d1117] border focus:border-blue-500 rounded px-1.5 py-0.5 text-[11px] outline-none disabled:opacity-60 ${overdue
+                                                                                ? 'border-orange-400 dark:border-orange-500/70 text-orange-600 dark:text-orange-400 font-semibold'
+                                                                                : 'border-gray-300 dark:border-gh-border text-gray-700 dark:text-gray-300'
+                                                                            }`}
+                                                                    />
+                                                                ) : (
+                                                                    <span className={overdue ? 'text-orange-600 dark:text-orange-400 font-semibold' : 'text-gray-600 dark:text-gray-400'}>
+                                                                        {formatDateDisplay(task.dueDate)}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Duration (derived read-only) */}
+                                                            <td className="px-4 py-2 text-gray-500 font-medium text-[11px]">
+                                                                {activeDuration}
+                                                            </td>
+
+                                                            {/* Actions (sticky right) */}
+                                                            {canWrite && (
+                                                                <td
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className={`sticky right-0 z-[1] px-3 py-2 text-center align-top transition-colors shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)] ${stickyActionsBg}`}
+                                                                >
+                                                                    <div className="flex items-center justify-center space-x-1">
+                                                                        {isEditing ? (
+                                                                            <>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    disabled={savingEdit}
+                                                                                    onClick={() => handleCommitEdit(task)}
+                                                                                    className="p-1 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 rounded transition-all cursor-pointer disabled:opacity-50"
+                                                                                    title="Save changes"
+                                                                                    aria-label="Save changes"
+                                                                                >
+                                                                                    {savingEdit ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    disabled={savingEdit}
+                                                                                    onClick={handleDiscardEdit}
+                                                                                    className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-all cursor-pointer disabled:opacity-50"
+                                                                                    title="Discard changes"
+                                                                                    aria-label="Discard changes"
+                                                                                >
+                                                                                    <X size={14} />
+                                                                                </button>
+                                                                            </>
+                                                                        ) : (
+                                                                            <>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => setExpandedDetailTaskId(prev => prev === task.id ? null : task.id)}
+                                                                                    className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded transition-all cursor-pointer"
+                                                                                    title={isDetailExpanded ? 'Collapse details' : 'Expand details'}
+                                                                                    aria-label={isDetailExpanded ? 'Collapse details' : 'Expand details'}
+                                                                                >
+                                                                                    {isDetailExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => startEditingTask(task)}
+                                                                                    className="p-1 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-all cursor-pointer"
+                                                                                    title="Edit Task"
+                                                                                    aria-label="Edit Task"
+                                                                                >
+                                                                                    <Pencil size={13} />
+                                                                                </button>
+                                                                            </>
+                                                                        )}
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={savingEdit}
+                                                                            onClick={() => handleDeleteTask(task.id)}
+                                                                            className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-all cursor-pointer disabled:opacity-50"
+                                                                            title="Delete Task"
+                                                                            aria-label="Delete Task"
+                                                                        >
+                                                                            <Trash2 size={13} />
+                                                                        </button>
+                                                                    </div>
+                                                                </td>
+                                                            )}
+                                                        </tr>
+
+                                                        {/* Slide-down Full Detail Row */}
+                                                        {isDetailExpanded && (
+                                                            <tr className="bg-gray-50/80 dark:bg-[#161b22]/60 border-b border-gray-200 dark:border-gh-border/70 anim-fade-in">
+                                                                <td colSpan={taskColumns.length} className="px-6 py-3">
+                                                                    <div className="sticky left-0 max-w-4xl space-y-2 text-xs">
+                                                                        <div className="flex items-start justify-between gap-4">
+                                                                            <div className="space-y-1 min-w-0">
+                                                                                <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                                                                    Task Name · <span className="font-mono">{task.task_code || task.id}</span>
+                                                                                </div>
+                                                                                <p className="text-xs font-semibold text-gray-900 dark:text-gray-100 whitespace-pre-wrap break-words leading-relaxed">
+                                                                                    {task.name}
+                                                                                </p>
+                                                                            </div>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setExpandedDetailTaskId(null)}
+                                                                                className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white rounded hover:bg-gray-200/60 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                                                                                title="Close details"
+                                                                                aria-label="Close details"
+                                                                            >
+                                                                                <X size={13} />
+                                                                            </button>
+                                                                        </div>
+                                                                        <div className="space-y-1">
+                                                                            <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                                                                Description
+                                                                            </div>
+                                                                            <p className={`text-xs whitespace-pre-wrap break-words leading-relaxed ${task.description
+                                                                                    ? 'text-gray-700 dark:text-gray-300'
+                                                                                    : 'text-gray-400 dark:text-gray-500 italic'
+                                                                                }`}>
+                                                                                {task.description || 'No description provided.'}
+                                                                            </p>
+                                                                        </div>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </React.Fragment>
+                                                );
+                                            })}
+
+                                            {/* Empty Section Row */}
+                                            {isExpanded && group.tasks.length === 0 && (
+                                                <tr className="bg-white dark:bg-[#0d1117]">
+                                                    <td colSpan={taskColumns.length} className="py-4 text-center text-gray-400 dark:text-gray-500 text-xs italic">
+                                                        No tasks in this {group.isAssigneeGroup ? 'group' : 'list'}.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </React.Fragment>
+                                    );
+                                });
                             })()}
                         </CustomTable>
                     </div>

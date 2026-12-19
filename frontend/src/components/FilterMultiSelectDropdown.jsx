@@ -162,12 +162,23 @@ const FilterMultiSelectDropdown = ({
                                                 : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-700 dark:text-gray-300'
                                         }`}
                                     >
-                                        {searchable ? (
-                                            <HighlightMatch text={optionLabel} query={searchQuery} className="truncate" />
-                                        ) : (
-                                            <span className="truncate">{optionLabel}</span>
-                                        )}
-                                        {isSelected && (
+                                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                                            {multiple && (
+                                                <input
+                                                    type="checkbox"
+                                                    readOnly
+                                                    tabIndex={-1}
+                                                    checked={isSelected}
+                                                    className="rounded border-gray-300 dark:border-white/20 text-blue-600 focus:ring-0 pointer-events-none shrink-0"
+                                                />
+                                            )}
+                                            {searchable ? (
+                                                <HighlightMatch text={optionLabel} query={searchQuery} className="truncate" />
+                                            ) : (
+                                                <span className="truncate">{optionLabel}</span>
+                                            )}
+                                        </div>
+                                        {!multiple && isSelected && (
                                             <Check size={12} className="stroke-[3] text-blue-600 dark:text-blue-400 shrink-0 ml-1.5" />
                                         )}
                                     </div>

@@ -1978,8 +1978,9 @@ const AdminPage = () => {
 
             {/* TAB CONTENT */}
             {mainTab === 'employees' ? (
-                <EmployeeDirectory onManage={() => setManageReferences(true)} users={users} loading={isLoadingUsers} canWrite={canWrite}
+                <EmployeeDirectory users={users} loading={isLoadingUsers} canWrite={canWrite}
                     onOpen={openViewUser} onDelete={setDeletingUser}
+                    onManage={() => setManageReferences(true)}
                     onCreate={() => { setDrawerTab('form'); setAddOpen(true); }}
                     onBulk={() => { setDrawerTab('bulk'); setAddOpen(true); }} />
             ) : (

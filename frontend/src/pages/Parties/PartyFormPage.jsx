@@ -48,33 +48,33 @@ const buildInitialFormData = (initialData = null) => {
     const primary = list.find((c) => c.is_primary) || list[0];
     return initialData
         ? {
-              name: initialData.name || '',
-              category: initialData.category || '',
-              gst_no: initialData.gst_no || '',
-              email: initialData.email || primary?.email || '',
-              website: initialData.website || '',
-              address: initialData.address || '',
-              reference: initialData.reference || '',
-              remarks: initialData.remarks || initialData.self_remark || '',
-              job_nature: initialData.job_name || initialData.job_nature || '',
-              location: initialData.location || '',
-              sector: initialData.sector_name || initialData.sector || '',
-              responsibility: initialData.responsibility || ''
-          }
+            name: initialData.name || '',
+            category: initialData.category || '',
+            gst_no: initialData.gst_no || '',
+            email: initialData.email || primary?.email || '',
+            website: initialData.website || '',
+            address: initialData.address || '',
+            reference: initialData.reference || '',
+            remarks: initialData.remarks || initialData.self_remark || '',
+            job_nature: initialData.job_name || initialData.job_nature || '',
+            location: initialData.location || '',
+            sector: initialData.sector_name || initialData.sector || '',
+            responsibility: initialData.responsibility || ''
+        }
         : {
-              name: '',
-              category: '',
-              gst_no: '',
-              email: '',
-              website: '',
-              address: '',
-              reference: '',
-              remarks: '',
-              job_nature: '',
-              location: '',
-              sector: '',
-              responsibility: ''
-          };
+            name: '',
+            category: '',
+            gst_no: '',
+            email: '',
+            website: '',
+            address: '',
+            reference: '',
+            remarks: '',
+            job_nature: '',
+            location: '',
+            sector: '',
+            responsibility: ''
+        };
 };
 
 const normalizeInitialContacts = (initialData) => {
@@ -106,10 +106,10 @@ const normalizeInitialContacts = (initialData) => {
 const formatDateShort = (val) =>
     val
         ? new Date(val).toLocaleDateString('en-GB', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric'
-          })
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        })
         : null;
 
 /**
@@ -449,13 +449,13 @@ export default function PartyFormPage({
             email: formData.email || primaryPoc.email || '',
             ...(syncedContacts.length > 0
                 ? {
-                      contact_person: primaryPoc.name || '',
-                      designation: primaryPoc.designation || '',
-                      contact_no: primaryPoc.telephone_no || '',
-                      telephone_no: primaryPoc.telephone_no || '',
-                      mobile: primaryPoc.mobile || '',
-                      contact_persons: syncedContacts
-                  }
+                    contact_person: primaryPoc.name || '',
+                    designation: primaryPoc.designation || '',
+                    contact_no: primaryPoc.telephone_no || '',
+                    telephone_no: primaryPoc.telephone_no || '',
+                    mobile: primaryPoc.mobile || '',
+                    contact_persons: syncedContacts
+                }
                 : {}),
             ...(pendingInteractions.length > 0 ? { interactions: pendingInteractions } : {})
         };
@@ -527,11 +527,10 @@ export default function PartyFormPage({
                                             {entityLabel}
                                         </span>
                                         <span
-                                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
-                                                initialData?.status === 'archived'
+                                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${initialData?.status === 'archived'
                                                     ? 'bg-amber-50 text-amber-700 border-amber-200/70 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
                                                     : 'bg-emerald-50 text-emerald-700 border-emerald-200/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
-                                            }`}
+                                                }`}
                                         >
                                             {initialData?.status === 'archived' ? 'Archived' : 'Active'}
                                         </span>
@@ -603,11 +602,10 @@ export default function PartyFormPage({
                                             }}
                                             placeholder="Enter company name"
                                             aria-invalid={Boolean(nameError)}
-                                            className={`${inputClasses} ${isCheckingName ? 'pr-8' : ''} ${
-                                                nameError
+                                            className={`${inputClasses} ${isCheckingName ? 'pr-8' : ''} ${nameError
                                                     ? '!border-rose-500 dark:!border-rose-500 focus:!ring-rose-500/30 focus:!border-rose-500'
                                                     : ''
-                                            }`}
+                                                }`}
                                             required
                                         />
                                         {isCheckingName && (
@@ -646,9 +644,8 @@ export default function PartyFormPage({
                                                     </span>
                                                     <ChevronDown
                                                         size={14}
-                                                        className={`text-gray-400 transition-transform duration-200 ${
-                                                            openCategoryMenu ? 'rotate-180' : ''
-                                                        }`}
+                                                        className={`text-gray-400 transition-transform duration-200 ${openCategoryMenu ? 'rotate-180' : ''
+                                                            }`}
                                                     />
                                                 </div>
 
@@ -836,11 +833,10 @@ export default function PartyFormPage({
                                     key={id}
                                     type="button"
                                     onClick={() => setActiveTab(id)}
-                                    className={`pb-2.5 px-1 text-xs font-semibold border-b-2 flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${
-                                        isActive
+                                    className={`pb-2.5 px-1 text-xs font-semibold border-b-2 flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${isActive
                                             ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400 font-bold'
                                             : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                                    }`}
+                                        }`}
                                 >
                                     <Icon size={15} />
                                     <span>{label}</span>
@@ -947,7 +943,7 @@ export default function PartyFormPage({
 
                             <CustomTable
                                 columns={[
-                                    { label: 'S.No.', headerClassName: 'w-14 text-center' },
+                                    { label: 'S.NO', headerClassName: 'w-14 text-center' },
                                     { label: 'Name' },
                                     { label: 'Designation' },
                                     { label: 'Phone' },
@@ -1122,7 +1118,7 @@ export default function PartyFormPage({
 
                             <CustomTable
                                 columns={[
-                                    { label: 'S.No.', headerClassName: 'w-14 text-center' },
+                                    { label: 'S.NO', headerClassName: 'w-14 text-center' },
                                     { label: 'Type', headerClassName: 'w-28' },
                                     { label: 'Date', headerClassName: 'w-32' },
                                     { label: 'Remarks' },

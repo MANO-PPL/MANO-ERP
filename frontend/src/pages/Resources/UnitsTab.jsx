@@ -20,6 +20,12 @@ import catalogCache from './resourcesCache';
 import { showCatalogErrorToast } from './resourcesErrors';
 import { customToast } from '../../utils/toast';
 import ConfirmModal from '../../components/ConfirmModal';
+import CustomTable from '../../components/CustomTable';
+import FilterPopover from '../../components/FilterPopover';
+import SortableColumnHeader, {
+    DEFAULT_CATALOG_SORT,
+    sortCatalogItems
+} from '../../components/SortableColumnHeader';
 
 export const PACKAGING_CODES = new Set([
     'bag', 'bundle', 'trip', 'load', 'set', 'truck', 'tank', 'drum',
@@ -161,10 +167,16 @@ export default function UnitsTab({
     const packagingUnits = useMemo(() => units.filter(u => isPackagingUnit(u)), [units]);
     const isLoading = units.length === 0;
 
-    // Filter states
+    // Registry tab & filter/sort states
+    const [registryTab, setRegistryTab] = useState('metric'); // 'metric' | 'packaging'
     const [metricCategoryFilter, setMetricCategoryFilter] = useState('all');
+    const [metricScopeFilter, setMetricScopeFilter] = useState('all'); // 'all' | 'system' | 'custom'
     const [metricSearch, setMetricSearch] = useState('');
+    const [metricSortConfig, setMetricSortConfig] = useState(() => ({ ...DEFAULT_CATALOG_SORT }));
+
+    const [packagingScopeFilter, setPackagingScopeFilter] = useState('all'); // 'all' | 'system' | 'custom'
     const [packagingSearch, setPackagingSearch] = useState('');
+    const [packagingSortConfig, setPackagingSortConfig] = useState(() => ({ ...DEFAULT_CATALOG_SORT }));
 
     // Create / Edit Unit Modal State
     const [isUnitModalOpen, setIsUnitModalOpen] = useState(false);
@@ -181,10 +193,13 @@ export default function UnitsTab({
     const [unitToDelete, setUnitToDelete] = useState(null);
     const [deletingUnit, setDeletingUnit] = useState(false);
 
-    // Filtered lists for both panels
+    // Filtered & sorted lists for both panels
     const filteredMetricUnits = useMemo(() => {
-        return physicalMetricUnits.filter(u => {
+        const filtered = physicalMetricUnits.filter(u => {
             if (metricCategoryFilter !== 'all' && u.category !== metricCategoryFilter) return false;
+            const isCustom = u.org_id !== null && u.org_id !== undefined;
+            if (metricScopeFilter === 'custom' && !isCustom) return false;
+            if (metricScopeFilter === 'system' && isCustom) return false;
             if (metricSearch.trim()) {
                 const s = metricSearch.trim().toLowerCase();
                 const matchCode = (u.code || '').toLowerCase().includes(s);
@@ -194,10 +209,14 @@ export default function UnitsTab({
             }
             return true;
         });
-    }, [physicalMetricUnits, metricCategoryFilter, metricSearch]);
+        return sortCatalogItems(filtered, metricSortConfig);
+    }, [physicalMetricUnits, metricCategoryFilter, metricScopeFilter, metricSearch, metricSortConfig]);
 
     const filteredPackagingUnits = useMemo(() => {
-        return packagingUnits.filter(u => {
+        const filtered = packagingUnits.filter(u => {
+            const isCustom = u.org_id !== null && u.org_id !== undefined;
+            if (packagingScopeFilter === 'custom' && !isCustom) return false;
+            if (packagingScopeFilter === 'system' && isCustom) return false;
             if (packagingSearch.trim()) {
                 const s = packagingSearch.trim().toLowerCase();
                 const matchCode = (u.code || '').toLowerCase().includes(s);
@@ -207,7 +226,132 @@ export default function UnitsTab({
             }
             return true;
         });
-    }, [packagingUnits, packagingSearch]);
+        return sortCatalogItems(filtered, packagingSortConfig);
+    }, [packagingUnits, packagingScopeFilter, packagingSearch, packagingSortConfig]);
+
+    const metricColumns = useMemo(() => ([
+        {
+            key: 'code',
+            width: 90,
+            minWidth: 75,
+            label: (
+                <SortableColumnHeader
+                    label="Code"
+                    sortKey="code"
+                    sortConfig={metricSortConfig}
+                    onSortChange={setMetricSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'name',
+            width: 145,
+            minWidth: 110,
+            label: (
+                <SortableColumnHeader
+                    label="Name"
+                    sortKey="name"
+                    sortConfig={metricSortConfig}
+                    onSortChange={setMetricSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'category',
+            width: 110,
+            minWidth: 90,
+            label: (
+                <SortableColumnHeader
+                    label="Dimension"
+                    sortKey="category"
+                    sortConfig={metricSortConfig}
+                    onSortChange={setMetricSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'symbol',
+            width: 90,
+            minWidth: 70,
+            label: (
+                <SortableColumnHeader
+                    label="Symbol"
+                    sortKey="symbol"
+                    sortConfig={metricSortConfig}
+                    onSortChange={setMetricSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        { key: 'ratio', label: 'Base Ratio', width: 135, minWidth: 110 },
+        {
+            key: 'actions',
+            label: 'Scope / Actions',
+            resizable: false,
+            width: 120,
+            minWidth: 110,
+            headerClassName:
+                'text-right sticky right-0 z-20 bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]'
+        }
+    ]), [metricSortConfig]);
+
+    const packagingColumns = useMemo(() => ([
+        {
+            key: 'code',
+            width: 95,
+            minWidth: 75,
+            label: (
+                <SortableColumnHeader
+                    label="Code"
+                    sortKey="code"
+                    sortConfig={packagingSortConfig}
+                    onSortChange={setPackagingSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'name',
+            width: 155,
+            minWidth: 110,
+            label: (
+                <SortableColumnHeader
+                    label="Name"
+                    sortKey="name"
+                    sortConfig={packagingSortConfig}
+                    onSortChange={setPackagingSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        { key: 'ratio', label: 'Registry Ratio', width: 135, minWidth: 110 },
+        {
+            key: 'symbol',
+            width: 90,
+            minWidth: 70,
+            label: (
+                <SortableColumnHeader
+                    label="Symbol"
+                    sortKey="symbol"
+                    sortConfig={packagingSortConfig}
+                    onSortChange={setPackagingSortConfig}
+                    defaultSort={DEFAULT_CATALOG_SORT}
+                />
+            )
+        },
+        {
+            key: 'actions',
+            label: 'Scope / Actions',
+            resizable: false,
+            width: 120,
+            minWidth: 110,
+            headerClassName:
+                'text-right sticky right-0 z-20 bg-gray-50 dark:bg-[#161b22] shadow-[-1px_0_0_0_rgba(229,231,235,1),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.1),-4px_0_8px_-4px_rgba(0,0,0,0.35)]'
+        }
+    ]), [packagingSortConfig]);
 
     // Converter Tool State
     const [convertQty, setConvertQty] = useState('1');
@@ -394,126 +538,105 @@ export default function UnitsTab({
     };
 
     return (
-        <div className="space-y-6">
-            {/* ─── Exact Decimal Unit Converter Card ─────────────────────────── */}
-            <div className="bg-white dark:bg-[#161b22] p-6 rounded-xl border border-gray-200 dark:border-gh-border shadow-sm">
-                <div className="flex items-center gap-2 mb-4">
-                    <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-                        <ArrowRightLeft size={18} />
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
-                            Exact Decimal Unit Converter
-                        </h3>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">
-                            Powered by the Catalog exact 10-decimal conversion engine. Supports metric, imperial, time, and custom resource packaging conversions.
-                        </p>
-                    </div>
-                </div>
-
-                <form onSubmit={handleConvert} className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                        <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                                Quantity
-                            </label>
-                            <input
-                                type="text"
-                                value={convertQty}
-                                onChange={(e) => setConvertQty(e.target.value)}
-                                placeholder="1"
-                                className="w-full px-3 py-2 text-xs font-mono border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100"
-                                required
-                            />
+        <div className="space-y-3">
+            {/* ─── Exact Decimal Unit Converter (Single Row) ──────────────── */}
+            <div className="bg-white dark:bg-[#161b22] px-3 py-2.5 rounded-xl border border-gray-200 dark:border-gh-border shadow-xs">
+                <form onSubmit={handleConvert} className="space-y-2">
+                    <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
+                        <div
+                            className="flex items-center gap-1.5 shrink-0 pr-1"
+                            title="Exact 10-decimal conversion engine supporting metric, imperial, time, and resource packaging conversions."
+                        >
+                            <div className="p-1 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+                                <ArrowRightLeft size={14} />
+                            </div>
+                            <span className="text-xs font-bold text-gray-900 dark:text-gray-100 whitespace-nowrap">
+                                Unit Converter
+                            </span>
                         </div>
 
-                        <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                                From Unit
-                            </label>
-                            <select
-                                value={convertFrom}
-                                onChange={(e) => setConvertFrom(e.target.value)}
-                                className="w-full px-3 py-2 text-xs font-mono border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100"
-                            >
-                                {units.map((u) => (
-                                    <option key={u.id} value={u.code}>
-                                        {u.code} &mdash; {u.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <input
+                            type="text"
+                            value={convertQty}
+                            onChange={(e) => setConvertQty(e.target.value)}
+                            placeholder="Qty"
+                            aria-label="Quantity"
+                            title="Quantity"
+                            className="w-20 shrink-0 px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            required
+                        />
 
-                        <div className="sm:col-span-1 flex justify-center pb-1">
-                            <button
-                                type="button"
-                                onClick={handleSwapUnits}
-                                className="p-2 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors"
-                                title="Swap units"
-                            >
-                                <ArrowRightLeft size={16} />
-                            </button>
-                        </div>
+                        <select
+                            value={convertFrom}
+                            onChange={(e) => setConvertFrom(e.target.value)}
+                            aria-label="From Unit"
+                            title="From Unit"
+                            className="flex-1 min-w-[120px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                            {units.map((u) => (
+                                <option key={u.id} value={u.code}>
+                                    {u.code} &mdash; {u.name}
+                                </option>
+                            ))}
+                        </select>
 
-                        <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                                To Unit
-                            </label>
-                            <select
-                                value={convertTo}
-                                onChange={(e) => setConvertTo(e.target.value)}
-                                className="w-full px-3 py-2 text-xs font-mono border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100"
-                            >
-                                {units.map((u) => (
-                                    <option key={u.id} value={u.code}>
-                                        {u.code} &mdash; {u.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={handleSwapUnits}
+                            className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer shrink-0"
+                            title="Swap units"
+                            aria-label="Swap units"
+                        >
+                            <ArrowRightLeft size={14} />
+                        </button>
 
-                        <div className="sm:col-span-2">
-                            <button
-                                type="submit"
-                                disabled={converting || !convertQty.trim()}
-                                className="w-full py-2 px-3 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm"
-                            >
-                                {converting && <Loader2 size={12} className="animate-spin" />}
-                                Convert
-                            </button>
-                        </div>
-                    </div>
+                        <select
+                            value={convertTo}
+                            onChange={(e) => setConvertTo(e.target.value)}
+                            aria-label="To Unit"
+                            title="To Unit"
+                            className="flex-1 min-w-[120px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                            {units.map((u) => (
+                                <option key={u.id} value={u.code}>
+                                    {u.code} &mdash; {u.name}
+                                </option>
+                            ))}
+                        </select>
 
-                    {/* Optional Resource Link for Packaging Conversions */}
-                    <div className="flex items-center gap-3 pt-1">
-                        <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                            Resource Context (optional for bag &harr; kg conversions):
-                        </label>
                         <select
                             value={convertResourceId}
                             onChange={(e) => setConvertResourceId(e.target.value)}
-                            className="px-2.5 py-1 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 max-w-xs"
+                            aria-label="Resource Context (optional)"
+                            title="Resource Context (optional for bag ↔ kg conversions)"
+                            className="w-full sm:w-48 lg:w-52 shrink-0 px-2.5 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
                         >
-                            <option value="">No resource (standard conversions only)</option>
+                            <option value="">Resource (optional)</option>
                             {availableResources.map((r) => (
                                 <option key={r.id} value={r.id}>
                                     {r.code} - {r.name}
                                 </option>
                             ))}
                         </select>
+
+                        <button
+                            type="submit"
+                            disabled={converting || !convertQty.trim()}
+                            className="py-1.5 px-3.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors disabled:opacity-50 inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer shrink-0"
+                        >
+                            {converting && <Loader2 size={12} className="animate-spin" />}
+                            Convert
+                        </button>
                     </div>
 
                     {/* Result Display */}
                     {convertResult !== null && (
-                        <div className="p-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-800 flex items-center justify-between">
+                        <div className="px-3 py-1.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-800 flex items-center justify-between">
                             <div className="flex items-center gap-2">
-                                <Check size={18} className="text-emerald-600 dark:text-emerald-400" />
-                                <div>
-                                    <span className="text-xs text-gray-600 dark:text-gray-300">Converted Value:</span>
-                                    <div className="text-lg font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                                        {convertQty} {convertFrom} = {convertResult} {convertTo}
-                                    </div>
-                                </div>
+                                <Check size={14} className="text-emerald-600 dark:text-emerald-400" />
+                                <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                                    {convertQty} {convertFrom} = {convertResult} {convertTo}
+                                </span>
                             </div>
                             <span className="text-[11px] font-mono text-gray-500">
                                 Exact 10-decimal result
@@ -522,310 +645,325 @@ export default function UnitsTab({
                     )}
 
                     {convertError && (
-                        <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
-                            <AlertCircle size={16} className="shrink-0" />
+                        <div className="px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
+                            <AlertCircle size={14} className="shrink-0" />
                             <span>{convertError}</span>
                         </div>
                     )}
                 </form>
             </div>
 
-            {/* ─── Units Registry: Side-by-Side Responsive Grid ─────────────── */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-                {/* ─── Left Panel: Physical Metric Dimensions ("Real Metrics") ─── */}
-                <div className="bg-white dark:bg-[#161b22] p-5 rounded-xl border border-gray-200 dark:border-gh-border shadow-xs space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                            <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 shrink-0">
-                                <Scale size={18} />
-                            </div>
-                            <div>
-                                <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
-                                    Physical Metric Dimensions
-                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                                        {filteredMetricUnits.length}
-                                    </span>
-                                </h3>
-                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                                    Continuous physical SI units (Volume, Weight, Length, Area, Time, Count)
-                                </p>
-                            </div>
-                        </div>
+            {/* ─── Units Registry (Toggle Switch: Physical Metrics / Packaging) ─── */}
+            <div className="bg-white dark:bg-[#161b22] p-3.5 rounded-xl border border-gray-200 dark:border-gh-border shadow-xs space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Segmented Toggle Switch */}
+                    <div className="inline-flex items-center bg-gray-100 dark:bg-white/5 p-0.5 rounded-lg border border-gray-200 dark:border-white/10 text-xs font-semibold shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setRegistryTab('metric')}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition cursor-pointer ${
+                                registryTab === 'metric'
+                                    ? 'bg-white dark:bg-[#161b22] text-blue-600 dark:text-blue-400 shadow-xs font-bold'
+                                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                            }`}
+                        >
+                            <Scale size={13} />
+                            <span>Physical Metric Dimensions</span>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 leading-none">
+                                {filteredMetricUnits.length}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setRegistryTab('packaging')}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md transition cursor-pointer ${
+                                registryTab === 'packaging'
+                                    ? 'bg-white dark:bg-[#161b22] text-purple-600 dark:text-purple-400 shadow-xs font-bold'
+                                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                            }`}
+                        >
+                            <Package size={13} />
+                            <span>Packaging &amp; Trade Measures</span>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 leading-none">
+                                {filteredPackagingUnits.length}
+                            </span>
+                        </button>
+                    </div>
 
-                        {canWrite && (
+                    {/* Search & Filter Controls */}
+                    <div className="flex flex-1 items-center gap-2 min-w-[220px]">
+                        <div className="relative flex-1 min-w-0">
+                            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                                type="text"
+                                value={registryTab === 'metric' ? metricSearch : packagingSearch}
+                                onChange={(e) =>
+                                    registryTab === 'metric'
+                                        ? setMetricSearch(e.target.value)
+                                        : setPackagingSearch(e.target.value)
+                                }
+                                placeholder={
+                                    registryTab === 'metric'
+                                        ? 'Filter metric units by code or name...'
+                                        : 'Filter packaging units by code or container name...'
+                                }
+                                className={`w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 ${
+                                    registryTab === 'metric' ? 'focus:ring-blue-500' : 'focus:ring-purple-500'
+                                }`}
+                            />
+                        </div>
+                        {registryTab === 'metric' ? (
+                            <FilterPopover
+                                label="Filter"
+                                title="Filter metric units"
+                                align="right"
+                                activeCount={(metricCategoryFilter !== 'all' ? 1 : 0) + (metricScopeFilter !== 'all' ? 1 : 0)}
+                                onReset={() => {
+                                    setMetricCategoryFilter('all');
+                                    setMetricScopeFilter('all');
+                                }}
+                                fields={[
+                                    {
+                                        key: 'category',
+                                        label: 'Dimension',
+                                        multiple: false,
+                                        searchable: false,
+                                        defaultValue: 'all',
+                                        options: [
+                                            { value: 'all', label: 'All Dimensions' },
+                                            { value: 'volume', label: 'Volume' },
+                                            { value: 'weight', label: 'Weight / Mass' },
+                                            { value: 'length', label: 'Length / Distance' },
+                                            { value: 'area', label: 'Area / Surface' },
+                                            { value: 'time', label: 'Time / Duration' },
+                                            { value: 'count', label: 'Count / Quantity' }
+                                        ],
+                                        selected: metricCategoryFilter,
+                                        onSelect: setMetricCategoryFilter,
+                                        onClear: () => setMetricCategoryFilter('all')
+                                    },
+                                    {
+                                        key: 'scope',
+                                        label: 'Scope',
+                                        multiple: false,
+                                        searchable: false,
+                                        defaultValue: 'all',
+                                        options: [
+                                            { value: 'all', label: 'All Scopes' },
+                                            { value: 'system', label: 'System' },
+                                            { value: 'custom', label: 'Custom' }
+                                        ],
+                                        selected: metricScopeFilter,
+                                        onSelect: setMetricScopeFilter,
+                                        onClear: () => setMetricScopeFilter('all')
+                                    }
+                                ]}
+                            />
+                        ) : (
+                            <FilterPopover
+                                label="Filter"
+                                title="Filter packaging units"
+                                align="right"
+                                activeCount={packagingScopeFilter !== 'all' ? 1 : 0}
+                                onReset={() => setPackagingScopeFilter('all')}
+                                fields={[
+                                    {
+                                        key: 'scope',
+                                        label: 'Scope',
+                                        multiple: false,
+                                        searchable: false,
+                                        defaultValue: 'all',
+                                        options: [
+                                            { value: 'all', label: 'All Scopes' },
+                                            { value: 'system', label: 'System' },
+                                            { value: 'custom', label: 'Custom' }
+                                        ],
+                                        selected: packagingScopeFilter,
+                                        onSelect: setPackagingScopeFilter,
+                                        onClear: () => setPackagingScopeFilter('all')
+                                    }
+                                ]}
+                            />
+                        )}
+                    </div>
+
+                    {canWrite && (
+                        registryTab === 'metric' ? (
                             <button
                                 type="button"
                                 onClick={openCreatePhysicalUnit}
-                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
+                                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
                             >
-                                <Plus size={14} />
+                                <Plus size={13} />
                                 Add Metric Unit
                             </button>
-                        )}
-                    </div>
-
-                    {/* Category Filter Pills & Search */}
-                    <div className="space-y-2 pt-1">
-                        <div className="flex flex-wrap gap-1">
-                            {['all', 'volume', 'weight', 'length', 'area', 'time', 'count'].map((cat) => (
-                                <button
-                                    key={cat}
-                                    type="button"
-                                    onClick={() => setMetricCategoryFilter(cat)}
-                                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer capitalize ${
-                                        metricCategoryFilter === cat
-                                            ? 'bg-blue-600 text-white'
-                                            : 'bg-gray-100 text-gray-600 dark:bg-gh-subtle dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gh-hover'
-                                    }`}
-                                >
-                                    {cat === 'all' ? 'All Metrics' : CATEGORY_CONFIG[cat]?.label?.split(' ')[0] || cat}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className="relative">
-                            <Search size={14} className="absolute left-2.5 top-2.5 text-gray-400" />
-                            <input
-                                type="text"
-                                value={metricSearch}
-                                onChange={(e) => setMetricSearch(e.target.value)}
-                                placeholder="Filter metric units by code or name..."
-                                className="w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
-                        </div>
-                    </div>
-
-                    {isLoading ? (
-                        <div className="flex flex-col items-center justify-center py-10 text-gray-400">
-                            <Loader2 size={20} className="animate-spin mb-2 text-blue-500" />
-                            <span className="text-xs">Loading physical metric units...</span>
-                        </div>
-                    ) : filteredMetricUnits.length === 0 ? (
-                        <div className="text-center py-10 bg-gray-50 dark:bg-gh-subtle rounded-xl border border-dashed border-gray-300 dark:border-gh-border text-gray-400 text-xs">
-                            No physical metric units match your filter.
-                        </div>
-                    ) : (
-                        <div className="border border-gray-200 dark:border-gh-border rounded-xl overflow-hidden">
-                            <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
-                                <table className="w-full text-xs text-left">
-                                    <thead className="bg-gray-50/80 dark:bg-gh-subtle border-b border-gray-200 dark:border-gh-border text-gray-600 dark:text-gray-400 font-semibold uppercase sticky top-0 z-10">
-                                        <tr>
-                                            <th className="py-2 px-3 font-mono">Code</th>
-                                            <th className="py-2 px-3">Name</th>
-                                            <th className="py-2 px-3">Dimension</th>
-                                            <th className="py-2 px-3">Symbol</th>
-                                            <th className="py-2 px-3">Base Ratio</th>
-                                            <th className="py-2 px-3 text-right">Scope / Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
-                                        {filteredMetricUnits.map((u) => {
-                                            const catBase = CATEGORY_CONFIG[u.category]?.baseCode || 'base';
-                                            const isBase = Number(u.is_base) === 1;
-                                            const isCustom = u.org_id !== null && u.org_id !== undefined;
-
-                                            return (
-                                                <tr key={u.id} className="hover:bg-gray-50/60 dark:hover:bg-gh-hover/30">
-                                                    <td className="py-2 px-3 font-mono font-bold text-blue-600 dark:text-blue-400">
-                                                        {u.code}
-                                                    </td>
-                                                    <td className="py-2 px-3 font-medium text-gray-900 dark:text-gray-100">
-                                                        {u.name}
-                                                    </td>
-                                                    <td className="py-2 px-3 capitalize">
-                                                        <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-gh-subtle text-gray-700 dark:text-gray-300">
-                                                            {u.category || '—'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="py-2 px-3 font-mono text-gray-600 dark:text-gray-400">
-                                                        {u.symbol || u.code}
-                                                    </td>
-                                                    <td className="py-2 px-3 font-mono text-gray-700 dark:text-gray-300 text-xs">
-                                                        {isBase ? (
-                                                            <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                                                Base (1.0)
-                                                            </span>
-                                                        ) : (
-                                                            <span>1 {u.code} = {Number(u.to_base_factor)} {catBase}</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="py-2 px-3 text-right whitespace-nowrap">
-                                                        {isCustom ? (
-                                                            <div className="flex items-center justify-end gap-1">
-                                                                <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 mr-1">
-                                                                    Custom
-                                                                </span>
-                                                                {canWrite && (
-                                                                    <>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => openEditUnit(u)}
-                                                                            className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                            title="Edit Unit"
-                                                                        >
-                                                                            <Edit2 size={13} />
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setUnitToDelete(u)}
-                                                                            className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                            title="Delete Unit"
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    </>
-                                                                )}
-                                                            </div>
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1 text-[10px] text-gray-400 font-medium">
-                                                                <ShieldCheck size={11} className="text-gray-400" /> System
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    )}
-                </div>
-
-                {/* ─── Right Panel: Packaging & Trade Measures ───────────────── */}
-                <div className="bg-white dark:bg-[#161b22] p-5 rounded-xl border border-gray-200 dark:border-gh-border shadow-xs space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                            <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 shrink-0">
-                                <Package size={18} />
-                            </div>
-                            <div>
-                                <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
-                                    Packaging &amp; Trade Measures
-                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300">
-                                        {filteredPackagingUnits.length}
-                                    </span>
-                                </h3>
-                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                                    Containers, multipacks &amp; cross-category trade units (cup, bag, drum, bottle, box...)
-                                </p>
-                            </div>
-                        </div>
-
-                        {canWrite && (
+                        ) : (
                             <button
                                 type="button"
                                 onClick={openCreatePackagingUnit}
-                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
+                                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-xs cursor-pointer shrink-0"
                             >
-                                <Plus size={14} />
+                                <Plus size={13} />
                                 Add Packaging Unit
                             </button>
-                        )}
-                    </div>
-
-                    {/* Explanatory Info Card */}
-                    <div className="p-2.5 rounded-lg bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-900/40 text-[11px] text-purple-900 dark:text-purple-300 leading-relaxed flex items-start gap-2">
-                        <Info size={14} className="text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
-                        <span>
-                            <strong>Packaging Units</strong> represent trade containers or multi-packs. Their material-specific capacity (e.g. <em>1 cup = 250 ml</em>, <em>1 bag = 50 kg</em>) is defined per resource under <strong>Resource Details &rarr; Packaging Conversions</strong>.
-                        </span>
-                    </div>
-
-                    {/* Search bar */}
-                    <div className="relative pt-1">
-                        <Search size={14} className="absolute left-2.5 top-3 text-gray-400" />
-                        <input
-                            type="text"
-                            value={packagingSearch}
-                            onChange={(e) => setPackagingSearch(e.target.value)}
-                            placeholder="Filter packaging units by code or container name..."
-                            className="w-full pl-8 pr-3 py-1.5 text-xs border rounded-lg bg-gray-50 dark:bg-gh-subtle border-gray-300 dark:border-gh-border text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-purple-500"
-                        />
-                    </div>
-
-                    {isLoading ? (
-                        <div className="flex flex-col items-center justify-center py-10 text-gray-400">
-                            <Loader2 size={20} className="animate-spin mb-2 text-purple-500" />
-                            <span className="text-xs">Loading packaging units...</span>
-                        </div>
-                    ) : filteredPackagingUnits.length === 0 ? (
-                        <div className="text-center py-10 bg-gray-50 dark:bg-gh-subtle rounded-xl border border-dashed border-gray-300 dark:border-gh-border text-gray-400 text-xs">
-                            No packaging units match your search.
-                        </div>
-                    ) : (
-                        <div className="border border-gray-200 dark:border-gh-border rounded-xl overflow-hidden">
-                            <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
-                                <table className="w-full text-xs text-left">
-                                    <thead className="bg-gray-50/80 dark:bg-gh-subtle border-b border-gray-200 dark:border-gh-border text-gray-600 dark:text-gray-400 font-semibold uppercase sticky top-0 z-10">
-                                        <tr>
-                                            <th className="py-2 px-3 font-mono">Code</th>
-                                            <th className="py-2 px-3">Name</th>
-                                            <th className="py-2 px-3">Registry Ratio</th>
-                                            <th className="py-2 px-3">Symbol</th>
-                                            <th className="py-2 px-3 text-right">Scope / Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-200 dark:divide-gh-border">
-                                        {filteredPackagingUnits.map((u) => {
-                                            const isCustom = u.org_id !== null && u.org_id !== undefined;
-
-                                            return (
-                                                <tr key={u.id} className="hover:bg-gray-50/60 dark:hover:bg-gh-hover/30">
-                                                    <td className="py-2 px-3 font-mono font-bold text-purple-600 dark:text-purple-400">
-                                                        {u.code}
-                                                    </td>
-                                                    <td className="py-2 px-3 font-medium text-gray-900 dark:text-gray-100">
-                                                        {u.name}
-                                                    </td>
-                                                    <td className="py-2 px-3 font-mono text-gray-600 dark:text-gray-300 text-xs">
-                                                        1 {u.code} = {Number(u.to_base_factor || 1)} count
-                                                    </td>
-                                                    <td className="py-2 px-3 font-mono text-gray-600 dark:text-gray-400">
-                                                        {u.symbol || u.code}
-                                                    </td>
-                                                    <td className="py-2 px-3 text-right whitespace-nowrap">
-                                                        {isCustom ? (
-                                                            <div className="flex items-center justify-end gap-1">
-                                                                <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 mr-1">
-                                                                    Custom
-                                                                </span>
-                                                                {canWrite && (
-                                                                    <>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => openEditUnit(u)}
-                                                                            className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                            title="Edit Unit"
-                                                                        >
-                                                                            <Edit2 size={13} />
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => setUnitToDelete(u)}
-                                                                            className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
-                                                                            title="Delete Unit"
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    </>
-                                                                )}
-                                                            </div>
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1 text-[10px] text-gray-400 font-medium">
-                                                                <ShieldCheck size={11} className="text-gray-400" /> System
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                        )
                     )}
                 </div>
+
+                {registryTab === 'metric' ? (
+                        <CustomTable
+                            columns={metricColumns}
+                            isLoading={isLoading}
+                            loadingText="Loading physical metric units..."
+                            skeletonRows={8}
+                            isEmpty={filteredMetricUnits.length === 0}
+                            emptyText="No physical metric units match your filter."
+                            emptyColSpan={metricColumns.length}
+                            stickyHeader={true}
+                            density="compact"
+                            bordered={true}
+                            containerClassName="max-h-[540px] overflow-auto"
+                            minWidth={680}
+                            storageKey="mano_units_metric_widths_v1"
+                        >
+                            {filteredMetricUnits.map((u) => {
+                                const catBase = CATEGORY_CONFIG[u.category]?.baseCode || 'base';
+                                const isBase = Number(u.is_base) === 1;
+                                const isCustom = u.org_id !== null && u.org_id !== undefined;
+
+                                return (
+                                    <tr key={u.id} className="hover:bg-gray-50/60 dark:hover:bg-gh-hover/30 group">
+                                        <td className="py-1.5 px-2.5 font-mono font-bold text-blue-600 dark:text-blue-400">
+                                            {u.code}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 font-medium text-gray-900 dark:text-gray-100">
+                                            {u.name}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 capitalize">
+                                            <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-gh-subtle text-gray-700 dark:text-gray-300">
+                                                {u.category || '—'}
+                                            </span>
+                                        </td>
+                                        <td className="py-1.5 px-2.5 font-mono text-gray-600 dark:text-gray-400">
+                                            {u.symbol || u.code}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 font-mono text-gray-700 dark:text-gray-300 text-xs">
+                                            {isBase ? (
+                                                <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                                    Base (1.0)
+                                                </span>
+                                            ) : (
+                                                <span>1 {u.code} = {Number(u.to_base_factor)} {catBase}</span>
+                                            )}
+                                        </td>
+                                        <td className="sticky right-0 z-[1] py-1.5 px-2.5 text-right whitespace-nowrap transition-colors bg-white dark:bg-[#161b22] group-hover:bg-gray-50 dark:group-hover:bg-[#1a2029] shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)]">
+                                            {isCustom ? (
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 mr-1">
+                                                        Custom
+                                                    </span>
+                                                    {canWrite && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEditUnit(u)}
+                                                                className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Edit Unit"
+                                                            >
+                                                                <Edit2 size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setUnitToDelete(u)}
+                                                                className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Delete Unit"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 text-[10px] text-gray-400 font-medium">
+                                                    <ShieldCheck size={11} className="text-gray-400" /> System
+                                                </span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </CustomTable>
+                ) : (
+                        <CustomTable
+                            columns={packagingColumns}
+                            isLoading={isLoading}
+                            loadingText="Loading packaging units..."
+                            skeletonRows={8}
+                            isEmpty={filteredPackagingUnits.length === 0}
+                            emptyText="No packaging units match your search."
+                            emptyColSpan={packagingColumns.length}
+                            stickyHeader={true}
+                            density="compact"
+                            bordered={true}
+                            containerClassName="max-h-[540px] overflow-auto"
+                            minWidth={580}
+                            storageKey="mano_units_packaging_widths_v1"
+                        >
+                            {filteredPackagingUnits.map((u) => {
+                                const isCustom = u.org_id !== null && u.org_id !== undefined;
+
+                                return (
+                                    <tr key={u.id} className="hover:bg-gray-50/60 dark:hover:bg-gh-hover/30 group">
+                                        <td className="py-1.5 px-2.5 font-mono font-bold text-purple-600 dark:text-purple-400">
+                                            {u.code}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 font-medium text-gray-900 dark:text-gray-100">
+                                            {u.name}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 font-mono text-gray-600 dark:text-gray-300 text-xs">
+                                            1 {u.code} = {Number(u.to_base_factor || 1)} count
+                                        </td>
+                                        <td className="py-1.5 px-2.5 font-mono text-gray-600 dark:text-gray-400">
+                                            {u.symbol || u.code}
+                                        </td>
+                                        <td className="sticky right-0 z-[1] py-1.5 px-2.5 text-right whitespace-nowrap transition-colors bg-white dark:bg-[#161b22] group-hover:bg-gray-50 dark:group-hover:bg-[#1a2029] shadow-[-1px_0_0_0_rgba(229,231,235,0.9),-4px_0_8px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-1px_0_0_0_rgba(255,255,255,0.08),-4px_0_8px_-4px_rgba(0,0,0,0.35)]">
+                                            {isCustom ? (
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 mr-1">
+                                                        Custom
+                                                    </span>
+                                                    {canWrite && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEditUnit(u)}
+                                                                className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Edit Unit"
+                                                            >
+                                                                <Edit2 size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setUnitToDelete(u)}
+                                                                className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-gray-100 dark:hover:bg-gh-hover transition-colors cursor-pointer"
+                                                                title="Delete Unit"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 text-[10px] text-gray-400 font-medium">
+                                                    <ShieldCheck size={11} className="text-gray-400" /> System
+                                                </span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </CustomTable>
+                )}
             </div>
 
             {/* Create/Edit Unit Modal */}

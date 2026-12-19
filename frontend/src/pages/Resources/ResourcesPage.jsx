@@ -134,7 +134,7 @@ export default function CatalogPage() {
                 style={{ display: activeTab === 'units' ? 'flex' : 'none' }}
             >
                 <CatalogToolbar viewToggle={viewToggle} />
-                <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 pb-16">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
                     <UnitsTab
                         units={units}
                         canWrite={canWrite}

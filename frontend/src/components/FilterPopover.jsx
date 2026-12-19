@@ -302,6 +302,7 @@ export const buildCatalogFilterProps = ({
     const selectedSyncStatuses = filters?.syncStatuses || [];
 
     const activeCount =
+        selectedCategories.length +
         selectedUnits.length +
         (isResources ? selectedKinds.length + selectedRateStatuses.length : 0) +
         (scope === 'project' ? selectedSyncStatuses.length : 0) +
@@ -316,6 +317,17 @@ export const buildCatalogFilterProps = ({
     };
 
     const multiConfigs = [
+        {
+            key: 'categories',
+            label: 'Category',
+            options: categoryOptions.map((c) => ({ value: c.value, label: c.label })),
+            searchable: true,
+            menuMaxHeightClass: 'max-h-60',
+            placeholder: 'All Categories',
+            searchPlaceholder: 'Search category...',
+            emptyLabel: 'No categories found',
+            noMatchLabel: 'No matching categories'
+        },
         ...(isResources
             ? [
                   {
@@ -332,10 +344,12 @@ export const buildCatalogFilterProps = ({
             key: 'units',
             label: isResources ? 'Base Unit' : 'Output Unit',
             options: unitOptions,
-            searchable: false,
+            searchable: true,
             menuMaxHeightClass: 'max-h-60',
             placeholder: 'All Units',
-            emptyLabel: 'No units found'
+            searchPlaceholder: 'Search unit...',
+            emptyLabel: 'No units found',
+            noMatchLabel: 'No matching units'
         },
         ...(isResources
             ? [
@@ -368,14 +382,6 @@ export const buildCatalogFilterProps = ({
         title: resolvedTitle,
         align: 'right',
         activeCount,
-        showActiveCount: false,
-        hasActiveFilters: activeCount > 0 || selectedCategories.length > 0,
-        checklistTitle: 'Categories',
-        checklistOptions: categoryOptions.map((c) => ({ key: c.value, label: c.label })),
-        selectedChecklistKeys: selectedCategories,
-        onToggleChecklist: (val) => toggleKey('categories', val),
-        onResetChecklist: () => clearKey('categories'),
-        checklistResetDisabled: selectedCategories.length === 0,
         onReset: () => {
             setFilters?.({ ...DEFAULT_CATALOG_FILTERS });
             onStatusChange?.('active');

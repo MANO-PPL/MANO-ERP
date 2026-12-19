@@ -1287,15 +1287,14 @@ const InteractionsPage = () => {
                 type="button"
                 onClick={() => handleBulkActionButton(actionMode)}
                 disabled={isBusy || isAwaitingSelection}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${
-                    isBusy
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${isBusy
                         ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 cursor-wait'
                         : hasSelection
                             ? `${activeCls} active:scale-[0.98] cursor-pointer`
                             : isAwaitingSelection
                                 ? 'bg-gray-100 dark:bg-white/5 text-gray-400 dark:text-gray-500 cursor-not-allowed border border-gray-200 dark:border-white/10'
                                 : `${idleCls} cursor-pointer`
-                }`}
+                    }`}
                 title={
                     !isCurrent
                         ? `Select interactions to ${actionMode}`
@@ -1332,25 +1331,25 @@ const InteractionsPage = () => {
     const interactionColumns = [
         ...(bulkActionMode
             ? [
-                  {
-                      key: 'select',
-                      resizable: false,
-                      width: 40,
-                      minWidth: 40,
-                      headerClassName: 'w-10 text-center',
-                      label: (
-                          <input
-                              type="checkbox"
-                              checked={allVisibleSelected}
-                              onChange={toggleSelectAll}
-                              className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
-                              aria-label="Select all interactions"
-                          />
-                      )
-                  }
-              ]
+                {
+                    key: 'select',
+                    resizable: false,
+                    width: 40,
+                    minWidth: 40,
+                    headerClassName: 'w-10 text-center',
+                    label: (
+                        <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            onChange={toggleSelectAll}
+                            className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
+                            aria-label="Select all interactions"
+                        />
+                    )
+                }
+            ]
             : []),
-        { key: 'sno', label: 'S.No.', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
+        { key: 'sno', label: 'S.NO', resizable: false, width: 56, minWidth: 56, headerClassName: 'w-14 text-center' },
         {
             key: 'contact_name',
             width: 215,
@@ -1581,230 +1580,230 @@ const InteractionsPage = () => {
                 storageKey="mano_interactions_table_widths_v1"
             >
                 {interactions.map((item, idx) => {
-                                    const isExpanded = expandedId === item.id;
-                                    const isSelected = selectedIds.has(item.id);
-                                    const followUp = getFollowUpStatus(item.follow_up_date);
-                                    const colSpan = 7 + (bulkActionMode ? 1 : 0) + (canWriteAny ? 1 : 0);
-                                    const serialNumber = startIndex + idx + 1;
-                                    const rowIsVendor = isVendorCategory(item.contact_category);
-                                    const canWriteRow = rowIsVendor ? canWriteVendors : canWriteClients;
+                    const isExpanded = expandedId === item.id;
+                    const isSelected = selectedIds.has(item.id);
+                    const followUp = getFollowUpStatus(item.follow_up_date);
+                    const colSpan = 7 + (bulkActionMode ? 1 : 0) + (canWriteAny ? 1 : 0);
+                    const serialNumber = startIndex + idx + 1;
+                    const rowIsVendor = isVendorCategory(item.contact_category);
+                    const canWriteRow = rowIsVendor ? canWriteVendors : canWriteClients;
 
-                                    return (
-                                        <React.Fragment key={item.id}>
-                                            <tr
-                                                onClick={() => {
-                                                    if (bulkActionMode) {
-                                                        toggleSelectRow(item.id);
-                                                    } else if (item.remarks) {
-                                                        setExpandedId(isExpanded ? null : item.id);
+                    return (
+                        <React.Fragment key={item.id}>
+                            <tr
+                                onClick={() => {
+                                    if (bulkActionMode) {
+                                        toggleSelectRow(item.id);
+                                    } else if (item.remarks) {
+                                        setExpandedId(isExpanded ? null : item.id);
+                                    }
+                                }}
+                                className={`transition-colors ${isSelected && bulkActionMode
+                                    ? 'bg-blue-50/60 dark:bg-blue-900/15 cursor-pointer'
+                                    : item.remarks || bulkActionMode
+                                        ? 'hover:bg-gray-50/70 dark:hover:bg-white/[0.02] cursor-pointer'
+                                        : 'hover:bg-gray-50/70 dark:hover:bg-white/[0.02]'
+                                    }`}
+                                title={
+                                    bulkActionMode
+                                        ? 'Click to select'
+                                        : item.remarks
+                                            ? isExpanded
+                                                ? 'Click to collapse'
+                                                : 'Click to view full description'
+                                            : ''
+                                }
+                            >
+                                {bulkActionMode && (
+                                    <td
+                                        className="px-3 py-2.5 text-center"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={isSelected}
+                                            onChange={() => toggleSelectRow(item.id)}
+                                            className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
+                                            aria-label={`Select interaction ${item.id}`}
+                                        />
+                                    </td>
+                                )}
+
+                                {/* S.NO */}
+                                <td className="px-3 py-2.5 text-center tabular-nums text-gray-400 dark:text-gray-500 font-medium">
+                                    {serialNumber}
+                                </td>
+
+                                {/* Client / Vendor Name */}
+                                <td className="px-3 py-2.5 align-top" onClick={(e) => e.stopPropagation()}>
+                                    <div className="min-w-0">
+                                        <div className="flex items-start gap-1.5 min-w-0">
+                                            {item.contact_id ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        navigate(
+                                                            `/vendor-client-list?tab=${rowIsVendor ? 'vendor' : 'client'}&detail=${item.contact_id}`
+                                                        )
                                                     }
-                                                }}
-                                                className={`transition-colors ${isSelected && bulkActionMode
-                                                    ? 'bg-blue-50/60 dark:bg-blue-900/15 cursor-pointer'
-                                                    : item.remarks || bulkActionMode
-                                                        ? 'hover:bg-gray-50/70 dark:hover:bg-white/[0.02] cursor-pointer'
-                                                        : 'hover:bg-gray-50/70 dark:hover:bg-white/[0.02]'
-                                                    }`}
-                                                title={
-                                                    bulkActionMode
-                                                        ? 'Click to select'
-                                                        : item.remarks
-                                                            ? isExpanded
-                                                                ? 'Click to collapse'
-                                                                : 'Click to view full description'
-                                                            : ''
-                                                }
-                                            >
-                                                {bulkActionMode && (
-                                                    <td
-                                                        className="px-3 py-2.5 text-center"
-                                                        onClick={(e) => e.stopPropagation()}
-                                                    >
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={isSelected}
-                                                            onChange={() => toggleSelectRow(item.id)}
-                                                            className="rounded border-gray-300 dark:border-white/20 cursor-pointer"
-                                                            aria-label={`Select interaction ${item.id}`}
-                                                        />
-                                                    </td>
-                                                )}
-
-                                                {/* S.No. */}
-                                                <td className="px-3 py-2.5 text-center tabular-nums text-gray-400 dark:text-gray-500 font-medium">
-                                                    {serialNumber}
-                                                </td>
-
-                                                {/* Client / Vendor Name */}
-                                                <td className="px-3 py-2.5 align-top" onClick={(e) => e.stopPropagation()}>
-                                                    <div className="min-w-0">
-                                                        <div className="flex items-start gap-1.5 min-w-0">
-                                                            {item.contact_id ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        navigate(
-                                                                            `/vendor-client-list?tab=${rowIsVendor ? 'vendor' : 'client'}&detail=${item.contact_id}`
-                                                                        )
-                                                                    }
-                                                                    className="min-w-0 font-semibold text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline leading-snug whitespace-normal break-words [overflow-wrap:anywhere] text-left cursor-pointer transition-colors"
-                                                                    title={`View details for ${item.contact_name || ''}`}
-                                                                >
-                                                                    {item.contact_name || '—'}
-                                                                </button>
-                                                            ) : (
-                                                                <p
-                                                                    className="min-w-0 font-semibold text-gray-900 dark:text-white leading-snug whitespace-normal break-words [overflow-wrap:anywhere]"
-                                                                    title={item.contact_name || ''}
-                                                                >
-                                                                    {item.contact_name || '—'}
-                                                                </p>
-                                                            )}
-                                                            {item.status === 'archived' && (
-                                                                <span className="px-1.5 py-0.5 mt-0.5 rounded text-[9px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20 shrink-0">
-                                                                    Archived
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-snug mt-0.5 whitespace-normal break-words [overflow-wrap:anywhere]">
-                                                            {rowIsVendor ? item.contact_category || 'Vendor' : 'Client'}
-                                                        </p>
-                                                    </div>
-                                                </td>
-
-                                                {/* Type */}
-                                                <td className="px-3 py-2.5 align-top whitespace-normal break-words leading-snug">
-                                                    <span className="font-semibold text-gray-900 dark:text-gray-100">
-                                                        {item.type}
-                                                    </span>
-                                                </td>
-
-                                                {/* Date */}
-                                                <td className="px-3 py-2.5 align-top whitespace-normal leading-snug text-gray-500 dark:text-gray-400">
-                                                    {item.interaction_date
-                                                        ? new Date(item.interaction_date).toLocaleDateString('en-GB', {
-                                                            day: '2-digit',
-                                                            month: 'short',
-                                                            year: 'numeric'
-                                                        })
-                                                        : '—'}
-                                                </td>
-
-                                                {/* Description */}
-                                                <td className="px-3 py-2.5 align-top text-gray-700 dark:text-gray-300 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]" title={item.remarks || ''}>
-                                                    {item.remarks || <span className="text-gray-400 italic">No description</span>}
-                                                </td>
-
-                                                {/* Follow-up (clickable to open Log Follow-up popup) */}
-                                                <td className="px-3 py-2.5 align-top whitespace-normal" onClick={(e) => e.stopPropagation()}>
-                                                    {followUp ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => openFollowUpModal(e, item)}
-                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer hover:opacity-85 transition ${followUp.color}`}
-                                                            title={`${followUp.label} — Click to log follow-up`}
-                                                        >
-                                                            <Clock size={10} className="shrink-0" />
-                                                            <span>
-                                                                {new Date(item.follow_up_date).toLocaleDateString('en-GB', {
-                                                                    day: '2-digit',
-                                                                    month: 'short'
-                                                                })}
-                                                            </span>
-                                                        </button>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => openFollowUpModal(e, item)}
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer transition"
-                                                            title="Click to log follow-up"
-                                                        >
-                                                            <CalendarClock size={11} />
-                                                            <span>Log follow-up</span>
-                                                        </button>
-                                                    )}
-                                                </td>
-
-                                                {/* By */}
-                                                <td
-                                                    className="px-3 py-2.5 align-top leading-snug whitespace-normal break-words [overflow-wrap:anywhere] text-gray-500 dark:text-gray-400"
-                                                    title={item.interacted_by_name || 'System'}
+                                                    className="min-w-0 font-semibold text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline leading-snug whitespace-normal break-words [overflow-wrap:anywhere] text-left cursor-pointer transition-colors"
+                                                    title={`View details for ${item.contact_name || ''}`}
                                                 >
-                                                    {item.interacted_by_name || 'System'}
-                                                </td>
-
-                                                {/* Actions (Archive / Restore & Delete) */}
-                                                {canWriteAny && (
-                                                    <td className="px-3 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
-                                                        <div className="inline-flex items-center justify-center gap-1">
-                                                            {canWriteRow ? (
-                                                                [item.status === 'archived' ? 'restore' : 'archive', 'delete'].map((type) => {
-                                                                    const { label, Icon, hoverCls } = INTERACTION_ACTION_META[type];
-                                                                    return (
-                                                                        <button
-                                                                            key={type}
-                                                                            type="button"
-                                                                            onClick={() => setPendingAction({ type, row: item })}
-                                                                            className={`p-1.5 rounded-lg text-gray-500 dark:text-gray-400 transition cursor-pointer ${hoverCls}`}
-                                                                            title={label}
-                                                                            aria-label={`${label} interaction ${item.id}`}
-                                                                        >
-                                                                            <Icon size={14} />
-                                                                        </button>
-                                                                    );
-                                                                })
-                                                            ) : (
-                                                                <span className="text-gray-300 dark:text-gray-700">—</span>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                )}
-                                            </tr>
-
-                                            {isExpanded && item.remarks && (
-                                                <tr className="bg-blue-50/25 dark:bg-blue-500/[0.03]">
-                                                    <td colSpan={colSpan} className="py-2.5 px-4 text-xs border-b border-gray-100 dark:border-white/5">
-                                                        <div className="flex items-start justify-between gap-3">
-                                                            <div className="space-y-1 min-w-0 flex-1">
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                                                                        Full Description / Remarks
-                                                                    </span>
-                                                                    {item.follow_up_date && (
-                                                                        <span
-                                                                            className={`text-[10px] font-semibold ${followUp?.type === 'passed'
-                                                                                ? 'text-rose-600 dark:text-rose-400'
-                                                                                : followUp?.type === 'urgent'
-                                                                                    ? 'text-amber-600 dark:text-amber-400'
-                                                                                    : 'text-emerald-600 dark:text-emerald-400'
-                                                                                }`}
-                                                                        >
-                                                                            • Follow-up:{' '}
-                                                                            {new Date(item.follow_up_date).toLocaleDateString()} (
-                                                                            {followUp?.label})
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                                <p className="text-xs text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">
-                                                                    {item.remarks}
-                                                                </p>
-                                                            </div>
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setExpandedId(null);
-                                                                }}
-                                                                className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer p-0.5"
-                                                            >
-                                                                ✕
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
+                                                    {item.contact_name || '—'}
+                                                </button>
+                                            ) : (
+                                                <p
+                                                    className="min-w-0 font-semibold text-gray-900 dark:text-white leading-snug whitespace-normal break-words [overflow-wrap:anywhere]"
+                                                    title={item.contact_name || ''}
+                                                >
+                                                    {item.contact_name || '—'}
+                                                </p>
                                             )}
-                                        </React.Fragment>
-                                    );
+                                            {item.status === 'archived' && (
+                                                <span className="px-1.5 py-0.5 mt-0.5 rounded text-[9px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20 shrink-0">
+                                                    Archived
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-[10px] text-gray-400 dark:text-gray-500 leading-snug mt-0.5 whitespace-normal break-words [overflow-wrap:anywhere]">
+                                            {rowIsVendor ? item.contact_category || 'Vendor' : 'Client'}
+                                        </p>
+                                    </div>
+                                </td>
+
+                                {/* Type */}
+                                <td className="px-3 py-2.5 align-top whitespace-normal break-words leading-snug">
+                                    <span className="font-semibold text-gray-900 dark:text-gray-100">
+                                        {item.type}
+                                    </span>
+                                </td>
+
+                                {/* Date */}
+                                <td className="px-3 py-2.5 align-top whitespace-normal leading-snug text-gray-500 dark:text-gray-400">
+                                    {item.interaction_date
+                                        ? new Date(item.interaction_date).toLocaleDateString('en-GB', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric'
+                                        })
+                                        : '—'}
+                                </td>
+
+                                {/* Description */}
+                                <td className="px-3 py-2.5 align-top text-gray-700 dark:text-gray-300 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]" title={item.remarks || ''}>
+                                    {item.remarks || <span className="text-gray-400 italic">No description</span>}
+                                </td>
+
+                                {/* Follow-up (clickable to open Log Follow-up popup) */}
+                                <td className="px-3 py-2.5 align-top whitespace-normal" onClick={(e) => e.stopPropagation()}>
+                                    {followUp ? (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => openFollowUpModal(e, item)}
+                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer hover:opacity-85 transition ${followUp.color}`}
+                                            title={`${followUp.label} — Click to log follow-up`}
+                                        >
+                                            <Clock size={10} className="shrink-0" />
+                                            <span>
+                                                {new Date(item.follow_up_date).toLocaleDateString('en-GB', {
+                                                    day: '2-digit',
+                                                    month: 'short'
+                                                })}
+                                            </span>
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => openFollowUpModal(e, item)}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer transition"
+                                            title="Click to log follow-up"
+                                        >
+                                            <CalendarClock size={11} />
+                                            <span>Log follow-up</span>
+                                        </button>
+                                    )}
+                                </td>
+
+                                {/* By */}
+                                <td
+                                    className="px-3 py-2.5 align-top leading-snug whitespace-normal break-words [overflow-wrap:anywhere] text-gray-500 dark:text-gray-400"
+                                    title={item.interacted_by_name || 'System'}
+                                >
+                                    {item.interacted_by_name || 'System'}
+                                </td>
+
+                                {/* Actions (Archive / Restore & Delete) */}
+                                {canWriteAny && (
+                                    <td className="px-3 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
+                                        <div className="inline-flex items-center justify-center gap-1">
+                                            {canWriteRow ? (
+                                                [item.status === 'archived' ? 'restore' : 'archive', 'delete'].map((type) => {
+                                                    const { label, Icon, hoverCls } = INTERACTION_ACTION_META[type];
+                                                    return (
+                                                        <button
+                                                            key={type}
+                                                            type="button"
+                                                            onClick={() => setPendingAction({ type, row: item })}
+                                                            className={`p-1.5 rounded-lg text-gray-500 dark:text-gray-400 transition cursor-pointer ${hoverCls}`}
+                                                            title={label}
+                                                            aria-label={`${label} interaction ${item.id}`}
+                                                        >
+                                                            <Icon size={14} />
+                                                        </button>
+                                                    );
+                                                })
+                                            ) : (
+                                                <span className="text-gray-300 dark:text-gray-700">—</span>
+                                            )}
+                                        </div>
+                                    </td>
+                                )}
+                            </tr>
+
+                            {isExpanded && item.remarks && (
+                                <tr className="bg-blue-50/25 dark:bg-blue-500/[0.03]">
+                                    <td colSpan={colSpan} className="py-2.5 px-4 text-xs border-b border-gray-100 dark:border-white/5">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="space-y-1 min-w-0 flex-1">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                                                        Full Description / Remarks
+                                                    </span>
+                                                    {item.follow_up_date && (
+                                                        <span
+                                                            className={`text-[10px] font-semibold ${followUp?.type === 'passed'
+                                                                ? 'text-rose-600 dark:text-rose-400'
+                                                                : followUp?.type === 'urgent'
+                                                                    ? 'text-amber-600 dark:text-amber-400'
+                                                                    : 'text-emerald-600 dark:text-emerald-400'
+                                                                }`}
+                                                        >
+                                                            • Follow-up:{' '}
+                                                            {new Date(item.follow_up_date).toLocaleDateString()} (
+                                                            {followUp?.label})
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-xs text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">
+                                                    {item.remarks}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setExpandedId(null);
+                                                }}
+                                                className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer p-0.5"
+                                            >
+                                                ✕
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            )}
+                        </React.Fragment>
+                    );
                 })}
             </CustomTable>
 

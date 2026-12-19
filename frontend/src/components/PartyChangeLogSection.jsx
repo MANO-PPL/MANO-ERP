@@ -184,7 +184,7 @@ export default function PartyChangeLogSection({ partyId, variant = 'compact' }) 
         return (
             <CustomTable
                 columns={[
-                    { label: 'S.No.', headerClassName: 'w-14 text-center' },
+                    { label: 'S.NO', headerClassName: 'w-14 text-center' },
                     { label: 'Action', headerClassName: 'w-40' },
                     { label: 'By', headerClassName: 'w-40' },
                     { label: 'Details' },
@@ -258,12 +258,12 @@ export default function PartyChangeLogSection({ partyId, variant = 'compact' }) 
                             <td className="px-3 py-2.5 align-top text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">
                                 {log.at
                                     ? new Date(log.at).toLocaleString('en-GB', {
-                                          day: '2-digit',
-                                          month: 'short',
-                                          year: 'numeric',
-                                          hour: '2-digit',
-                                          minute: '2-digit'
-                                      })
+                                        day: '2-digit',
+                                        month: 'short',
+                                        year: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit'
+                                    })
                                     : '—'}
                             </td>
                         </tr>

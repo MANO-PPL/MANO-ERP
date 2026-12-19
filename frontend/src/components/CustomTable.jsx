@@ -60,6 +60,7 @@ export default function CustomTable({
     resizable = true,
     wrapText = true,
     storageKey = '',
+    onReorderColumns = null,
     children
 }) {
     const containerRef = useRef(null);
@@ -68,6 +69,8 @@ export default function CustomTable({
 
     const [customWidths, setCustomWidths] = useState(() => readStoredWidths(storageKey));
     const [resizingKey, setResizingKey] = useState(null);
+    const [draggedColKey, setDraggedColKey] = useState(null);
+    const [dragOverColKey, setDragOverColKey] = useState(null);
     const [containerWidth, setContainerWidth] = useState(0);
 
     useEffect(() => {
@@ -255,18 +258,54 @@ export default function CustomTable({
                         {columns.map((col, idx) => {
                             const k = columnKeys[idx];
                             const isColResizable = resizable && col?.resizable !== false;
+                            const isColDraggable =
+                                Boolean(onReorderColumns) &&
+                                col?.draggable !== false &&
+                                !['select', 'sr_no', 'actions'].includes(k);
                             const hasPositionClass = /\b(sticky|fixed|absolute)\b/.test(col?.headerClassName || '');
                             const headerBorders = hasCustomWidths
                                 ? 'border-y border-gray-200 dark:border-white/10'
                                 : '';
+                            const dragCls = [
+                                isColDraggable && !resizingKey ? 'cursor-grab' : '',
+                                draggedColKey === k ? 'opacity-50' : '',
+                                dragOverColKey === k ? 'bg-blue-50/70 dark:bg-blue-500/15 ring-1 ring-inset ring-blue-400/60' : ''
+                            ].filter(Boolean).join(' ');
                             return (
                                 <th
                                     key={k}
                                     ref={(el) => {
                                         thRefs.current[k] = el;
                                     }}
+                                    draggable={isColDraggable && !resizingKey}
+                                    onDragStart={(e) => {
+                                        if (!isColDraggable || resizingKey) return;
+                                        setDraggedColKey(k);
+                                        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+                                    }}
+                                    onDragOver={(e) => {
+                                        if (isColDraggable && draggedColKey && draggedColKey !== k) {
+                                            e.preventDefault();
+                                            if (dragOverColKey !== k) setDragOverColKey(k);
+                                        }
+                                    }}
+                                    onDragLeave={() => {
+                                        if (dragOverColKey === k) setDragOverColKey(null);
+                                    }}
+                                    onDrop={(e) => {
+                                        e.preventDefault();
+                                        if (isColDraggable && draggedColKey && draggedColKey !== k) {
+                                            onReorderColumns(draggedColKey, k);
+                                        }
+                                        setDraggedColKey(null);
+                                        setDragOverColKey(null);
+                                    }}
+                                    onDragEnd={() => {
+                                        setDraggedColKey(null);
+                                        setDragOverColKey(null);
+                                    }}
                                     style={!hasCustomWidths ? col?.headerStyle : undefined}
-                                    className={`${hasPositionClass ? '' : 'relative '}select-none group/th ${headerPaddingClass} ${headerBorders} ${headerWrapClass} ${col.headerClassName || ''}`.trim()}
+                                    className={`${hasPositionClass ? '' : 'relative '}select-none group/th ${headerPaddingClass} ${headerBorders} ${headerWrapClass} ${dragCls} ${col.headerClassName || ''}`.trim()}
                                 >
                                     {isColResizable ? (
                                         <>

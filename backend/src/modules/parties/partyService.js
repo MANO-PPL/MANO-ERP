@@ -635,6 +635,7 @@ export async function listParties(orgId, query = {}, options = {}) {
 
     const ids = rows.map(r => r.id);
     const contactSummaries = await partyContactService.getContactSummariesByPartyIds(orgId, ids);
+    const interactionStats = await interactionService.getInteractionStatsByContactIds(ids);
 
     if (scopeMode === 'client') {
         const latestByContact = await interactionService.getLatestSummaryByContactIds(ids);
@@ -646,6 +647,8 @@ export async function listParties(orgId, query = {}, options = {}) {
                 return {
                     ...partyContactService.overlayPrimaryContact(c, summary?.primary),
                     contact_persons_count: summary?.count || 0,
+                    interaction_count: interactionStats[c.id]?.count || 0,
+                    last_interaction_date: interactionStats[c.id]?.last_date || null,
                     called_date: latestByContact[c.id]?.called_date || null,
                     visited_date: latestByContact[c.id]?.visited_date || null,
                     call_on_date: latestByContact[c.id]?.call_on_date || null,
@@ -670,6 +673,8 @@ export async function listParties(orgId, query = {}, options = {}) {
             return {
                 ...partyContactService.overlayPrimaryContact(v, summary?.primary),
                 contact_persons_count: summary?.count || 0,
+                interaction_count: interactionStats[v.id]?.count || 0,
+                last_interaction_date: interactionStats[v.id]?.last_date || null,
                 web_site: v.website,
                 self_remark: v.remarks,
                 job_id: v.job_nature_id,
