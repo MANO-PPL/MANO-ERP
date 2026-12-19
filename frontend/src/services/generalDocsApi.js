@@ -74,6 +74,23 @@ export const generalDocsApi = {
         const response = await api.delete(`/projects/${projectId}/parties`, { data: { pp_ids: [ppId] } });
         return response.data;
     },
+    getProjectPartyMembers: async (projectId, contactId) => {
+        const response = await api.get(`/projects/${projectId}/parties/${contactId}/members`);
+        return response.data;
+    },
+    saveProjectPartyMembers: async (projectId, contactId, personIds) => {
+        const response = await api.put(`/projects/${projectId}/parties/${contactId}/members`, {
+            person_ids: personIds
+        });
+        return response.data;
+    },
+    saveProjectPersonResponsibilities: async (projectId, personId, responsibilities) => {
+        const response = await api.patch(
+            `/projects/${projectId}/parties/persons/${personId}/responsibilities`,
+            { responsibilities }
+        );
+        return response.data;
+    },
     syncParties: async (projectId, payload) => {
         const response = await api.put(`/projects/${projectId}/parties/sync`, payload);
         return response.data;

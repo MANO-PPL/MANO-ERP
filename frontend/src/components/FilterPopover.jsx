@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Filter, ChevronDown } from 'lucide-react';
+import { Filter, ChevronDown, Search, X as SearchX } from 'lucide-react';
 import FilterMultiSelectDropdown from './FilterMultiSelectDropdown';
 
 const STATUS_OPTIONS = [
@@ -399,6 +399,125 @@ export const buildCatalogFilterProps = ({
 };
 
 /**
+ * Builds FilterPopover props for the read-only Project Directory view.
+ * Mirrors buildPartyFilterProps so the directory uses the same Filter component.
+ */
+export const buildDirectoryFilterProps = ({
+    records = [],
+    filters = {},
+    setFilters,
+    searchTerm = '',
+    setSearchTerm,
+    categoryOptions = [],
+    jobOptions = []
+}) => {
+    const filterKeys = ['category', 'job', 'company', 'contact', 'designation'];
+    const countSelected = (val) => (Array.isArray(val) ? val.length : val ? 1 : 0);
+    const activeCount =
+        filterKeys.reduce((sum, key) => sum + countSelected(filters?.[key]), 0) +
+        (String(searchTerm || '').trim() ? 1 : 0);
+
+    const toggleKey = (key, val) => {
+        setFilters?.({ ...(filters || {}), [key]: toggleArrayItem(filters?.[key], val) });
+    };
+
+    const multiField = (key, label, options, placeholder, searchPlaceholder) => ({
+        key,
+        label,
+        multiple: true,
+        searchable: true,
+        options: uniqueSorted(options, (v) => v),
+        selected: Array.isArray(filters?.[key]) ? filters[key] : [],
+        onToggle: (val) => toggleKey(key, val),
+        onClear: () => setFilters?.({ ...(filters || {}), [key]: [] }),
+        placeholder,
+        searchPlaceholder,
+        emptyLabel: `No ${label.toLowerCase()} found`,
+        noMatchLabel: `No matching ${label.toLowerCase()}`
+    });
+
+    const roles = (records || []).flatMap((r) => [
+        r?.contact_person,
+        ...(Array.isArray(r?.personnel) ? r.personnel.map((p) => p?.contact_person) : [])
+    ]);
+    const designations = (records || []).flatMap((r) => [
+        r?.designation,
+        ...(Array.isArray(r?.personnel) ? r.personnel.map((p) => p?.designation) : [])
+    ]);
+    const jobs = [
+        ...(jobOptions || []).map((j) => (typeof j === 'object' ? j?.job_name || j?.name || '' : j)),
+        ...(records || []).map((r) => r?.job_name || r?.job_nature || '')
+    ];
+
+    return {
+        label: 'Filter',
+        title: 'Filter Directory',
+        activeCount,
+        onReset: () => {
+            setFilters?.({
+                category: [], job: [], company: [], contact: [], designation: []
+            });
+            setSearchTerm?.('');
+        },
+        fields: [
+            multiField('category', 'Category', categoryOptions, 'All Categories', 'Search category...'),
+            multiField('job', 'Nature of Job', jobs, 'All Job Natures', 'Search job nature...'),
+            multiField('company', 'Company', (records || []).map((r) => r?.name), 'All Companies', 'Search company...'),
+            multiField('contact', 'Contact Person', roles, 'All Contacts', 'Search contact...'),
+            multiField('designation', 'Designation', designations, 'All Designations', 'Search designation...')
+        ]
+    };
+};
+
+/**
+ * Client-side matcher for the project directory. Contact and designation filters
+ * also inspect the company's personnel so filtering a company by a team member
+ * keeps that company row visible.
+ */
+export const matchesDirectoryFilters = (row, { filters = {}, searchTerm = '' } = {}) => {
+    const normalized = (value) => String(value ?? '').trim().toLowerCase();
+
+    const valuesFor = (field) => {
+        const out = [normalized(row?.[field])];
+        if (Array.isArray(row?.personnel)) {
+            row.personnel.forEach((person) => out.push(normalized(person?.[field])));
+        }
+        return out.filter(Boolean);
+    };
+
+    const fieldByFilterKey = {
+        category: 'category',
+        job: 'job_name',
+        company: 'name',
+        contact: 'contact_person',
+        designation: 'designation'
+    };
+
+    for (const [key, field] of Object.entries(fieldByFilterKey)) {
+        const selected = filters?.[key];
+        if (Array.isArray(selected) && selected.length > 0) {
+            const wanted = new Set(selected.map(normalized).filter(Boolean));
+            const rowValues = valuesFor(field);
+            if (!rowValues.some((value) => wanted.has(value))) return false;
+        }
+    }
+
+    const query = normalized(searchTerm);
+    if (query) {
+        const searchableFields = [
+            'name', 'category', 'job_name', 'contact_person', 'designation',
+            'responsibilities', 'telephone_no', 'email', 'address'
+        ];
+        const haystack = searchableFields
+            .flatMap(valuesFor)
+            .join(' ');
+        if (!haystack.includes(query)) return false;
+    }
+
+    return true;
+};
+
+/**
  * Shared 2-column grid FilterPopover wrapping FilterMultiSelectDropdown fields
  * with a top Reset All action.
  */
@@ -558,9 +677,40 @@ const FilterPopover = ({
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
-                            {fields.map(({ key, ...cfg }) => (
-                                <FilterMultiSelectDropdown key={key} {...cfg} />
-                            ))}
+                            {fields.map(({ key, type, ...cfg }) =>
+                                type === 'search' ? (
+                                    <div key={key} className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 truncate mb-1">
+                                            {cfg.label || 'Search'}
+                                        </p>
+                                        <div className="relative">
+                                            <Search
+                                                size={12}
+                                                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={cfg.value || ''}
+                                                onChange={(e) => cfg.onChange?.(e.target.value)}
+                                                placeholder={cfg.placeholder || 'Search...'}
+                                                className="w-full pl-7 pr-7 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-[#0d1117] text-xs text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                            />
+                                            {cfg.value && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => cfg.onChange?.('')}
+                                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 cursor-pointer"
+                                                    title="Clear search"
+                                                >
+                                                    <SearchX size={12} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <FilterMultiSelectDropdown key={key} {...cfg} />
+                                )
+                            )}
                         </div>
                     </div>
                 </div>

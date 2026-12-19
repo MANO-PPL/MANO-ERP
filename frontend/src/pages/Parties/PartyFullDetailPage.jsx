@@ -240,15 +240,34 @@ export default function PartyFullDetailPage({
         setContactEditingId(null);
         if (Array.isArray(party?.interactions)) {
             setInteractions(party.interactions);
+            setInteractionsLoading(false);
+        } else if (!isLoading && party?.id) {
+            loadInteractions();
         }
-        loadInteractions();
-    }, [party, loadInteractions]);
+    }, [party, isLoading, loadInteractions]);
 
     if (!party) {
         return (
-            <div className="flex-1 min-h-0 flex items-center justify-center bg-gray-50/50 dark:bg-gh-bg text-xs text-gray-400">
-                <Loader2 size={16} className="animate-spin text-blue-500 mr-2" />
-                <span>Loading {entityLabel.toLowerCase()} details...</span>
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 bg-gray-50/50 dark:bg-gh-bg text-xs text-gray-400">
+                {isLoading ? (
+                    <div className="flex items-center">
+                        <Loader2 size={16} className="animate-spin text-blue-500 mr-2" />
+                        <span>Loading {entityLabel.toLowerCase()} details...</span>
+                    </div>
+                ) : (
+                    <>
+                        <span>{entityLabel} details could not be loaded.</span>
+                        {onBack && (
+                            <button
+                                type="button"
+                                onClick={onBack}
+                                className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 font-semibold cursor-pointer"
+                            >
+                                Back to list
+                            </button>
+                        )}
+                    </>
+                )}
             </div>
         );
     }
@@ -1003,7 +1022,7 @@ export default function PartyFullDetailPage({
                 <div className="border-b border-gray-200 dark:border-gh-border flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-6 overflow-x-auto">
                         {[
-                            { id: 'contacts', label: `Contact Persons (${contacts.length})`, icon: Users },
+                            { id: 'contacts', label: `Team Members (${contacts.length})`, icon: Users },
                             {
                                 id: 'interactions',
                                 label: `Interactions ${interactionsLoading ? '' : `(${interactions.length})`}`,
@@ -1037,7 +1056,7 @@ export default function PartyFullDetailPage({
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer shadow-xs"
                             >
                                 <Plus size={13} />
-                                <span>Add Contact Person</span>
+                                <span>Add Team Member</span>
                             </button>
                         </div>
                     )}
@@ -1067,7 +1086,7 @@ export default function PartyFullDetailPage({
 
                 {/* Tab Content */}
                 <div className="pt-1">
-                    {/* TAB 1: CONTACT PERSONS */}
+                    {/* TAB 1: TEAM MEMBERS */}
                     {activeTab === 'contacts' && (
                         <div className="space-y-3">
                             {contactEditingId !== null && (
@@ -1078,7 +1097,7 @@ export default function PartyFullDetailPage({
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                         <input
                                             type="text"
-                                            placeholder="Contact Name *"
+                                            placeholder="Team Member Name *"
                                             value={contactForm.name}
                                             onChange={(e) => setContactForm((p) => ({ ...p, name: e.target.value }))}
                                             className="px-3 py-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-[#0d1117] text-xs"
@@ -1113,7 +1132,7 @@ export default function PartyFullDetailPage({
                                                 checked={contactForm.is_primary}
                                                 onChange={(e) => setContactForm((p) => ({ ...p, is_primary: e.target.checked }))}
                                             />
-                                            Set as Primary Contact
+                                            Set as Primary Member
                                         </label>
                                         <div className="flex items-center gap-2">
                                             <button
@@ -1128,7 +1147,7 @@ export default function PartyFullDetailPage({
                                                 disabled={contactSaving}
                                                 className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
                                             >
-                                                {contactSaving ? 'Saving...' : 'Save Contact'}
+                                                {contactSaving ? 'Saving...' : 'Save Team Member'}
                                             </button>
                                         </div>
                                     </div>
@@ -1137,18 +1156,20 @@ export default function PartyFullDetailPage({
 
                             <CustomTable
                                 columns={[
-                                    { label: 'S.NO', headerClassName: 'w-14 text-center' },
+                                    { label: 'S.NO', headerClassName: 'w-16 whitespace-nowrap text-center' },
                                     { label: 'Name' },
                                     { label: 'Designation' },
+                                    { label: 'Assigned Projects', headerClassName: 'min-w-[200px]' },
                                     { label: 'Phone' },
                                     { label: 'Email' },
                                     ...(canWrite ? [{ label: 'Actions', headerClassName: 'w-28 text-center' }] : [])
                                 ]}
                                 isEmpty={contacts.length === 0}
-                                emptyText="No contact persons recorded."
+                                emptyText="No team members recorded."
                             >
                                 {contacts.map((cp, idx) => {
                                     const cpPhone = cp.telephone_no || cp.mobile;
+                                    const memberProjects = Array.isArray(cp?.assigned_projects) ? cp.assigned_projects : [];
                                     return (
                                         <tr
                                             key={cp.id || idx}
@@ -1169,6 +1190,25 @@ export default function PartyFullDetailPage({
                                             </td>
                                             <td className="px-3 py-2.5 text-gray-700 dark:text-gray-300">
                                                 {cp.designation || <span className="text-gray-400">—</span>}
+                                            </td>
+                                            <td className="px-3 py-2.5">
+                                                {memberProjects.length > 0 ? (
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {memberProjects.map((p) => (
+                                                            <button
+                                                                key={p.id}
+                                                                type="button"
+                                                                onClick={() => navigate(`/projects/${p.id}`)}
+                                                                className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-600 hover:bg-blue-50 hover:border-blue-300 dark:border-white/10 dark:bg-white/5 dark:text-blue-400 dark:hover:bg-blue-500/10 dark:hover:border-blue-500/30 transition-colors cursor-pointer"
+                                                                title={`Open ${p.code ? `${p.code} - ${p.name}` : p.name} dashboard`}
+                                                            >
+                                                                {p.code ? `${p.code} - ${p.name}` : p.name}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-gray-400">—</span>
+                                                )}
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
                                                 {cpPhone ? (
@@ -1196,7 +1236,7 @@ export default function PartyFullDetailPage({
                                                                 type="button"
                                                                 disabled={contactSaving}
                                                                 onClick={() => handleSetPrimary(cp.id)}
-                                                                title="Set as Primary Contact"
+                                                                title="Set as Primary Member"
                                                                 className="p-1.5 rounded-md text-gray-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 cursor-pointer"
                                                             >
                                                                 <Star size={13} />
@@ -1206,7 +1246,7 @@ export default function PartyFullDetailPage({
                                                             type="button"
                                                             disabled={contactSaving}
                                                             onClick={() => startEditContact(cp)}
-                                                            title="Edit contact"
+                                                            title="Edit team member"
                                                             className="p-1.5 rounded-md text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer"
                                                         >
                                                             <Pencil size={13} />
@@ -1216,7 +1256,7 @@ export default function PartyFullDetailPage({
                                                                 type="button"
                                                                 disabled={contactSaving}
                                                                 onClick={() => handleDeleteContact(cp.id)}
-                                                                title="Delete contact"
+                                                                title="Delete team member"
                                                                 className="p-1.5 rounded-md text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
                                                             >
                                                                 <Trash2 size={13} />

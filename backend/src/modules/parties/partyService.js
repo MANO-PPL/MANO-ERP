@@ -696,8 +696,10 @@ export async function getPartyById(orgId, id, options = {}) {
     const party = hydrateCompanyInfo(rawParty);
     if (options.agentRead === true) return party;
 
-    const interactions = await interactionService.getInteractionsForContact(id);
-    const contact_persons = await partyContactService.listContactPersons(orgId, id);
+    const [interactions, contact_persons] = await Promise.all([
+        interactionService.getInteractionsForContact(id),
+        partyContactService.listContactPersons(orgId, id, db, { skipPartyCheck: true })
+    ]);
     const primaryContact = contact_persons.find((cp) => cp.is_primary) || contact_persons[0] || null;
 
     const baseParty = {
@@ -1232,6 +1234,7 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
                 'pp.id as proj_party_id',
                 'cp.name as contact_person',
                 'cp.designation',
+                'rpr.proj_cp_id as assigned_cp_id',
                 'rpr.responsibilities as responsibilities',
                 db.raw('COALESCE(cp.mobile, cp.telephone_no) as mobile_no'),
                 'cp.email',
@@ -1245,8 +1248,13 @@ export async function getProjectParties(projectId, fields, orgId, options = {}) 
 
         for (const d of personEntries) {
             const info = parseCompanyInfo(d.company_info);
-            const entry = { ...d, address_line: info.address ?? null };
+            const entry = {
+                ...d,
+                assigned: Boolean(d.assigned_cp_id),
+                address_line: info.address ?? null
+            };
             delete entry.company_info;
+            delete entry.assigned_cp_id;
             if (!dirMap[entry.contact_id]) dirMap[entry.contact_id] = [];
             dirMap[entry.contact_id].push(entry);
         }
@@ -1285,6 +1293,136 @@ export async function removePartiesFromProject(projectId, ppIds) {
             .del();
 
         return { deletedCount, deletedPvIds: existingIds, notFoundPvIds: notFound };
+    });
+}
+
+/**
+ * List active contact persons for a party linked to a project along with their assignment state.
+ */
+export async function getProjectPartyMembers(orgId, projectId, contactId) {
+    const projectIdValue = positiveId(projectId, 'project_id');
+    const contactIdValue = positiveId(contactId, 'contact_id');
+
+    const rows = await db('proj_parties as pp')
+        .join('proj_projects as p', function () {
+            this.on('pp.project_id', '=', 'p.id').andOnVal('p.org_id', '=', orgId);
+        })
+        .join('crm_contacts as c', function () {
+            this.on('pp.contact_id', '=', 'c.id').andOnVal('c.org_id', '=', orgId);
+        })
+        .leftJoin('crm_contact_persons as cp', function () {
+            this.on('cp.cp_id', '=', 'c.id').andOnVal('cp.status', '=', 'active');
+        })
+        .leftJoin('rel_parties_responsibilities as rpr', function () {
+            this.on('rpr.proj_cp_id', '=', 'cp.id')
+                .andOn('rpr.proj_party_id', '=', 'pp.id');
+        })
+        .where({ 'pp.project_id': projectIdValue, 'pp.contact_id': contactIdValue })
+        .select([
+            'pp.id as proj_party_id',
+            'cp.id',
+            'cp.cp_id as contact_id',
+            'cp.name',
+            'cp.designation',
+            'cp.telephone_no',
+            'cp.mobile',
+            'cp.email',
+            'cp.is_primary',
+            'rpr.proj_cp_id as assigned_cp_id',
+            'rpr.responsibilities'
+        ])
+        .orderBy('cp.is_primary', 'desc')
+        .orderBy('cp.id', 'asc');
+
+    if (rows.length === 0) {
+        await Promise.all([
+            getScopedProject(db, projectIdValue, orgId),
+            getScopedContact(db, contactIdValue, orgId)
+        ]);
+        throw new AppError('Party is not linked to this project', 404);
+    }
+
+    return rows
+        .filter((row) => row.id !== null && row.id !== undefined)
+        .map((row) => ({
+            id: row.id,
+            contact_id: row.contact_id,
+            name: row.name,
+            designation: row.designation || '',
+            telephone_no: row.telephone_no || row.mobile || '',
+            mobile: row.mobile || '',
+            email: row.email || '',
+            is_primary: Boolean(row.is_primary),
+            assigned: Boolean(row.assigned_cp_id),
+            responsibilities: row.responsibilities || ''
+        }));
+}
+
+/**
+ * Sync the assigned team members (contact persons) for a party within a project
+ * via rel_parties_responsibilities, preserving existing responsibilities text.
+ */
+export async function setProjectPartyMembers(orgId, projectId, contactId, personIds = []) {
+    const projectIdValue = positiveId(projectId, 'project_id');
+    const contactIdValue = positiveId(contactId, 'contact_id');
+    if (!Array.isArray(personIds)) {
+        throw new AppError('person_ids must be an array', 400);
+    }
+    const desiredIds = [...new Set(personIds.map((id) => positiveId(id, 'person_id')))];
+
+    return db.transaction(async (trx) => {
+        await getScopedProject(trx, projectIdValue, orgId);
+        await getScopedContact(trx, contactIdValue, orgId);
+
+        const projectParty = await trx('proj_parties')
+            .where({ project_id: projectIdValue, contact_id: contactIdValue })
+            .first();
+        if (!projectParty) {
+            throw new AppError('Party is not linked to this project', 404);
+        }
+
+        if (desiredIds.length > 0) {
+            const validRows = await trx('crm_contact_persons')
+                .where({ cp_id: contactIdValue, status: 'active' })
+                .whereIn('id', desiredIds)
+                .select('id');
+            if (validRows.length !== desiredIds.length) {
+                throw new AppError('One or more selected team members do not belong to this party', 400);
+            }
+        }
+
+        const existingRows = await trx('rel_parties_responsibilities')
+            .where({ proj_party_id: projectParty.id })
+            .select('proj_cp_id');
+        const existingSet = new Set(existingRows.map((r) => Number(r.proj_cp_id)));
+        const desiredSet = new Set(desiredIds);
+
+        const toDelete = [...existingSet].filter((id) => !desiredSet.has(id));
+        const toInsert = desiredIds.filter((id) => !existingSet.has(id));
+
+        if (toDelete.length > 0) {
+            await trx('rel_parties_responsibilities')
+                .where({ proj_party_id: projectParty.id })
+                .whereIn('proj_cp_id', toDelete)
+                .del();
+        }
+
+        if (toInsert.length > 0) {
+            await trx('rel_parties_responsibilities').insert(
+                toInsert.map((personId) => ({
+                    proj_party_id: projectParty.id,
+                    proj_cp_id: personId,
+                    responsibilities: ''
+                }))
+            );
+        }
+
+        return {
+            proj_party_id: projectParty.id,
+            assigned_ids: desiredIds,
+            added_count: toInsert.length,
+            removed_count: toDelete.length
+        };
     });
 }
 
@@ -1369,7 +1507,7 @@ export async function getProjectOrgChart(projectId) {
         (p.persons || []).map(person => ({
             ...person,
             project_id: projectId,
-            party_id: p.id,
+            party_id: p.contact_id || p.party_id,
             pv_id: p.pv_id,
             contact_id: p.contact_id,
             company_name: p.name,
@@ -1451,6 +1589,8 @@ export default {
     initializeProjectPartiesSchema,
     getProjectParties,
     removePartiesFromProject,
+    getProjectPartyMembers,
+    setProjectPartyMembers,
     resolveProjectPartyPerson,
     resolveContactIdForProjectPerson,
     savePersonResponsibilities,

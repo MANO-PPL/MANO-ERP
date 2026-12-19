@@ -51,13 +51,42 @@ export async function syncPrimaryToParent(connection, orgId, partyId) {
     return primary || null;
 }
 
-/** List active contact persons for a party, primary first. */
-export async function listContactPersons(orgId, partyId, connection = db) {
-    await assertScopedParty(connection, orgId, partyId);
-    return connection('crm_contact_persons')
-        .where({ cp_id: partyId, status: 'active' })
-        .orderBy('is_primary', 'desc')
-        .orderBy('id', 'asc');
+/** List active contact persons for a party, primary first, including assigned projects. */
+export async function listContactPersons(orgId, partyId, connection = db, options = {}) {
+    if (!options.skipPartyCheck) {
+        await assertScopedParty(connection, orgId, partyId);
+    }
+
+    const [persons, assignments] = await Promise.all([
+        connection('crm_contact_persons')
+            .where({ cp_id: partyId, status: 'active' })
+            .orderBy('is_primary', 'desc')
+            .orderBy('id', 'asc'),
+        connection('rel_parties_responsibilities as rpr')
+            .join('proj_parties as pp', 'rpr.proj_party_id', 'pp.id')
+            .join('proj_projects as p', 'pp.project_id', 'p.id')
+            .where('pp.contact_id', partyId)
+            .andWhere('p.org_id', orgId)
+            .select('rpr.proj_cp_id as person_id', 'p.id as project_id', 'p.project_code', 'p.name as project_name')
+            .orderBy('p.name', 'asc')
+    ]);
+
+    if (persons.length === 0) return persons;
+
+    const byPerson = new Map();
+    for (const row of assignments) {
+        if (!byPerson.has(row.person_id)) byPerson.set(row.person_id, []);
+        byPerson.get(row.person_id).push({
+            id: row.project_id,
+            code: row.project_code || '',
+            name: row.project_name || ''
+        });
+    }
+
+    return persons.map((person) => ({
+        ...person,
+        assigned_projects: byPerson.get(person.id) || []
+    }));
 }
 
 /** Fetch primary contact person and active person count keyed by party ID (cp_id) for a list of party IDs. */

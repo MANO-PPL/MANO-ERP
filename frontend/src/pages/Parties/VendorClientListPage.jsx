@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
     Search,
     Plus,
@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import api from '../../services/api';
-import { createPartyApi } from '../../services/partyApi';
+import partyApi, { createPartyApi } from '../../services/partyApi';
 import { useAuth } from '../../context/AuthContext';
 import { useBreadcrumbs } from '../../context/BreadcrumbContext';
 import { buildPartiesCrumb, buildPartyTypeCrumb } from '../../config/breadcrumbRoutes';
@@ -718,6 +718,7 @@ const saveStoredVisibleColumns = (scopeKey, targetMode, keys) => {
  * table, toolbar actions, client/vendor toggle, row Logs & Audit dropdown, and side panel.
  */
 const VendorClientListPage = () => {
+    const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const { user, hasPermission } = useAuth();
     const orgScope = `${user?.org_id || 'org'}:${user?.id || 'user'}`;
@@ -1422,7 +1423,22 @@ const VendorClientListPage = () => {
         async (id, fallbackRow = null) => {
             setFullDetailLoading(true);
             try {
-                const res = await activeApi.getById(id);
+                const cat = String(fallbackRow?.category || '').trim().toLowerCase();
+                const scopeMismatch =
+                    (mode === 'vendor' && (cat === 'pmc' || cat === 'client')) ||
+                    (mode === 'client' && cat && cat !== 'client');
+
+                let res = null;
+                if (scopeMismatch) {
+                    res = await partyApi.getById(id);
+                } else {
+                    try {
+                        res = await activeApi.getById(id);
+                    } catch {
+                        // Fallback to unscoped party lookup if tab/category scope returns 404
+                        res = await partyApi.getById(id);
+                    }
+                }
                 const full = res?.party || res?.client || res?.vendor || fallbackRow;
                 if (full && String(detailIdParam || '') === String(id)) {
                     setFullDetailParty(full);
@@ -1435,7 +1451,7 @@ const VendorClientListPage = () => {
                 setFullDetailLoading(false);
             }
         },
-        [activeApi, detailIdParam]
+        [activeApi, detailIdParam, mode]
     );
 
     useEffect(() => {
@@ -1443,8 +1459,12 @@ const VendorClientListPage = () => {
             setFullDetailParty(null);
             return;
         }
-        const matched = records.find((r) => String(r.id) === String(detailIdParam)) || null;
-        if (matched && !fullDetailParty) setFullDetailParty(matched);
+        const preview =
+            location.state?.partyPreview && String(location.state.partyPreview.id) === String(detailIdParam)
+                ? location.state.partyPreview
+                : null;
+        const matched = records.find((r) => String(r.id) === String(detailIdParam)) || preview || null;
+        if (matched) setFullDetailParty(matched);
         loadFullParty(detailIdParam, matched);
     }, [detailIdParam, activeApi]); // eslint-disable-line react-hooks/exhaustive-deps
 

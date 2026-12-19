@@ -247,7 +247,7 @@ const ProjectWorkspace = () => {
     return (
         <div className="flex flex-col h-full w-full text-gray-900 dark:text-gray-300 bg-white dark:bg-[#0d1117] font-sans">
             {/* Sub-Navigation Tabs (Dashboard, WIP, Material Management, etc.) */}
-            <div className="h-10 flex items-center px-3 border-b border-gray-200 dark:border-gh-border bg-[#f9fafb] dark:bg-gh-bg transition-colors overflow-x-auto custom-scrollbar shrink-0 select-none">
+            <div className="h-10 flex items-center px-3 border-b border-gray-200 dark:border-gh-border bg-[#f9fafb] dark:bg-gh-bg transition-colors overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] shrink-0 select-none">
                 {allowedTabs.map((tab) => (
                     <button
                         key={tab}

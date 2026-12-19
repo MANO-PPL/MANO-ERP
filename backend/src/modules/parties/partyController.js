@@ -287,6 +287,23 @@ export const removeProjectParties = catchAsync(async (req, res) => {
     });
 });
 
+/** GET /api/projects/:id/parties/:contactId/members — List active contact persons for a linked project party with assignment status. */
+export const listProjectPartyMembers = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const contactId = parsePositiveId(req.params.contactId, 'contact_id');
+    const members = await partyService.getProjectPartyMembers(req.user.org_id, projectId, contactId);
+    res.json({ success: true, members, count: members.length });
+});
+
+/** PUT /api/projects/:id/parties/:contactId/members — Assign/unassign team members for a linked project party. */
+export const saveProjectPartyMembers = catchAsync(async (req, res) => {
+    const projectId = parsePositiveId(req.params.id, 'project_id');
+    const contactId = parsePositiveId(req.params.contactId, 'contact_id');
+    const personIds = Array.isArray(req.body?.person_ids) ? req.body.person_ids : [];
+    const result = await partyService.setProjectPartyMembers(req.user.org_id, projectId, contactId, personIds);
+    res.json({ success: true, message: 'Team members updated successfully', ...result });
+});
+
 /** PUT /api/projects/:id/parties/persons/:personId/responsibilities — Save or clear project responsibilities for a contact person. */
 export const updateProjectPersonResponsibilities = catchAsync(async (req, res) => {
     const projectId = parsePositiveId(req.params.id, 'project_id');
@@ -321,5 +338,7 @@ export default {
     listAvailableProjectParties,
     addProjectParties,
     removeProjectParties,
+    listProjectPartyMembers,
+    saveProjectPartyMembers,
     updateProjectPersonResponsibilities
 };

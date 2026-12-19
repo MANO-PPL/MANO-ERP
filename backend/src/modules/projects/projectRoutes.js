@@ -39,6 +39,8 @@ router.get('/:id/parties', requireProjectPermission('parties'), partyMasterContr
 router.get('/:id/parties/available', requireProjectPermission('parties'), partyMasterController.listAvailableProjectParties);
 router.post('/:id/parties', requireProjectPermission('parties'), partyMasterController.addProjectParties);
 router.delete('/:id/parties', requireProjectPermission('parties'), partyMasterController.removeProjectParties);
+router.get('/:id/parties/:contactId/members', requireProjectPermission('parties'), partyMasterController.listProjectPartyMembers);
+router.put('/:id/parties/:contactId/members', requireProjectPermission('parties'), partyMasterController.saveProjectPartyMembers);
 router.patch('/:id/parties/persons/:personId/responsibilities', requireProjectPermission('parties'), partyMasterController.updateProjectPersonResponsibilities);
 
 // Project Summary (sub-resource under each project)

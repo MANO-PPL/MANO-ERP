@@ -121,6 +121,15 @@ export default function CustomTable({
             }
         });
         const startWidth = snapshot[targetKey] || thRefs.current[targetKey]?.getBoundingClientRect().width || 140;
+        const nextIdx = targetIdx + 1 < columns.length ? targetIdx + 1 : -1;
+        const rawNextCol = nextIdx !== -1 ? columns[nextIdx] : null;
+        const canPairNext = Boolean(rawNextCol && rawNextCol.resizable !== false);
+        const nextCol = canPairNext ? rawNextCol : null;
+        const nextKey = canPairNext ? columnKeys[nextIdx] : null;
+        const nextStartWidth =
+            nextKey !== null
+                ? snapshot[nextKey] || thRefs.current[nextKey]?.getBoundingClientRect().width || 140
+                : 0;
         const startX = e.clientX;
         let latestWidths = snapshot;
 
@@ -133,8 +142,24 @@ export default function CustomTable({
         document.body.style.userSelect = 'none';
 
         const onMouseMove = (moveEvent) => {
-            const nextWidth = clampColWidth(targetCol, startWidth + (moveEvent.clientX - startX));
-            latestWidths = { ...snapshot, [targetKey]: nextWidth };
+            const rawDelta = moveEvent.clientX - startX;
+            if (nextCol && nextKey) {
+                const targetMin = targetCol?.minWidth ?? (targetCol?.resizable === false ? 36 : DEFAULT_MIN_COL_WIDTH);
+                const targetMax = targetCol?.maxWidth ?? DEFAULT_MAX_COL_WIDTH;
+                const nextMin = nextCol?.minWidth ?? (nextCol?.resizable === false ? 36 : DEFAULT_MIN_COL_WIDTH);
+                const nextMax = nextCol?.maxWidth ?? DEFAULT_MAX_COL_WIDTH;
+                const minDelta = Math.max(targetMin - startWidth, nextStartWidth - nextMax);
+                const maxDelta = Math.min(targetMax - startWidth, nextStartWidth - nextMin);
+                const clampedDelta = Math.min(maxDelta, Math.max(minDelta, rawDelta));
+                latestWidths = {
+                    ...snapshot,
+                    [targetKey]: Math.round(startWidth + clampedDelta),
+                    [nextKey]: Math.round(nextStartWidth - clampedDelta)
+                };
+            } else {
+                const nextWidth = clampColWidth(targetCol, startWidth + rawDelta);
+                latestWidths = { ...snapshot, [targetKey]: nextWidth };
+            }
             setCustomWidths(latestWidths);
         };
 
@@ -178,7 +203,8 @@ export default function CustomTable({
     const totalCustomWidth = useMemo(() => {
         if (!hasCustomWidths) return 0;
         return columns.reduce((sum, col, idx) => {
-            const w = customWidths[columnKeys[idx]];
+            const isColResizable = col?.resizable !== false;
+            const w = isColResizable ? customWidths[columnKeys[idx]] : undefined;
             const fallback = col?.width || col?.minWidth || 140;
             return sum + (Number.isFinite(w) ? w : fallback);
         }, 0);
@@ -242,7 +268,8 @@ export default function CustomTable({
                     <colgroup>
                         {columns.map((col, idx) => {
                             const k = columnKeys[idx];
-                            const w = customWidths[k];
+                            const isColResizable = resizable && col?.resizable !== false;
+                            const w = isColResizable ? customWidths[k] : undefined;
                             const resolvedWidth = Number.isFinite(w) ? w : col?.width;
                             return (
                                 <col
@@ -261,7 +288,7 @@ export default function CustomTable({
                             const isColDraggable =
                                 Boolean(onReorderColumns) &&
                                 col?.draggable !== false &&
-                                !['select', 'sr_no', 'actions'].includes(k);
+                                !['select', 'sr_no', 'sno', 'actions'].includes(k);
                             const hasPositionClass = /\b(sticky|fixed|absolute)\b/.test(col?.headerClassName || '');
                             const headerBorders = hasCustomWidths
                                 ? 'border-y border-gray-200 dark:border-white/10'

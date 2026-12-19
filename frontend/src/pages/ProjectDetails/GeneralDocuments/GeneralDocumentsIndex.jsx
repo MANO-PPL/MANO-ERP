@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { FileText, FileSpreadsheet, FileImage, Calendar, ChevronRight, Users } from 'lucide-react';
+import { FileText, FileSpreadsheet, FileImage, Calendar, ChevronRight, Users, UserCheck } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import ProjectDirectoryOrgChart from './ProjectDirectoryOrgChart';
+import ProjectAssignedMembers from './ProjectAssignedMembers';
 import ProjectPartiesList from './ProjectPartiesList';
 import ProjectDirectory from './ProjectDirectory';
 import ProjectSummary from './ProjectSummary';
@@ -37,6 +38,15 @@ const GeneralDocumentsIndex = ({ setExtraBreadcrumbs, canWrite }) => {
         return (
             <ProjectDirectoryOrgChart
                 initialTab={currentView === 'org-chart' ? 'chart' : 'directory'}
+                onBack={handleBack}
+                setExtraBreadcrumbs={setExtraBreadcrumbs}
+                canWrite={canWrite}
+            />
+        );
+    }
+    if (currentView === 'assigned-members') {
+        return (
+            <ProjectAssignedMembers
                 onBack={handleBack}
                 setExtraBreadcrumbs={setExtraBreadcrumbs}
                 canWrite={canWrite}
@@ -128,6 +138,13 @@ const GeneralDocumentsIndex = ({ setExtraBreadcrumbs, canWrite }) => {
             desc: 'Directory of project parties, personnel roles & responsibilities, and automated organization chart.',
             icon: <Users size={20} />,
             view: 'directory',
+            type: 'Single Instance'
+        },
+        {
+            name: 'Assigned Team Members',
+            desc: 'Consolidated directory of all team members assigned to this project across every company.',
+            icon: <UserCheck size={20} />,
+            view: 'assigned-members',
             type: 'Single Instance'
         },
         {

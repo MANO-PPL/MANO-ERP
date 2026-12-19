@@ -62,3 +62,42 @@ export const CHART_DROP_H = 22;   // px: vertical drop from bus bar into child
 export const CHART_LINE_W = 2;    // px: line stroke width
 export const CHART_ARROW_W = 10;  // px: arrowhead triangle base
 export const CHART_ARROW_H = 6;   // px: arrowhead triangle height
+
+/* ---- Read-only Project Directory table ---- */
+export const DIRECTORY_COLUMNS = [
+    { key: 'name', label: 'Company / Party Name', required: true },
+    { key: 'category', label: 'Category' },
+    { key: 'job_name', label: 'Nature of Job' },
+    { key: 'contact_person', label: 'Primary Contact' },
+    { key: 'designation', label: 'Designation' },
+    { key: 'telephone_no', label: 'Phone' },
+    { key: 'email', label: 'Email' }
+];
+
+export const DIRECTORY_COLUMN_META = {
+    name: { sortKey: 'name', width: 240, minWidth: 210, maxWidth: 360, skeletonWidth: 'w-3/4' },
+    category: { sortKey: 'category', width: 120, minWidth: 105, maxWidth: 175, skeletonWidth: 'w-16' },
+    job_name: { sortKey: 'job_name', width: 170, minWidth: 140, maxWidth: 240, skeletonWidth: 'w-24' },
+    contact_person: { width: 150, minWidth: 130, maxWidth: 220, skeletonWidth: 'w-2/3' },
+    designation: { width: 140, minWidth: 120, maxWidth: 200, skeletonWidth: 'w-20' },
+    telephone_no: { width: 120, minWidth: 105, maxWidth: 170, skeletonWidth: 'w-20' },
+    email: { width: 185, minWidth: 150, maxWidth: 250, skeletonWidth: 'w-28' }
+};
+
+export const DIRECTORY_DISPLAY_ORDER = [
+    'name',
+    'category',
+    'job_name',
+    'contact_person',
+    'designation',
+    'telephone_no',
+    'email'
+];
+
+export const DEFAULT_DIRECTORY_COLUMNS = [
+    'name',
+    'category',
+    'job_name',
+    'contact_person',
+    'designation'
+];

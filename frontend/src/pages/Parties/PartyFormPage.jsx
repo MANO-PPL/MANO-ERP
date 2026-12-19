@@ -819,7 +819,7 @@ export default function PartyFormPage({
                 <div className="border-b border-gray-200 dark:border-gh-border flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-6 overflow-x-auto">
                         {[
-                            { id: 'contacts', label: `Contact Persons (${contacts.length})`, icon: Users },
+                            { id: 'contacts', label: `Team Members (${contacts.length})`, icon: Users },
                             {
                                 id: 'interactions',
                                 label: `Interactions ${interactionsLoading ? '' : `(${interactions.length})`}`,
@@ -853,7 +853,7 @@ export default function PartyFormPage({
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer shadow-xs"
                             >
                                 <Plus size={13} />
-                                <span>Add Contact Person</span>
+                                <span>Add Team Member</span>
                             </button>
                         </div>
                     )}
@@ -885,7 +885,7 @@ export default function PartyFormPage({
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                         <input
                                             type="text"
-                                            placeholder="Contact Name *"
+                                            placeholder="Team Member Name *"
                                             value={contactForm.name}
                                             onChange={(e) => setContactForm((p) => ({ ...p, name: e.target.value }))}
                                             className="px-3 py-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-[#0d1117] text-xs"
@@ -920,7 +920,7 @@ export default function PartyFormPage({
                                                 checked={contactForm.is_primary}
                                                 onChange={(e) => setContactForm((p) => ({ ...p, is_primary: e.target.checked }))}
                                             />
-                                            Set as Primary Contact
+                                            Set as Primary Member
                                         </label>
                                         <div className="flex items-center gap-2">
                                             <button
@@ -934,7 +934,7 @@ export default function PartyFormPage({
                                                 type="submit"
                                                 className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
                                             >
-                                                Save Contact
+                                                Save Team Member
                                             </button>
                                         </div>
                                     </div>
@@ -951,7 +951,7 @@ export default function PartyFormPage({
                                     { label: 'Actions', headerClassName: 'w-28 text-center' }
                                 ]}
                                 isEmpty={contacts.length === 0}
-                                emptyText="No contact persons recorded."
+                                emptyText="No team members recorded."
                             >
                                 {contacts.map((cp, idx) => {
                                     const cpPhone = cp.telephone_no || cp.mobile;
@@ -1000,7 +1000,7 @@ export default function PartyFormPage({
                                                         <button
                                                             type="button"
                                                             onClick={() => handleSetPrimaryContact(cp._localKey)}
-                                                            title="Set as Primary Contact"
+                                                            title="Set as Primary Member"
                                                             className="p-1.5 rounded-md text-gray-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 cursor-pointer"
                                                         >
                                                             <Star size={13} />
@@ -1009,7 +1009,7 @@ export default function PartyFormPage({
                                                     <button
                                                         type="button"
                                                         onClick={() => startEditContact(cp)}
-                                                        title="Edit contact"
+                                                        title="Edit team member"
                                                         className="p-1.5 rounded-md text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-500/10 cursor-pointer"
                                                     >
                                                         <Pencil size={13} />
@@ -1017,7 +1017,7 @@ export default function PartyFormPage({
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDeleteContact(cp._localKey)}
-                                                        title="Delete contact"
+                                                        title="Delete team member"
                                                         className="p-1.5 rounded-md text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
                                                     >
                                                         <Trash2 size={13} />
